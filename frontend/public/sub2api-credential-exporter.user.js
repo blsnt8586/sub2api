@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Sub2API 浏览器凭据导出助手
 // @namespace    https://github.com/Wei-Shaw/sub2api
-// @version      1.9.1
+// @version      1.9.2
 // @description  导出 Sub2API 登录凭据，或导出当前 New API 浏览器登录会话，生成平台可导入的 JSON 包。
 // @author       Sub2API
 // @match        http://*/*
@@ -311,6 +311,15 @@
   }
 
   async function readNewAPICredentials() {
+    // Use the same lock as the New API web client. Keep token verification
+    // and the rotated-cookie read inside it so the exported pair is coherent.
+    if (navigator.locks?.request) {
+      return navigator.locks.request('new-api:auth-refresh', { mode: 'exclusive' }, readNewAPICredentialsLocked)
+    }
+    return readNewAPICredentialsLocked()
+  }
+
+  async function readNewAPICredentialsLocked() {
     const authURL = `${location.origin}/api/user/auth/refresh`
     const initialCookies = await readNewAPIRefreshCookie(authURL)
     if (!initialCookies.cookie) {
@@ -349,7 +358,7 @@
     if (!verifyResponse.ok || verifyPayload?.success !== true || String(verifyPayload.data?.id) !== userID) {
       throw new Error(`Bearer Token 身份验证失败：HTTP ${verifyResponse.status}。`)
     }
-    let refreshCookie = initialCookies.cookie
+    let refreshCookie = ''
     // Rotation is normally returned by the response, but some compatible
     // deployments keep the same cookie for a successful refresh. Read again
     // after a short settle window and retain the prior value when unchanged.
@@ -361,6 +370,9 @@
       }
       if (attempt < 4) await new Promise(resolve => window.setTimeout(resolve, 200))
     }
+    if (!refreshCookie) {
+      throw new Error('会话已刷新，但无法读取刷新后的 Refresh Cookie。请检查脚本 Cookie 权限后重新导出。')
+    }
     return {
       user_id: userID,
       access_token: token,
@@ -371,7 +383,7 @@
 
   function confirmExport(providerType) {
     const guidance = providerType === 'newapi'
-      ? '无法读取 HttpOnly Refresh Cookie 时，Bearer Token 过期后需要重新导入。'
+      ? '建议使用专用浏览器会话。导出后请尽快导入，并关闭该上游页面，避免浏览器继续刷新同一会话导致凭据冲突。'
       : '建议使用专用浏览器会话，避免浏览器和管理端同时轮换同一枚 Refresh Token。'
     return window.confirm(`即将读取并验证当前已登录的 ${providerType === 'newapi' ? 'New API' : 'Sub2API'} 会话，生成可导入的凭据包。凭据可控制当前账号，请只导入到你自己的上游管理页面。\n\n${guidance}\n\n是否继续？`)
   }

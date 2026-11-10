@@ -328,14 +328,14 @@ func (s *OpenAIGatewayService) shouldFailoverOpenAIUpstreamResponse(account *Acc
 	// A missing model is account/provider availability, not a malformed client
 	// request. Keep this unconditional exception inside the OpenAI-compatible
 	// gateway and require an eligible account so Anthropic/Gemini paths retain
-	// their existing opt-in 400 behavior.
+	// their existing opt-in behavior.
 	// A bare forwarding service has no account-selection owner to consume a
 	// failover sentinel. In that mode (used by direct/single-account callers),
-	// preserve the deterministic upstream 400 instead of returning an unwritten
+	// preserve the upstream response instead of returning an unwritten
 	// retry signal. Managed gateway instances always have an account repository;
 	// their handler can exclude this account and actually select another one.
-	if s != nil && s.accountRepo != nil && account != nil && account.IsOpenAICompatible() && statusCode == http.StatusBadRequest &&
-		isOpenAICompatibleModelNotFound400(upstreamBody) {
+	if s != nil && s.accountRepo != nil && account != nil && account.IsOpenAICompatible() &&
+		IsOpenAICompatibleModelNotFound(statusCode, upstreamBody) {
 		return true
 	}
 	if s.shouldFailoverUpstreamError(statusCode) {
@@ -370,6 +370,26 @@ func IsOpenAICompatibleModelNotFound400(respBody []byte) bool {
 	return isOpenAICompatibleModelNotFound400(respBody)
 }
 
+// IsOpenAICompatibleModelNotFound preserves the existing 400 classifier and
+// accepts 404 only with an explicit model_not_found code/type. A missing URL,
+// an HTML error page or echoed request content is not model availability evidence.
+func IsOpenAICompatibleModelNotFound(statusCode int, body []byte) bool {
+	switch statusCode {
+	case http.StatusBadRequest:
+		return isOpenAICompatibleModelNotFound400(body)
+	case http.StatusNotFound:
+		if !gjson.ValidBytes(body) {
+			return false
+		}
+		if code := strings.TrimSpace(gjson.GetBytes(body, "error.code").String()); code != "" {
+			return strings.EqualFold(code, "model_not_found")
+		}
+		return strings.EqualFold(strings.TrimSpace(gjson.GetBytes(body, "error.type").String()), "model_not_found")
+	default:
+		return false
+	}
+}
+
 // OpenAIRequestBodyTooLargeClientMessage is the fixed downstream message used
 // after all account-specific request body limit failovers are exhausted.
 const OpenAIRequestBodyTooLargeClientMessage = "Request payload is too large"
@@ -397,6 +417,10 @@ func newOpenAIUpstreamFailoverError(
 	}
 	if requestScopedCapacity {
 		failoverErr.SameAccountRetryDelay = openAIRequestScopedRetryDelay(responseHeaders, responseBody)
+	}
+	if statusCode == http.StatusNotFound && IsOpenAICompatibleModelNotFound(statusCode, responseBody) {
+		failoverErr.RetryableOnSameAccount = false
+		failoverErr.RequestScopedTransient = false
 	}
 	if isOpenAIRequestBodyTooLargeError(statusCode, upstreamMsg, responseBody) {
 		failoverErr.RetryableOnSameAccount = false

@@ -27,6 +27,14 @@
           </div>
       </div>
 
+      <Sub2APIProviderStatistics
+        :count="statistics.count.value"
+        :active-count="statistics.activeCount.value"
+        :metrics="statistics.metrics.value"
+        :loaded="statistics.loaded.value"
+        :failed="statistics.failed.value"
+      />
+
       <!-- 上游面板 -->
       <div v-if="loading" class="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" aria-busy="true" :aria-label="t('common.loading')">
         <div
@@ -249,7 +257,7 @@
                       {{ t('admin.sub2apiProviders.testModel') }}
                       <select
                         :value="acc.sub2api_test_model ?? ''"
-                        :disabled="accountsPanelProvider?.provider_type === 'newapi' || savingSettingsId === acc.id"
+                        :disabled="savingSettingsId === acc.id"
                         class="input mt-1 min-h-11"
                         @focus="loadAccountModels(acc)"
                         @change="handleUpdateTestModel(acc, ($event.target as HTMLSelectElement).value)"
@@ -416,13 +424,13 @@
                   @change="value => handleUpdateOptimizeGroup(acc, value)"
                 />
               </div>
-              <!-- 测试模型下拉（不参与时置灰但保留值，焦点时懒加载模型列表） -->
+              <!-- 测试模型独立于自动选组，New API 同样可配置，焦点时懒加载模型列表。 -->
               <div class="min-w-0">
                 <select
                   :value="acc.sub2api_test_model ?? ''"
                   @focus="loadAccountModels(acc)"
                   @change="handleUpdateTestModel(acc, ($event.target as HTMLSelectElement).value)"
-                  :disabled="accountsPanelProvider?.provider_type === 'newapi' || savingSettingsId === acc.id"
+                  :disabled="savingSettingsId === acc.id"
                   :title="acc.sub2api_test_model ?? t('admin.sub2apiProviders.defaultModel')"
                   class="w-full rounded border border-gray-200 bg-white px-1.5 py-1 text-xs text-gray-700 focus:border-blue-400 focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-300 dark:disabled:bg-dark-800 dark:disabled:text-dark-500"
                 >
@@ -1032,6 +1040,8 @@ import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Sub2APIProviderCard from '@/components/admin/Sub2APIProviderCard.vue'
+import Sub2APIProviderStatistics from '@/components/admin/Sub2APIProviderStatistics.vue'
+import { useProviderStatistics } from '@/composables/useProviderStatistics'
 import Sub2APIProviderRemoteDetails from '@/components/admin/Sub2APIProviderRemoteDetails.vue'
 import Sub2APIProviderLogs from '@/components/admin/Sub2APIProviderLogs.vue'
 import Sub2APIProviderPassiveMonitor from '@/components/admin/Sub2APIProviderPassiveMonitor.vue'
@@ -1055,7 +1065,16 @@ const extractProviderError = (error: unknown, fallback: string) => {
     // Keep a translated error (including English translations). Checking the
     // key itself avoids hiding a valid translation merely because its text is
     // identical to the server's English message.
-    if (t(translationKey) !== translationKey) return localized
+    if (t(translationKey) !== translationKey) {
+      const metadata = (error as any)?.response?.data?.metadata ?? (error as any)?.metadata
+      const status = String(metadata?.upstream_status ?? '')
+      const upstreamCode = String(metadata?.upstream_code ?? '')
+      if (/^PROVIDER_CREDENTIAL_REFRESH_/.test(code) && /^[1-5]\d{2}$/.test(status)) {
+        const detail = /^AUTH_[A-Z0-9_]{1,59}$/.test(upstreamCode) ? ` / ${upstreamCode}` : ''
+        return `${localized} (HTTP ${status}${detail})`
+      }
+      return localized
+    }
   }
   const message = rawMessage
   // Provider clients can return low-level English transport errors. Keep those
@@ -1103,19 +1122,20 @@ const formatRemoteMultiplier = (value: number) => Number.isInteger(value)
 const refreshRemoteOverview = async (provider = remoteOverviewProvider.value) => {
   if (!provider || providerRemoteOverviewLoading[provider.id]) return
   if (provider.status !== 'active') {
-    await loadCachedRemoteOverviews([provider.id])
+    await statistics.refresh()
     return
   }
   providerRemoteOverviewLoading[provider.id] = true
   providerRemoteOverviewErrors[provider.id] = null
   try {
     mergeRemoteOverview(await adminAPI.sub2apiProviders.getRemoteOverview(provider.id))
+    void statistics.refresh()
   } catch (error) {
     providerRemoteOverviewErrors[provider.id] = extractErrorMessage(
       error,
       t('admin.sub2apiProviders.remoteOverview.loadFailed')
     )
-    await loadCachedRemoteOverviews([provider.id])
+    await statistics.refresh()
   } finally {
     providerRemoteOverviewLoading[provider.id] = false
   }
@@ -1274,7 +1294,7 @@ const loadProviders = async () => {
     const providerIDs = result.items.map(provider => provider.id)
     await Promise.all([
       loadHealthOverviews(providerIDs),
-      loadCachedRemoteOverviews(providerIDs),
+      statistics.refresh(),
     ])
   } catch {
     appStore.showError(t('admin.sub2apiProviders.loadFailed'))
@@ -1301,15 +1321,7 @@ const mergeRemoteOverview = (overview: Sub2APIProviderRemoteOverview) => {
   }
 }
 
-const loadCachedRemoteOverviews = async (providerIDs: number[]) => {
-  if (providerIDs.length === 0) return
-  try {
-    const overviews = await adminAPI.sub2apiProviders.getCachedRemoteOverviews(providerIDs)
-    overviews.forEach(mergeRemoteOverview)
-  } catch {
-    // Cache polling is supplemental. Preserve the current screen and health status.
-  }
-}
+const statistics = useProviderStatistics(mergeRemoteOverview)
 
 const loadHealthOverviews = async (providerIds: number[], showError = true, preserveHealth = false) => {
   if (providerIds.length === 0) return
@@ -1347,13 +1359,13 @@ const loadHealthOverviews = async (providerIds: number[], showError = true, pres
 }
 
 const refreshHealthSilently = async () => {
-  if (document.hidden || healthRefreshInFlight || providers.value.length === 0) return
+  if (document.hidden || healthRefreshInFlight) return
   healthRefreshInFlight = true
   try {
     const providerIDs = providers.value.map(provider => provider.id)
     await Promise.all([
       loadHealthOverviews(providerIDs, false, true),
-      loadCachedRemoteOverviews(providerIDs),
+      statistics.refresh(),
     ])
   } finally {
     healthRefreshInFlight = false
@@ -1391,7 +1403,7 @@ const handleRunControlProbe = async (row: Sub2APIProvider) => {
     providerHealth[row.id] = health
     await Promise.all([
       loadHealthOverviews([row.id], false, true),
-      loadCachedRemoteOverviews([row.id]),
+      statistics.refresh(),
     ])
     // The control probe persists the Key-to-group binding and multiplier, but
     // an already-open account panel still holds its previous snapshot. Read
@@ -1535,6 +1547,7 @@ const handleSave = async () => {
       // 新建：追加到列表头部，刷新总数
       providers.value = [created, ...providers.value]
       pagination.total += 1
+      void statistics.refresh()
       void loadHealthOverviews([created.id], false, true)
       // 后台自动探测路径，探测完毕局部更新该行
       appStore.showInfo(t('admin.sub2apiProviders.pathsDetecting'))
@@ -1554,7 +1567,15 @@ const handleSave = async () => {
         })
     }
   } catch (e:any) {
-    appStore.showError(extractErrorMessage(e, t('admin.sub2apiProviders.saveFailed')))
+    appStore.showError(extractProviderError(e, t('admin.sub2apiProviders.saveFailed')))
+    // Credentials may have been persisted before the renewal check failed.
+    // Refresh the row so the auth indicator reflects the recorded failure.
+    if (isEditing.value && editingId.value && extractApiErrorCode(e)?.startsWith('PROVIDER_CREDENTIAL_REFRESH_')) {
+      try {
+        const current = await adminAPI.sub2apiProviders.getById(editingId.value)
+        updateProviderInList(editingId.value, current.provider)
+      } catch { /* Keep the original save error visible. */ }
+    }
   }
   finally { saving.value=false }
 }
@@ -1598,6 +1619,7 @@ const confirmDelete = async () => {
     providers.value = providers.value.filter(p => p.id !== id)
     pagination.total = Math.max(0, pagination.total - 1)
     showDeleteDialog.value = false
+    void statistics.refresh()
   } catch (e:any) {
     appStore.showError(extractErrorMessage(e, t('admin.sub2apiProviders.deleteFailed')))
   }
@@ -1612,6 +1634,7 @@ const handleToggleStatus = async (row: Sub2APIProvider) => {
     const updated = await adminAPI.sub2apiProviders.update(row.id, { status: next } as any)
     // 局部替换该行，不刷新整列表
     updateProviderInList(row.id, updated)
+    void statistics.refresh()
     appStore.showSuccess(
       next === 'active'
         ? t('admin.sub2apiProviders.enableProvider')

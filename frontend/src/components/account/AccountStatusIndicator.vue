@@ -1,13 +1,13 @@
 <template>
   <div class="flex items-center gap-2">
     <!-- Rate Limit Display (429) - Two-line layout -->
-    <div v-if="isRateLimited" class="flex flex-col items-center gap-1">
+    <div v-if="isRateLimited && !isProviderRecovery" class="flex flex-col items-center gap-1">
       <span class="badge text-xs badge-warning">{{ t('admin.accounts.status.rateLimited') }}</span>
       <span class="text-[11px] text-gray-400 dark:text-gray-500">{{ rateLimitResumeText }}</span>
     </div>
 
     <!-- Overload Display (529) - Two-line layout -->
-    <div v-else-if="isOverloaded" class="flex flex-col items-center gap-1">
+    <div v-else-if="isOverloaded && !isProviderRecovery" class="flex flex-col items-center gap-1">
       <span class="badge text-xs badge-danger">{{ t('admin.accounts.status.overloaded') }}</span>
       <span class="text-[11px] text-gray-400 dark:text-gray-500">{{ overloadCountdown }}</span>
     </div>
@@ -80,7 +80,7 @@
       </div>
     </div>
 
-    <!-- Model Status Indicators (普通限流 / 超量请求中) -->
+    <!-- Model Status Indicators (模型不可用 / 普通限流 / 超量请求中) -->
     <div
       v-if="activeModelStatuses.length > 0"
       :class="[
@@ -110,6 +110,16 @@
           {{ formatScopeName(item.model) }}
           <span class="text-[10px] opacity-70">{{ formatCountdown(item.reset_at) }}</span>
         </span>
+        <!-- 上游缺少模型或无访问权限；不是请求频率限制 -->
+        <span
+          v-else-if="item.kind === 'model_unavailable'"
+          class="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
+          data-test="model-unavailable"
+        >
+          <Icon name="exclamationTriangle" size="xs" :stroke-width="2" />
+          {{ formatScopeName(item.model) }}
+          <span class="text-[10px]">{{ t('admin.accounts.status.modelUnavailable') }}</span>
+        </span>
         <!-- 普通模型限流 -->
         <span
           v-else
@@ -121,14 +131,17 @@
         </span>
         <!-- Tooltip -->
         <div
-          class="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 w-max max-w-[320px] -translate-x-1/2 whitespace-nowrap rounded bg-gray-900 px-3 py-2 text-center text-xs leading-relaxed text-white opacity-0 transition-opacity group-hover:opacity-100 dark:bg-gray-700"
+          class="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 w-max max-w-[320px] -translate-x-1/2 rounded bg-gray-900 px-3 py-2 text-center text-xs leading-relaxed text-white opacity-0 transition-opacity group-hover:opacity-100 dark:bg-gray-700"
+          :class="item.kind === 'model_unavailable' ? 'whitespace-normal break-words' : 'whitespace-nowrap'"
         >
           {{
-            item.kind === 'credits_exhausted'
-              ? t('admin.accounts.status.creditsExhaustedUntil', { time: formatDateTimeToMinute(item.reset_at) })
-              : item.kind === 'credits_active'
-                ? t('admin.accounts.status.modelCreditOveragesUntil', { model: formatScopeName(item.model), time: formatDateTimeToMinute(item.reset_at) })
-                : t('admin.accounts.status.modelRateLimitedUntil', { model: formatScopeName(item.model), time: formatDateTimeToMinute(item.reset_at) })
+            item.kind === 'model_unavailable'
+              ? t('admin.accounts.status.modelUnavailableHint', { model: item.model })
+              : item.kind === 'credits_exhausted'
+                ? t('admin.accounts.status.creditsExhaustedUntil', { time: formatDateTimeToMinute(item.reset_at) })
+                : item.kind === 'credits_active'
+                  ? t('admin.accounts.status.modelCreditOveragesUntil', { model: formatScopeName(item.model), time: formatDateTimeToMinute(item.reset_at) })
+                  : t('admin.accounts.status.modelRateLimitedUntil', { model: formatScopeName(item.model), time: formatDateTimeToMinute(item.reset_at) })
           }}
           <div
             class="absolute left-1/2 top-full -translate-x-1/2 border-4 border-transparent border-t-gray-900 dark:border-t-gray-700"
@@ -164,6 +177,7 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import type { Account } from '@/types'
 import { formatCountdown, formatDateTime, formatDateTimeToMinute, formatCountdownWithSuffix, formatTime } from '@/utils/format'
+import { isProviderRecoveryBlocked } from '@/utils/accountRecovery'
 
 const { t } = useI18n()
 
@@ -175,6 +189,8 @@ const emit = defineEmits<{
   (e: 'show-temp-unsched', account: Account): void
 }>()
 
+const isProviderRecovery = computed(() => isProviderRecoveryBlocked(props.account))
+
 // Computed: is rate limited (429)
 const isRateLimited = computed(() => {
   if (!props.account.rate_limit_reset_at) return false
@@ -182,16 +198,23 @@ const isRateLimited = computed(() => {
 })
 
 type AccountModelStatusItem = {
-  kind: 'rate_limit' | 'credits_exhausted' | 'credits_active'
+  kind: 'rate_limit' | 'credits_exhausted' | 'credits_active' | 'model_unavailable'
   model: string
   reset_at: string
 }
 
-// Computed: active model statuses (普通模型限流 + 积分耗尽 + 走积分中)
+// These reasons suppress an account/model pair, rather than report a 429.
+const unavailableModelReasons = new Set([
+  'upstream_404_model_not_found',
+  'upstream_401_model_not_found',
+  'upstream_400_codex_plan_gated_model',
+])
+
+// Computed: active model statuses (模型不可用 + 普通模型限流 + 积分耗尽 + 走积分中)
 const activeModelStatuses = computed<AccountModelStatusItem[]>(() => {
   const extra = props.account.extra as Record<string, unknown> | undefined
   const modelLimits = extra?.model_rate_limits as
-    | Record<string, { rate_limited_at: string; rate_limit_reset_at: string }>
+    | Record<string, { rate_limited_at: string; rate_limit_reset_at: string; reason?: string }>
     | undefined
   const now = new Date()
   const items: AccountModelStatusItem[] = []
@@ -209,6 +232,9 @@ const activeModelStatuses = computed<AccountModelStatusItem[]>(() => {
     if (model === 'AICredits') {
       // AICredits key → 积分已用尽
       items.push({ kind: 'credits_exhausted', model, reset_at: info.rate_limit_reset_at })
+    } else if (unavailableModelReasons.has(info.reason ?? '')) {
+      // Credits cannot make an unsupported/inaccessible model available.
+      items.push({ kind: 'model_unavailable', model, reset_at: info.rate_limit_reset_at })
     } else if (allowOverages && !hasActiveAICredits) {
       // 普通模型限流 + overages 启用 + 积分可用 → 正在走积分
       items.push({ kind: 'credits_active', model, reset_at: info.rate_limit_reset_at })
@@ -322,6 +348,7 @@ const overloadCountdown = computed(() => {
 })
 
 const tempUnschedRecoveryText = computed(() => {
+  if (isProviderRecovery.value) return t('admin.accounts.status.recoveryProbeHint')
   if (!isTempUnschedulable.value || !props.account.temp_unschedulable_until) return ''
   return t('admin.accounts.status.tempUnschedulableUntil', {
     time: formatDateTime(props.account.temp_unschedulable_until)
@@ -350,6 +377,7 @@ const statusClass = computed(() => {
 
 // Computed: status text
 const statusText = computed(() => {
+  if (isProviderRecovery.value) return t('admin.accounts.status.recoveryProbing')
   if (hasError.value || hasProbeGroupsExhausted.value) {
     return t('admin.accounts.status.error')
   }

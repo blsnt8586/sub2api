@@ -85,13 +85,13 @@
           {{ t('admin.sub2apiProviders.remoteOverview.loading') }}
         </span>
         <span v-else-if="remoteOverviewAvailable" class="block min-w-0" data-test="provider-remote-metrics">
-          <span class="grid grid-cols-4 gap-x-3 gap-y-2">
-            <span v-for="metric in remoteMetrics" :key="metric.key" class="min-w-0 text-center" :data-test="`remote-metric-${metric.key}`">
+          <span class="grid grid-cols-4 gap-x-1 gap-y-2">
+            <span v-for="(metric, index) in remoteMetrics" :key="metric.key" class="min-w-0 rounded-md px-0.5 py-1 text-center" :class="index >= 4 ? 'bg-gray-50 dark:bg-dark-900/50' : ''" :data-test="`remote-metric-${metric.key}`">
               <span class="flex min-w-0 items-center justify-center gap-1 text-[10px] font-medium text-gray-500 dark:text-dark-400">
                 <Icon :name="metric.icon" size="xs" class="flex-shrink-0" :class="metric.iconClass" />
                 <span class="truncate">{{ t(`admin.sub2apiProviders.remoteOverview.${metric.label}`) }}</span>
               </span>
-              <span class="mt-0.5 block truncate text-center text-sm font-semibold tabular-nums" :class="metric.valueClass" :title="metric.title">
+              <span class="mt-1 block truncate text-center text-sm font-bold tabular-nums" :class="metric.valueClass" :title="metric.title || metric.value">
                 {{ metric.value }}
               </span>
               <span
@@ -185,19 +185,25 @@
                 {{ route.latency_ms != null ? `${route.latency_ms} ms` : t(`admin.sub2apiProviders.health.status.${route.status}`) }}
               </span>
             </div>
-            <div
-              class="mt-1 flex min-w-0 items-center justify-center gap-3 pl-3.5 text-center text-[10px] tabular-nums text-gray-500 dark:text-dark-400"
-              data-test="route-traffic-metrics"
-            >
-              <span class="shrink-0">
-                {{ t('admin.sub2apiProviders.remoteOverview.averageResponse') }} {{ route.average_duration_ms != null ? formatDuration(route.average_duration_ms) : '-' }}
+            <div class="route-metric-strip mt-2 grid min-w-0 grid-cols-[0.85fr_0.9fr_1.25fr] gap-1.5 pl-3.5" data-test="route-traffic-metrics">
+              <span class="route-metric bg-sky-50 dark:bg-sky-950/30" :title="t('admin.sub2apiProviders.health.routes.averageResponseHint')">
+                <span class="route-metric-label"><Icon name="clock" size="xs" />{{ t('admin.sub2apiProviders.remoteOverview.averageResponse') }}</span>
+                <span class="route-metric-value text-sky-700 dark:text-sky-300">{{ route.average_duration_ms != null ? formatDuration(route.average_duration_ms) : '—' }}</span>
               </span>
-              <span class="shrink-0">
-                {{ t('admin.sub2apiProviders.remoteOverview.cacheHitRate') }} {{ route.cache_hit_rate_available && route.cache_hit_rate != null ? formatPercent(route.cache_hit_rate) : '-' }}
+              <span class="route-metric" :class="cacheMetricClass(route)" :title="cacheMetricTitle(route)" data-test="route-cache-metric">
+                <span class="route-metric-label"><Icon name="database" size="xs" />{{ t('admin.sub2apiProviders.remoteOverview.cacheHitRate') }}</span>
+                <span class="route-metric-value">{{ route.cache_hit_rate_available && route.cache_hit_rate != null ? formatPercent(route.cache_hit_rate) : '—' }}</span>
               </span>
-              <span class="min-w-0 truncate" :title="route.test_model || undefined">
-                {{ t('admin.sub2apiProviders.remoteOverview.testModel') }} {{ route.test_model || '-' }}
+              <span class="route-metric bg-violet-50 dark:bg-violet-950/25" :title="route.test_model || undefined">
+                <span class="route-metric-label"><Icon name="cube" size="xs" />{{ t('admin.sub2apiProviders.remoteOverview.testModel') }}</span>
+                <span class="route-metric-value truncate text-violet-700 dark:text-violet-300">{{ route.test_model || '—' }}</span>
               </span>
+            </div>
+            <div v-if="route.hybrid_health?.policy.cache_protection?.enabled" class="mt-1.5 flex flex-wrap items-center gap-1.5 pl-3.5 text-[10px]" data-test="route-cache-protection">
+              <span class="rounded border px-1.5 py-0.5 font-medium" :class="route.cache_protection?.phase === 'cooling' ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300' : 'border-gray-200 text-gray-600 dark:border-dark-600 dark:text-dark-300'">
+                {{ t('admin.sub2apiProviders.health.routes.cacheProtectionTitle') }} · {{ cacheProtectionLabel(route) }}
+              </span>
+              <span v-if="route.cache_protection" class="tabular-nums text-gray-500 dark:text-dark-400">{{ t('admin.sub2apiProviders.health.routes.cacheEvidenceShort', { count: route.cache_protection.sample_count, sessions: route.cache_protection.session_count }) }}</span>
             </div>
             <div class="mt-1.5 min-w-0 pl-3.5">
               <Sub2APIProviderRouteTimeline :route="route" compact :interactive="false" />
@@ -268,6 +274,7 @@
 </template>
 
 <script setup lang="ts">
+import { providerMetricColor, providerUsage } from '@/utils/sub2apiProviderStatistics'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type {
@@ -308,7 +315,7 @@ const providerTypeTagClass = computed(() => props.provider.provider_type === 'ne
   ? 'border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-800 dark:bg-teal-900/25 dark:text-teal-300'
   : 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-900/25 dark:text-blue-300')
 const authStatusLabel = computed(() => {
-  if (props.provider.auth_mode === 'browser_session') return t(props.provider.last_auth_error ? 'admin.sub2apiProviders.auth.reimportRequired' : 'admin.sub2apiProviders.form.newapiBrowserSession')
+  if (props.provider.auth_mode === 'browser_session') return t(props.provider.last_auth_error ? 'admin.sub2apiProviders.auth.renewalFailed' : 'admin.sub2apiProviders.form.newapiBrowserSession')
   if (props.provider.auth_mode === 'access_token') return t(props.provider.last_auth_error ? 'admin.sub2apiProviders.auth.reimportRequired' : 'admin.sub2apiProviders.form.authManagementToken')
   if (props.provider.auth_mode !== 'token_pair') return t('admin.sub2apiProviders.auth.password')
   if (props.provider.last_auth_error) return t('admin.sub2apiProviders.auth.reimportRequired')
@@ -324,7 +331,7 @@ const authStatusClass = computed(() => {
     : 'text-amber-600 dark:text-amber-400'
 })
 const authStatusTitle = computed(() => props.provider.auth_mode === 'browser_session'
-  ? t('admin.sub2apiProviders.form.newapiBrowserTokenHint')
+  ? props.provider.last_auth_error || t('admin.sub2apiProviders.form.newapiBrowserTokenHint')
   : props.provider.auth_mode === 'access_token'
   ? t('admin.sub2apiProviders.form.newapiTokenHint')
   : props.provider.auth_mode === 'token_pair'
@@ -341,11 +348,7 @@ const providerURL = computed(() => {
 
 const remoteOverviewAvailable = computed(() => props.remoteOverview?.available === true || props.remoteOverview?.profit != null || props.remoteOverview?.local_usage != null)
 const remoteOverviewErrorMessage = computed(() => props.remoteOverviewError || props.remoteOverview?.last_error || null)
-const remoteUsage = computed(() => {
-  const remote = props.remoteOverview?.usage
-  if (remote?.dashboard_available === true) return remote
-  return props.remoteOverview?.local_usage ?? remote ?? null
-})
+const remoteUsage = computed(() => providerUsage(props.remoteOverview))
 const formatMoney = (value: number | null | undefined) => {
   if (value == null || !Number.isFinite(value)) return '-'
   return `$${new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)}`
@@ -385,20 +388,36 @@ type RemoteMetric = {
 const remoteMetrics = computed<RemoteMetric[]>(() => {
   const usage = remoteUsage.value
   const metrics: RemoteMetric[] = [
-    { key: 'today-consumed', label: 'todayConsumed', icon: 'dollar', iconClass: 'text-purple-500', value: remoteMetricValue(usage?.today_actual_cost, formatMoney), valueClass: 'text-purple-600 dark:text-purple-400' },
-    { key: 'today-tokens', label: 'todayTokens', icon: 'database', iconClass: 'text-amber-500', value: remoteMetricValue(usage?.today_tokens, formatTokens), valueClass: 'text-gray-900 dark:text-white' },
-    { key: 'total-recharged', label: 'totalRecharged', icon: 'dollar', iconClass: 'text-blue-500', value: props.remoteOverview?.usage?.funding_summary_available ? formatMoney(props.remoteOverview.usage.total_recharged) : '-', valueClass: 'text-blue-600 dark:text-blue-400' },
-    { key: 'total-tokens', label: 'totalTokens', icon: 'database', iconClass: 'text-indigo-500', value: remoteMetricValue(usage?.total_tokens, formatTokens), valueClass: 'text-gray-900 dark:text-white' },
+    { key: 'today-consumed', label: 'todayConsumed', icon: 'dollar', iconClass: 'text-purple-500', value: remoteMetricValue(usage?.today_actual_cost, formatMoney), valueClass: providerMetricColor('today-consumed', usage?.today_actual_cost ?? null) },
+    { key: 'today-tokens', label: 'todayTokens', icon: 'database', iconClass: 'text-amber-500', value: remoteMetricValue(usage?.today_tokens, formatTokens), valueClass: providerMetricColor('today-tokens', usage?.today_tokens ?? null) },
+    { key: 'total-recharged', label: 'totalRecharged', icon: 'dollar', iconClass: 'text-blue-500', value: props.remoteOverview?.usage?.funding_summary_available ? formatMoney(props.remoteOverview.usage.total_recharged) : '-', valueClass: providerMetricColor('total-recharged', props.remoteOverview?.usage?.funding_summary_available ? props.remoteOverview.usage.total_recharged : null) },
+    { key: 'total-tokens', label: 'totalTokens', icon: 'database', iconClass: 'text-indigo-500', value: remoteMetricValue(usage?.total_tokens, formatTokens), valueClass: providerMetricColor('total-tokens', usage?.total_tokens ?? null) },
   ]
   const profit = props.remoteOverview?.profit
   metrics.push(
-    { key: 'balance', label: 'balance', icon: 'creditCard', iconClass: 'text-emerald-500', value: props.remoteOverview?.available ? formatMoney(props.remoteOverview.balance) : '-', valueClass: 'text-emerald-600 dark:text-emerald-400' },
-    { key: 'today-profit', label: 'todayProfit', icon: 'dollar', iconClass: 'text-emerald-500', value: profit?.available ? formatMoney(profit.today_gross_profit) : '-', valueClass: profit && profit.today_gross_profit < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400', detail: profit?.available ? `${formatPercent(profit.today_gross_margin)} ${t('admin.sub2apiProviders.remoteOverview.marginSuffix')}` : undefined },
-    { key: 'month-profit', label: 'monthProfit', icon: 'chart', iconClass: 'text-cyan-500', value: profit?.month_profit_available ? formatMoney(profit.month_gross_profit) : '-', valueClass: profit && profit.month_gross_profit < 0 ? 'text-red-600 dark:text-red-400' : 'text-cyan-600 dark:text-cyan-400', detail: profit?.month_profit_available ? `${formatPercent(profit.month_gross_margin)} ${t('admin.sub2apiProviders.remoteOverview.marginSuffix')}` : undefined },
-    { key: 'cumulative-profit', label: 'cumulativeProfit', icon: 'chart', iconClass: 'text-teal-500', value: profit?.cumulative_profit_available ? formatMoney(profit.cumulative_gross_profit) : '-', valueClass: profit && profit.cumulative_gross_profit < 0 ? 'text-red-600 dark:text-red-400' : 'text-teal-600 dark:text-teal-400', detail: profit?.cumulative_profit_available ? `${formatPercent(profit.cumulative_gross_margin)} ${t('admin.sub2apiProviders.remoteOverview.marginSuffix')}` : undefined },
+    { key: 'balance', label: 'balance', icon: 'creditCard', iconClass: 'text-emerald-500', value: props.remoteOverview?.available ? formatMoney(props.remoteOverview.balance) : '-', valueClass: providerMetricColor('balance', props.remoteOverview?.available ? props.remoteOverview.balance : null) },
+    { key: 'today-profit', label: 'todayProfit', icon: 'dollar', iconClass: 'text-emerald-500', value: profit?.available ? formatMoney(profit.today_gross_profit) : '-', valueClass: providerMetricColor('today-profit', profit?.available ? profit.today_gross_profit : null), detail: profit?.available ? `${formatPercent(profit.today_gross_margin)} ${t('admin.sub2apiProviders.remoteOverview.marginSuffix')}` : undefined },
+    { key: 'month-profit', label: 'monthProfit', icon: 'chart', iconClass: 'text-cyan-500', value: profit?.month_profit_available ? formatMoney(profit.month_gross_profit) : '-', valueClass: providerMetricColor('month-profit', profit?.month_profit_available ? profit.month_gross_profit : null), detail: profit?.month_profit_available ? `${formatPercent(profit.month_gross_margin)} ${t('admin.sub2apiProviders.remoteOverview.marginSuffix')}` : undefined },
+    { key: 'cumulative-profit', label: 'cumulativeProfit', icon: 'chart', iconClass: 'text-teal-500', value: profit?.cumulative_profit_available ? formatMoney(profit.cumulative_gross_profit) : '-', valueClass: providerMetricColor('cumulative-profit', profit?.cumulative_profit_available ? profit.cumulative_gross_profit : null), detail: profit?.cumulative_profit_available ? `${formatPercent(profit.cumulative_gross_margin)} ${t('admin.sub2apiProviders.remoteOverview.marginSuffix')}` : undefined },
   )
   return metrics
 })
+
+const cacheMetricClass = (route: Sub2APIProviderProbeTargetHealth) => {
+  if (!route.cache_hit_rate_available || route.cache_hit_rate == null) return 'bg-gray-50 text-gray-400 dark:bg-dark-700/50 dark:text-dark-400'
+  const threshold = route.hybrid_health?.policy.cache_protection?.threshold_percent ?? 70
+  return route.cache_hit_rate * 100 < threshold
+    ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300'
+    : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300'
+}
+const cacheMetricTitle = (route: Sub2APIProviderProbeTargetHealth) => t('admin.sub2apiProviders.health.routes.cacheDisplayHint', { threshold: route.hybrid_health?.policy.cache_protection?.threshold_percent ?? 70 })
+const cacheProtectionLabel = (route: Sub2APIProviderProbeTargetHealth) => {
+  const state = route.cache_protection
+  const policy = route.hybrid_health?.policy.cache_protection
+  let phase: string = state?.phase ?? 'collecting'
+  if (phase === 'observing' && policy && state && (state.sample_count < policy.minimum_requests || state.input_tokens < policy.minimum_input_tokens || state.session_count < policy.minimum_sessions)) phase = 'collecting'
+  return t(`admin.sub2apiProviders.health.routes.cachePhase.${phase}`)
+}
 
 const availabilityStatus = computed<ProviderHealthStatus>(() => props.overview?.availability_status ?? 'unknown')
 const routes = computed(() => props.overview?.routes ?? [])
@@ -504,6 +523,33 @@ const pathStatusTitle = computed(() => props.provider.api_path_keys
 </script>
 
 <style scoped>
+.route-metric {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.125rem;
+  border-radius: 0.375rem;
+  padding: 0.375rem 0.5rem;
+}
+.route-metric-label {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+  font-size: 10px;
+  line-height: 1rem;
+  color: #64748b;
+}
+:global(.dark) .route-metric-label { color: #94a3b8; }
+.route-metric-value {
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 @keyframes provider-card-in {
   from {
     opacity: 0;

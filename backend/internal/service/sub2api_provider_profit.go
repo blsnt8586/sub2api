@@ -57,7 +57,8 @@ func providerDailyProfitSnapshot(accounts []Account, snapshots map[int64]Provide
 	values := make(map[int64]ProviderAccountLocalProfit, len(snapshots))
 	for accountID, snapshot := range snapshots {
 		values[accountID] = ProviderAccountLocalProfit{
-			AccountID: accountID, CostAvailable: snapshot.CostAvailable && snapshot.BaseCostAvailable,
+			AccountID: accountID, CostAvailable: snapshot.CostAvailable,
+			TodayCostAvailable: snapshot.TodayCostAvailable, MonthCostAvailable: snapshot.MonthCostAvailable,
 			TodayRevenue: snapshot.TodayRevenue, TodayProfit: snapshot.TodayProfit,
 			MonthRevenue: snapshot.MonthRevenue, MonthProfit: snapshot.MonthProfit,
 			CumulativeRevenue: snapshot.TotalRevenue, CumulativeProfit: snapshot.CumulativeProfit,
@@ -113,11 +114,14 @@ func buildProviderProfitSummary(accounts []Account, localByAccount map[int64]Pro
 		return summary
 	}
 	allCostsAvailable := true
+	todayCostsAvailable, monthCostsAvailable := true, true
 	monthRevenue := 0.0
 	for _, account := range accounts {
 		local, exists := localByAccount[account.ID]
 		costAvailable := exists && local.CostAvailable
 		allCostsAvailable = allCostsAvailable && costAvailable
+		todayCostsAvailable = todayCostsAvailable && exists && (local.TodayCostAvailable || local.CostAvailable)
+		monthCostsAvailable = monthCostsAvailable && exists && (local.MonthCostAvailable || local.CostAvailable)
 		item := Sub2APIProviderAccountProfit{
 			AccountID: account.ID, AccountName: account.Name, ProviderAPIKeyID: account.ProviderAPIKeyID,
 			Revenue: local.CumulativeRevenue, TodayRevenue: local.TodayRevenue,
@@ -128,7 +132,7 @@ func buildProviderProfitSummary(accounts []Account, localByAccount map[int64]Pro
 			EstimatedCostAvailable: costAvailable, CostSource: source,
 		}
 		if !costAvailable {
-			message := "upstream group multiplier or historical base cost snapshot is unavailable"
+			message := "historical request cost or daily cost snapshot is unavailable"
 			item.Error = &message
 		}
 		item.GrossMargin = safeGrossMargin(item.GrossProfit, item.Revenue)
@@ -148,8 +152,8 @@ func buildProviderProfitSummary(accounts []Account, localByAccount map[int64]Pro
 	summary.CumulativeGrossMargin = safeGrossMargin(summary.CumulativeGrossProfit, summary.TotalRevenue)
 	summary.TotalGrossProfit = summary.CumulativeGrossProfit
 	summary.TotalGrossMargin = summary.CumulativeGrossMargin
-	summary.Available = allCostsAvailable
-	summary.MonthProfitAvailable = allCostsAvailable
+	summary.Available = todayCostsAvailable
+	summary.MonthProfitAvailable = monthCostsAvailable
 	summary.CumulativeProfitAvailable = allCostsAvailable
 	if !allCostsAvailable {
 		message := "one or more accounts have incomplete cost inputs for local profit estimates"

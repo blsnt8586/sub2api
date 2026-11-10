@@ -52,6 +52,7 @@ describe('credential exporter userscript', () => {
     vi.clearAllTimers()
     vi.useRealTimers()
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
     document.body.innerHTML = ''
   })
 
@@ -94,6 +95,50 @@ describe('credential exporter userscript', () => {
     await vi.advanceTimersByTimeAsync(1200)
     await flushPromises()
     expect(document.querySelector('.sub2api-export-json')).not.toBeNull()
+  })
+
+  it('holds the New API refresh lock until the rotated cookie has been read', async () => {
+    await openNewAPI()
+    let locked = false
+    const requestLock = vi.fn(async (_name: string, _options: unknown, work: () => Promise<unknown>) => {
+      locked = true
+      try { return await work() } finally { locked = false }
+    })
+    vi.stubGlobal('navigator', { locks: { request: requestLock } })
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((path: string, options: unknown) => {
+      if (path !== '/api/status') expect(locked).toBe(true)
+      return originalFetch(path, options)
+    })
+    const originalCookies = cookies.getMockImplementation()!
+    cookies.mockImplementation((...args: unknown[]) => {
+      expect(locked).toBe(true)
+      return originalCookies(...args)
+    })
+    document.querySelector<HTMLButtonElement>('#sub2api-credential-exporter-button')!.click()
+    await flushPromises()
+    expect(requestLock).toHaveBeenCalledWith('new-api:auth-refresh', { mode: 'exclusive' }, expect.any(Function))
+    expect(document.querySelector('.sub2api-export-json')).not.toBeNull()
+    expect(locked).toBe(false)
+  })
+
+  it('refuses the pre-refresh cookie when the rotated cookie cannot be read', async () => {
+    await openNewAPI()
+    let refreshed = false
+    cookies.mockImplementation((_options, callback) => callback(refreshed ? [] : [
+      { name: 'new_api_refresh', value: 'old-cookie', httpOnly: true, domain: window.location.hostname, path: '/api/user/auth', secure: false },
+    ]))
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((path: string, options: unknown) => {
+      if (path === '/api/user/auth/refresh') refreshed = true
+      return originalFetch(path, options)
+    })
+    document.querySelector<HTMLButtonElement>('#sub2api-credential-exporter-button')!.click()
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(1200)
+    await flushPromises()
+    expect(document.querySelector('.sub2api-export-json')).toBeNull()
+    expect(document.querySelector<HTMLButtonElement>('#sub2api-credential-exporter-button')!.disabled).toBe(false)
   })
 
   it('retries a New API refresh race and accepts a successful refresh without cookie rotation', async () => {

@@ -13,7 +13,6 @@ import (
 	"math"
 	"net/http"
 	"net/http/cookiejar"
-	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -217,46 +216,41 @@ func (n *newAPIClient) refresh(ctx context.Context) error {
 	if cache == nil {
 		return n.refreshSession(ctx)
 	}
-	_, err, _ := cache.authGroup.Do("newapi-refresh:"+strconv.FormatInt(n.client.providerID, 10), func() (any, error) {
+	value, err, _ := cache.authGroup.Do("newapi-refresh:"+strconv.FormatInt(n.client.providerID, 10), func() (any, error) {
 		cache.mu.RLock()
 		latest, ok := cache.newAPISessions[n.client.providerID]
 		cache.mu.RUnlock()
-		if ok && latest.Token != "" && latest.Token != n.session.Token {
+		if ok && latest.UserID == n.session.UserID && latest.Token != "" && latest.Token != n.session.Token {
 			n.applySession(latest)
 			if time.Now().Add(time.Minute).Before(latest.ExpiresAt) {
-				return nil, nil
+				return n.session, nil
 			}
 		}
-		return nil, n.refreshSession(ctx)
+		if err := n.refreshSession(ctx); err != nil {
+			return nil, err
+		}
+		return n.session, nil
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	// Every waiter needs the rotated pair, not only the client that performed
+	// the HTTP request. Otherwise it retries with the invalidated old token.
+	session, ok := value.(newAPISession)
+	if !ok || session.UserID != n.session.UserID {
+		return errors.New("New API refreshed session does not match the configured user")
+	}
+	n.applySession(session)
+	return nil
 }
 
 func (n *newAPIClient) refreshSession(ctx context.Context) error {
 	if strings.TrimSpace(n.session.RefreshCookie) == "" {
 		return errors.New("New API refresh cookie is missing; re-import browser credentials")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, n.client.requestURL("/api/user/auth/refresh"), nil)
+	resp, b, err := n.requestRefresh(ctx)
 	if err != nil {
 		return err
-	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Cookie", "new_api_refresh="+n.session.RefreshCookie)
-	if base, err := url.Parse(n.client.BaseURL); err == nil {
-		req.Header.Set("Origin", base.Scheme+"://"+base.Host)
-		req.Header.Set("Referer", base.Scheme+"://"+base.Host+"/")
-	}
-	resp, err := n.client.HTTPClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("New API session refresh failed: %w", err)
-	}
-	defer resp.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return &ErrUnauthorized{Body: "New API refresh session rejected"}
 	}
 	var envelope struct {
 		Success *bool `json:"success"`
@@ -281,12 +275,14 @@ func (n *newAPIClient) refreshSession(ctx context.Context) error {
 	if envelope.Data.ExpiresAt > 0 {
 		expiresAt = time.Unix(envelope.Data.ExpiresAt, 0).Add(-time.Minute)
 	}
-	n.session.Token, n.session.RefreshCookie, n.session.ExpiresAt = envelope.Data.AccessToken, refreshCookie, expiresAt
+	updated := n.session
+	updated.Token, updated.RefreshCookie, updated.ExpiresAt = envelope.Data.AccessToken, refreshCookie, expiresAt
 	if n.onRefresh != nil {
-		if err := n.onRefresh(ctx, n.session.Token, n.session.RefreshCookie, n.session.ExpiresAt); err != nil {
+		if err := n.onRefresh(ctx, updated.Token, updated.RefreshCookie, updated.ExpiresAt); err != nil {
 			return err
 		}
 	}
+	n.session = updated
 	if cache := n.client.tokenCache; cache != nil {
 		cache.mu.Lock()
 		if cache.newAPISessions == nil {

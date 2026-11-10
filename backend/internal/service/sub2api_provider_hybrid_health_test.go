@@ -73,6 +73,12 @@ func TestHybridObserveUsesAccountThresholdsAndFreshEvidence(t *testing.T) {
 func TestHybridPolicyValidation(t *testing.T) {
 	p := DefaultProviderAccountHealthPolicy()
 	require.NoError(t, p.Validate())
+	require.Equal(t, 1, p.TimelineBucketMinutes)
+	for _, minutes := range []int{0, 7, 61} {
+		invalid := p
+		invalid.TimelineBucketMinutes = minutes
+		require.Error(t, invalid.Validate())
+	}
 	p.TimeoutMS = 100
 	require.Error(t, p.Validate())
 	p = DefaultProviderAccountHealthPolicy()
@@ -194,7 +200,7 @@ func TestHybridHealthPostgresQuarantineRecoveryAndOwnership(t *testing.T) {
 	db.SetMaxOpenConns(1)
 	ctx := context.Background()
 	_, err = db.ExecContext(ctx, `CREATE TEMP TABLE accounts(id bigint primary key,provider_id bigint,provider_api_key_id bigint,remote_group_id bigint,
- status text DEFAULT 'active',schedulable boolean DEFAULT true,extra jsonb DEFAULT '{}'::jsonb,deleted_at timestamptz,
+ error_message text DEFAULT '',status text DEFAULT 'active',schedulable boolean DEFAULT true,extra jsonb DEFAULT '{}'::jsonb,deleted_at timestamptz,
  temp_unschedulable_until timestamptz,temp_unschedulable_reason text DEFAULT '',updated_at timestamptz DEFAULT NOW());
  CREATE TEMP TABLE scheduler_outbox(event_type text,account_id bigint);
  CREATE TEMP TABLE provider_account_hybrid_health(account_id bigint primary key,provider_id bigint,policy jsonb,revision bigint default 1,
@@ -283,6 +289,18 @@ func TestHybridHealthPostgresQuarantineRecoveryAndOwnership(t *testing.T) {
 	require.Equal(t, 4, probe.calls)
 	require.NoError(t, s.runHybridRecoveryProbe(ctx, states()[2], target))
 	require.Equal(t, 4, probe.calls, "healthy account never actively probes")
+	// Changing display cadence must preserve the recovery streak and due time.
+	displayBefore := states()[1]
+	displayPolicy := displayBefore.Policy
+	displayPolicy.TimelineBucketMinutes = 5
+	_, err = s.SaveAccountHealthPolicy(ctx, 18, 1, displayPolicy)
+	require.NoError(t, err)
+	displayAfter := states()[1]
+	require.Equal(t, 5, displayAfter.Policy.TimelineBucketMinutes)
+	require.Equal(t, displayBefore.Revision, displayAfter.Revision)
+	require.Equal(t, displayBefore.ObserveSince, displayAfter.ObserveSince)
+	require.Equal(t, displayBefore.NextProbeAt, displayAfter.NextProbeAt)
+	require.Equal(t, displayBefore.RecoverySuccesses, displayAfter.RecoverySuccesses)
 	// Stale result cannot undo a later incident.
 	require.NoError(t, s.enterHybridRecovery(ctx, states()[1], "next incident", now.Add(5*time.Minute)))
 	require.NoError(t, s.finishHybridRecoveryProbe(ctx, h, true, &latency, "", now.Add(6*time.Minute)))
@@ -393,6 +411,79 @@ func TestHybridHealthPostgresQuarantineRecoveryAndOwnership(t *testing.T) {
 	}
 	require.Equal(t, "observing", states()[4].Phase)
 	require.Empty(t, block(4))
+
+	// A single native/custom-code error stops traffic before the request counter
+	// can reach its threshold. Exercise the real scanner with no Redis evidence.
+	_, err = db.ExecContext(ctx, `INSERT INTO accounts(id,provider_id,status,schedulable,error_message,extra) VALUES
+ (373,99,'error',false,'Custom error code 502: Upstream access forbidden','{"sub2api_runtime_recoverable_account_error":true}'),
+ (374,99,'error',false,'manual error','{}'),
+ (376,99,'disabled',false,'manual pause','{"sub2api_runtime_recoverable_account_error":true}'),
+ (377,99,'active',true,'','{"sub2api_runtime_recoverable_account_error":true}'),
+ (378,99,'error',false,'legacy probe error','{"sub2api_probe_managed_account_status":true}'),
+ (379,99,'error',false,'monitor disabled','{"sub2api_runtime_recoverable_account_error":true}'),
+ (380,99,'error',false,'cleared during scan','{"sub2api_runtime_recoverable_account_error":true}');`)
+	require.NoError(t, err)
+	var targets []*ent.Sub2APIProviderProbeTarget
+	for _, id := range []int64{373, 374, 376, 377, 378, 379, 380} {
+		targets = append(targets, &ent.Sub2APIProviderProbeTarget{ID: id, AccountID: id, ProviderID: 99})
+	}
+	recoveryProbe := &hybridProbeRunnerStub{}
+	recovery := &Sub2APIProviderProbeService{db: db, accountRepo: hybridTestAccountRepo{db: db}, probeRepo: &hybridProbeRepoStub{targets: targets}, accountTest: recoveryProbe}
+	require.NoError(t, recovery.initializeAccountHealth(ctx, 99))
+	readRecovery := func() map[int64]ProviderAccountHealthState {
+		v, e := recovery.accountHealthStates(ctx, 99)
+		require.NoError(t, e)
+		return v
+	}
+	_, err = db.ExecContext(ctx, `UPDATE provider_account_hybrid_health SET policy=jsonb_set(policy,'{enabled}','false') WHERE account_id=379`)
+	require.NoError(t, err)
+	// Stale scans cannot re-quarantine a cleared account, even if its marker
+	// has not yet been removed by the clearing path.
+	stale := readRecovery()[380]
+	_, err = db.ExecContext(ctx, `UPDATE accounts SET status='active',schedulable=true WHERE id=380`)
+	require.NoError(t, err)
+	require.NoError(t, recovery.enterHybridRecoveryState(ctx, stale, "", "", time.Now(), true))
+	require.Equal(t, "observing", readRecovery()[380].Phase)
+	beforeScan := time.Now()
+	require.NoError(t, recovery.runHybridAccountHealth(ctx, 99))
+	for _, id := range []int64{373, 378} {
+		state := readRecovery()[id]
+		require.Equal(t, "recovering", state.Phase)
+		require.NotNil(t, state.NextProbeAt)
+		require.False(t, state.NextProbeAt.Before(beforeScan))
+		require.False(t, state.NextProbeAt.After(time.Now()), "already stopped accounts must not wait another five minutes")
+	}
+	for _, id := range []int64{374, 376, 377, 379, 380} {
+		require.Equal(t, "observing", readRecovery()[id].Phase)
+	}
+	grokTarget := targets[0]
+	require.False(t, grokTarget.Enabled, "legacy probe switch must not gate recovery")
+	recoveryProbe.fail = true
+	require.NoError(t, recovery.runHybridRecoveryProbe(ctx, readRecovery()[373], grokTarget))
+	require.Equal(t, 1, recoveryProbe.calls)
+	require.Zero(t, readRecovery()[373].RecoverySuccesses)
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT status FROM accounts WHERE id=373`).Scan(&status))
+	require.Equal(t, "error", status)
+	require.NoError(t, recovery.runHybridRecoveryProbe(ctx, readRecovery()[373], grokTarget))
+	require.Equal(t, 1, recoveryProbe.calls, "failed probes must respect retry interval")
+	recoveryProbe.fail = false
+	for i := 0; i < 2; i++ {
+		_, err = db.ExecContext(ctx, `UPDATE provider_account_hybrid_health SET next_probe_at=NOW()-interval '1 second' WHERE account_id=373`)
+		require.NoError(t, err)
+		require.NoError(t, recovery.runHybridRecoveryProbe(ctx, readRecovery()[373], grokTarget))
+		if i == 0 {
+			require.Equal(t, "recovering", readRecovery()[373].Phase)
+		}
+	}
+	var message string
+	var schedulable bool
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT status,schedulable,error_message FROM accounts WHERE id=373`).Scan(&status, &schedulable, &message))
+	require.Equal(t, "active", status)
+	require.True(t, schedulable)
+	require.Empty(t, message)
+	require.Equal(t, "observing", readRecovery()[373].Phase)
+	require.NoError(t, recovery.runHybridRecoveryProbe(ctx, readRecovery()[373], grokTarget))
+	require.Equal(t, 3, recoveryProbe.calls, "stop recovery probes after successful recovery")
 	// Restart/read retains independent account settings.
 	restarted := &Sub2APIProviderProbeService{db: db}
 	persisted, err := restarted.accountHealthStates(ctx, 18)
@@ -429,7 +520,34 @@ func (r *hybridProbeRunnerStub) RunAnswerProbeBackground(_ context.Context, _ in
 	return &ScheduledTestResult{Status: "success", LatencyMs: 50, ResponseText: "challenge answer", FinishedAt: time.Now().UTC()}, nil
 }
 
-type hybridProbeRepoStub struct{ Sub2APIProviderProbeRepository }
+type hybridProbeRepoStub struct {
+	Sub2APIProviderProbeRepository
+	targets []*ent.Sub2APIProviderProbeTarget
+}
+
+func (r *hybridProbeRepoStub) GetConfig(context.Context, int64) (*ent.Sub2APIProviderProbeConfig, error) {
+	return &ent.Sub2APIProviderProbeConfig{}, nil
+}
+func (r *hybridProbeRepoStub) ListTargets(context.Context, int64) ([]*ent.Sub2APIProviderProbeTarget, error) {
+	return r.targets, nil
+}
+
+func (r hybridTestAccountRepo) ListByProviderID(ctx context.Context, providerID int64) ([]Account, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT id FROM accounts WHERE provider_id=$1 AND deleted_at IS NULL`, providerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var accounts []Account
+	for rows.Next() {
+		var a Account
+		if err := rows.Scan(&a.ID); err != nil {
+			return nil, err
+		}
+		accounts = append(accounts, a)
+	}
+	return accounts, rows.Err()
+}
 
 func (r *hybridProbeRepoStub) CreateTargetRun(_ context.Context, i *Sub2APIProviderProbeTargetRunInput) (*ent.Sub2APIProviderProbeTargetRun, error) {
 	return &ent.Sub2APIProviderProbeTargetRun{TargetID: i.TargetID, AccountID: i.AccountID, Status: sub2apiproviderprobetargetrun.Status(i.Status), LatencyMs: i.LatencyMS, FinishedAt: i.FinishedAt}, nil

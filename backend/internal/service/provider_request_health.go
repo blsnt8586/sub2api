@@ -42,6 +42,7 @@ type ProviderRequestHealthEvent struct {
 	Generation, Session, RequestID string
 	StartedAt, CompletedAt         time.Time
 	Failed                         bool
+	TimedOut                       bool // First-response timeout; one observation triggers session avoidance.
 	Degraded                       bool
 	Policy                         ProviderAccountHealthPolicy
 }
@@ -129,6 +130,7 @@ func (s *ProviderRequestHealthService) Exclusions(ctx context.Context, groupID i
 	}
 	readCtx, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
 	defer cancel()
+	existing = s.cacheProbationExclusions(readCtx, userID, groupID, session, existing)
 	items, err := s.cache.ProviderSessionAvoidances(readCtx, providerSessionKey(userID, groupID, session), time.Now())
 	if err != nil || len(items) == 0 {
 		return existing
@@ -179,6 +181,7 @@ func (s *ProviderRequestHealthService) Observe(ctx context.Context, c *gin.Conte
 		return
 	}
 	failed := providerHealthFailure(err)
+	timedOut := failed && latency == nil && (errors.Is(err, context.DeadlineExceeded) || isProviderTimeoutError(err))
 	if err != nil && !failed {
 		return
 	}
@@ -190,6 +193,7 @@ func (s *ProviderRequestHealthService) Observe(ctx context.Context, c *gin.Conte
 	} // No TTFT is unknown, never a zero-ms success.
 	if latency != nil && *latency > p.Policy.TimeoutMS {
 		failed = true
+		timedOut = true
 	}
 	degraded := !failed && latency != nil && *latency > p.Policy.DegradedLatencyMS
 	// The account policy counts the first-response boundary. A completed
@@ -202,7 +206,7 @@ func (s *ProviderRequestHealthService) Observe(ctx context.Context, c *gin.Conte
 	}
 	writeCtx, cancel := context.WithTimeout(observeCtx, 150*time.Millisecond)
 	defer cancel()
-	if e := s.cache.ObserveProviderRequestHealth(writeCtx, ProviderRequestHealthEvent{AccountID: a.ID, UserID: userID, Generation: p.Generation, Session: providerSessionKey(userID, groupID, session), RequestID: requestID.(string), StartedAt: started, CompletedAt: time.Now(), Failed: failed, Degraded: degraded, Policy: p.Policy}); e != nil {
+	if e := s.cache.ObserveProviderRequestHealth(writeCtx, ProviderRequestHealthEvent{AccountID: a.ID, UserID: userID, Generation: p.Generation, Session: providerSessionKey(userID, groupID, session), RequestID: requestID.(string), StartedAt: started, CompletedAt: time.Now(), Failed: failed, TimedOut: timedOut, Degraded: degraded, Policy: p.Policy}); e != nil {
 		logger.LegacyPrintf("service.provider_health", "request health evidence unavailable: account=%d err=%v", a.ID, e)
 		return
 	}
@@ -222,6 +226,11 @@ func (s *ProviderRequestHealthService) Observe(ctx context.Context, c *gin.Conte
 			}
 		}
 	}
+}
+
+func isProviderTimeoutError(err error) bool {
+	var timeout interface{ Timeout() bool }
+	return errors.As(err, &timeout) && timeout.Timeout()
 }
 
 func providerDegradedPauseReason(count int, p ProviderAccountHealthPolicy) string {

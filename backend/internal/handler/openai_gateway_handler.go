@@ -3705,9 +3705,16 @@ func (h *OpenAIGatewayHandler) handleFailoverExhausted(c *gin.Context, failoverE
 	}
 	statusCode := failoverErr.StatusCode
 	responseBody := failoverErr.ResponseBody
-	if statusCode == http.StatusBadRequest && service.IsOpenAICompatibleModelNotFound400(responseBody) && !streamStarted {
+	if service.IsOpenAICompatibleModelNotFound(statusCode, responseBody) && (!streamStarted || statusCode == http.StatusNotFound) {
 		upstreamMsg := service.SanitizeUpstreamErrorMessage(service.ExtractUpstreamErrorMessage(responseBody))
+		if upstreamMsg == "" {
+			upstreamMsg = "The requested model is unavailable on the upstream account"
+		}
 		service.SetOpsUpstreamError(c, statusCode, upstreamMsg, "")
+		if streamStarted {
+			h.handleStreamingAwareErrorWithCode(c, statusCode, "model_not_found", "model_not_found", upstreamMsg, true, false)
+			return
+		}
 		service.WriteOpenAIUpstreamClientError(c, statusCode, responseBody, upstreamMsg)
 		return
 	}

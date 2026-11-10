@@ -208,6 +208,40 @@ func TestOpenAIManagedModelNotFoundExhaustionSanitizesMessage(t *testing.T) {
 	require.Contains(t, recorded, "access_token=***")
 }
 
+func TestOpenAIModelNotFound404ExhaustionPreservesStructuredError(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	body := []byte(`{"error":{"type":"model_not_found","code":"model_not_found","param":"model","message":"Model is unavailable; inspect https://upstream.example/debug?access_token=super-secret-value"}}`)
+	failoverErr := &service.UpstreamFailoverError{StatusCode: http.StatusNotFound, ResponseBody: body}
+	require.True(t, openAIForwardMayFailover(c, service.OpenAICompactKeepaliveAdjustedWrittenSize(c), failoverErr))
+	(&OpenAIGatewayHandler{}).handleFailoverExhausted(c, failoverErr, false)
+	require.Equal(t, http.StatusNotFound, recorder.Code)
+	require.Equal(t, "model_not_found", gjson.Get(recorder.Body.String(), "error.code").String())
+	require.Equal(t, "model", gjson.Get(recorder.Body.String(), "error.param").String())
+	require.NotContains(t, recorder.Body.String(), "super-secret-value")
+	require.NotContains(t, recorder.Body.String(), "Upstream gateway error")
+}
+
+func TestOpenAIModelNotFound404ExhaustionAfterHeartbeatPreservesTerminalCode(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	_, err := c.Writer.Write([]byte(": keepalive\n\n"))
+	require.NoError(t, err)
+	(&OpenAIGatewayHandler{}).handleFailoverExhausted(c, &service.UpstreamFailoverError{
+		StatusCode:   http.StatusNotFound,
+		ResponseBody: []byte(`{"error":{"code":"model_not_found","message":"Model is unavailable"}}`),
+	}, true)
+	require.Contains(t, recorder.Body.String(), "event: response.failed")
+	require.Contains(t, recorder.Body.String(), `"code":"model_not_found"`)
+	streamErr, ok := service.GetOpsStreamError(c)
+	require.True(t, ok)
+	require.Equal(t, http.StatusNotFound, streamErr.IntendedStatus)
+}
+
 func TestResponsesFailoverExhaustedAfterForwardedTerminalMarksOpsWithoutDuplicateFrame(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()

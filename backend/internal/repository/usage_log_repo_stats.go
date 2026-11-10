@@ -75,7 +75,7 @@ func (r *usageLogRepository) GetProviderDailySnapshots(ctx context.Context, prov
 	}
 	for _, id := range accountIDs {
 		if id > 0 {
-			result[id] = service.ProviderDailySnapshot{AccountID: id, CostAvailable: true, BaseCostAvailable: true}
+			result[id] = service.ProviderDailySnapshot{AccountID: id, CostAvailable: true, BaseCostAvailable: true, TodayCostAvailable: true, MonthCostAvailable: true}
 		}
 	}
 	if endTime.IsZero() {
@@ -88,26 +88,26 @@ SELECT s.account_id,
        COALESCE(SUM(s.total_tokens), 0),
        COALESCE(SUM(s.local_revenue) FILTER (WHERE s.stat_date >= $3::date), 0),
        COALESCE(SUM(s.local_revenue), 0),
-       COALESCE(SUM(s.local_revenue - s.base_cost * a.remote_group_multiplier) FILTER (WHERE s.stat_date >= $3::date), 0),
-       COALESCE(SUM(s.local_revenue - s.base_cost * a.remote_group_multiplier), 0),
-       BOOL_AND(a.remote_group_multiplier IS NOT NULL AND a.remote_group_multiplier >= 0),
-       BOOL_AND(s.base_cost_available)
+       COALESCE(SUM(s.local_revenue - s.estimated_upstream_cost) FILTER (WHERE s.stat_date >= $3::date), 0),
+       COALESCE(SUM(s.local_revenue - s.estimated_upstream_cost), 0),
+       BOOL_AND(s.local_revenue IS NOT NULL AND s.estimated_upstream_cost IS NOT NULL AND s.estimated_upstream_cost >= 0),
+       COALESCE(BOOL_AND(s.local_revenue IS NOT NULL AND s.estimated_upstream_cost IS NOT NULL AND s.estimated_upstream_cost >= 0) FILTER (WHERE s.stat_date >= $3::date),TRUE)
   FROM provider_account_daily_cost_snapshots s
-  JOIN accounts a ON a.id = s.account_id
  WHERE s.provider_id = $1
    AND s.account_id = ANY($2)
    AND s.stat_date < $4::date
- GROUP BY s.account_id`, providerID, pq.Array(accountIDs), monthStart, today)
+ GROUP BY s.account_id`, providerID, pq.Array(accountIDs), monthStart.Format("2006-01-02"), today.Format("2006-01-02"))
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var item service.ProviderDailySnapshot
-		if err := rows.Scan(&item.AccountID, &item.TotalTokens, &item.MonthRevenue, &item.TotalRevenue, &item.MonthProfit, &item.CumulativeProfit, &item.CostAvailable, &item.BaseCostAvailable); err != nil {
+		if err := rows.Scan(&item.AccountID, &item.TotalTokens, &item.MonthRevenue, &item.TotalRevenue, &item.MonthProfit, &item.CumulativeProfit, &item.CostAvailable, &item.MonthCostAvailable); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
 		item.HasData = true
+		item.TodayCostAvailable = true
 		result[item.AccountID] = item
 	}
 	if err := rows.Err(); err != nil {
@@ -120,9 +120,8 @@ SELECT s.account_id,
 SELECT u.account_id,
        COALESCE(SUM(u.input_tokens + u.output_tokens + u.cache_creation_tokens + u.cache_read_tokens), 0),
        COALESCE(SUM(u.actual_cost), 0),
-       COALESCE(SUM(CASE WHEN a.remote_group_multiplier IS NULL OR a.remote_group_multiplier < 0 THEN NULL
-                         ELSE u.actual_cost - COALESCE(u.account_stats_cost, u.total_cost) * a.remote_group_multiplier END), 0),
-       BOOL_AND(a.remote_group_multiplier IS NOT NULL AND a.remote_group_multiplier >= 0)
+       COALESCE(SUM(u.actual_cost - COALESCE(u.account_stats_cost, u.total_cost) * COALESCE(u.account_rate_multiplier,1)), 0),
+       BOOL_AND(u.actual_cost IS NOT NULL AND COALESCE(u.account_stats_cost,u.total_cost) IS NOT NULL AND COALESCE(u.account_rate_multiplier,1)>=0)
   FROM usage_logs u
   JOIN accounts a ON a.id = u.account_id
  WHERE a.provider_id = $1
@@ -159,6 +158,9 @@ SELECT u.account_id,
 
 func mergeProviderDailySnapshot(base, current service.ProviderDailySnapshot, available bool) service.ProviderDailySnapshot {
 	base.AccountID = current.AccountID
+	base.HasData = base.HasData || current.HasData
+	base.TodayCostAvailable = available
+	base.MonthCostAvailable = base.MonthCostAvailable && available
 	base.CostAvailable = base.CostAvailable && available
 	base.BaseCostAvailable = base.BaseCostAvailable && current.BaseCostAvailable
 	base.TodayTokens = current.TodayTokens
@@ -292,9 +294,8 @@ func (r *usageLogRepository) GetProviderAccountCost(ctx context.Context, account
 }
 
 // GetProviderAccountLocalProfit only uses this platform's request records.
-// Since historical remote group multipliers are not persisted per request,
-// the current synchronized account multiplier is applied to each row's base
-// account cost snapshot.
+// Use each request's stored account multiplier, with the standard 1x default
+// for legacy NULL multipliers. Current upstream rates never reprice history.
 func (r *usageLogRepository) GetProviderAccountLocalProfit(ctx context.Context, accountIDs []int64, endTime time.Time) (map[int64]service.ProviderAccountLocalProfit, error) {
 	result := make(map[int64]service.ProviderAccountLocalProfit, len(accountIDs))
 	ids := make([]int64, 0, len(accountIDs))
@@ -308,7 +309,7 @@ func (r *usageLogRepository) GetProviderAccountLocalProfit(ctx context.Context, 
 		}
 		seen[id] = struct{}{}
 		ids = append(ids, id)
-		result[id] = service.ProviderAccountLocalProfit{AccountID: id, CostAvailable: true}
+		result[id] = service.ProviderAccountLocalProfit{AccountID: id, CostAvailable: true, TodayCostAvailable: true, MonthCostAvailable: true}
 	}
 	if len(ids) == 0 {
 		return result, nil
@@ -321,14 +322,15 @@ func (r *usageLogRepository) GetProviderAccountLocalProfit(ctx context.Context, 
 	rows, err := r.sql.QueryContext(ctx, `
 		SELECT u.account_id,
 		       COALESCE(SUM(u.actual_cost) FILTER (WHERE u.created_at >= $2), 0),
-		       COALESCE(SUM(u.actual_cost - COALESCE(u.account_stats_cost, u.total_cost) * a.remote_group_multiplier) FILTER (WHERE u.created_at >= $2), 0),
+		       COALESCE(SUM(u.actual_cost - COALESCE(u.account_stats_cost, u.total_cost) * COALESCE(u.account_rate_multiplier,1)) FILTER (WHERE u.created_at >= $2), 0),
 		       COALESCE(SUM(u.actual_cost) FILTER (WHERE u.created_at >= $3 AND u.created_at < $4), 0),
-		       COALESCE(SUM(u.actual_cost - COALESCE(u.account_stats_cost, u.total_cost) * a.remote_group_multiplier) FILTER (WHERE u.created_at >= $3 AND u.created_at < $4), 0),
+		       COALESCE(SUM(u.actual_cost - COALESCE(u.account_stats_cost, u.total_cost) * COALESCE(u.account_rate_multiplier,1)) FILTER (WHERE u.created_at >= $3 AND u.created_at < $4), 0),
 		       COALESCE(SUM(u.actual_cost), 0),
-		       COALESCE(SUM(u.actual_cost - COALESCE(u.account_stats_cost, u.total_cost) * a.remote_group_multiplier), 0),
-		       COUNT(*) FILTER (WHERE a.remote_group_multiplier IS NULL OR a.remote_group_multiplier < 0) = 0
+		       COALESCE(SUM(u.actual_cost - COALESCE(u.account_stats_cost, u.total_cost) * COALESCE(u.account_rate_multiplier,1)), 0),
+		       COUNT(*) FILTER (WHERE u.actual_cost IS NULL OR COALESCE(u.account_stats_cost,u.total_cost) IS NULL OR COALESCE(u.account_rate_multiplier,1)<0) = 0,
+		       COUNT(*) FILTER (WHERE u.created_at >= $2 AND (u.actual_cost IS NULL OR COALESCE(u.account_stats_cost,u.total_cost) IS NULL OR COALESCE(u.account_rate_multiplier,1)<0)) = 0,
+		       COUNT(*) FILTER (WHERE u.created_at >= $3 AND (u.actual_cost IS NULL OR COALESCE(u.account_stats_cost,u.total_cost) IS NULL OR COALESCE(u.account_rate_multiplier,1)<0)) = 0
 		  FROM usage_logs u
-		  JOIN accounts a ON a.id = u.account_id
 		 WHERE u.account_id = ANY($1) AND u.created_at < $4
 		 GROUP BY u.account_id`, pq.Array(ids), today, monthStart, endTime)
 	if err != nil {
@@ -337,7 +339,7 @@ func (r *usageLogRepository) GetProviderAccountLocalProfit(ctx context.Context, 
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var item service.ProviderAccountLocalProfit
-		if err := rows.Scan(&item.AccountID, &item.TodayRevenue, &item.TodayProfit, &item.MonthRevenue, &item.MonthProfit, &item.CumulativeRevenue, &item.CumulativeProfit, &item.CostAvailable); err != nil {
+		if err := rows.Scan(&item.AccountID, &item.TodayRevenue, &item.TodayProfit, &item.MonthRevenue, &item.MonthProfit, &item.CumulativeRevenue, &item.CumulativeProfit, &item.CostAvailable, &item.TodayCostAvailable, &item.MonthCostAvailable); err != nil {
 			return nil, err
 		}
 		result[item.AccountID] = item

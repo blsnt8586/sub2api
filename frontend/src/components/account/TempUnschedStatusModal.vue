@@ -1,7 +1,7 @@
 <template>
   <BaseDialog
     :show="show"
-    :title="t('admin.accounts.tempUnschedulable.statusTitle')"
+    :title="isProviderRecovery ? t('admin.accounts.status.recoveryProbing') : t('admin.accounts.tempUnschedulable.statusTitle')"
     width="normal"
     @close="handleClose"
   >
@@ -30,7 +30,7 @@
 
       <div v-else class="space-y-4">
         <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
-          {{ t('admin.accounts.recoverStateHint') }}
+          {{ isProviderRecovery ? t('admin.accounts.status.recoveryProbeDetails') : t('admin.accounts.recoverStateHint') }}
         </div>
 
         <div class="rounded-lg border border-gray-200 p-4 dark:border-dark-600">
@@ -42,7 +42,7 @@
           </p>
         </div>
 
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div v-if="!isProviderRecovery" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="rounded-lg border border-gray-200 p-3 dark:border-dark-600">
             <p class="text-xs text-gray-500 dark:text-gray-400">
               {{ t('admin.accounts.tempUnschedulable.triggeredAt') }}
@@ -98,7 +98,7 @@
             {{ t('admin.accounts.tempUnschedulable.errorMessage') }}
           </p>
           <div class="mt-2 rounded bg-gray-50 p-2 text-xs text-gray-700 dark:bg-dark-700 dark:text-gray-300">
-            {{ state?.error_message || '-' }}
+            {{ isProviderRecovery ? account?.error_message || '-' : state?.error_message || '-' }}
           </div>
         </div>
 
@@ -158,6 +158,7 @@ import { adminAPI } from '@/api/admin'
 import type { Account, TempUnschedulableStatus } from '@/types'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import { formatDateTime } from '@/utils/format'
+import { isProviderRecoveryBlocked } from '@/utils/accountRecovery'
 
 const props = defineProps<{
   show: boolean
@@ -178,6 +179,7 @@ const status = ref<TempUnschedulableStatus | null>(null)
 let requestVersion = 0
 
 const state = computed(() => status.value?.state || null)
+const isProviderRecovery = computed(() => isProviderRecoveryBlocked(props.account))
 
 const isActive = computed(() => {
   if (!status.value?.active || !state.value) return false

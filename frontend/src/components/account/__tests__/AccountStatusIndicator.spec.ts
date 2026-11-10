@@ -51,6 +51,91 @@ function makeAccount(overrides: Partial<Account>): Account {
 }
 
 describe('AccountStatusIndicator', () => {
+  it.each([
+    'upstream_404_model_not_found',
+    'upstream_401_model_not_found',
+    'upstream_400_codex_plan_gated_model',
+  ])('shows unavailable without a rate-limit countdown or credits fallback for %s', (reason) => {
+    const wrapper = mount(AccountStatusIndicator, {
+      props: {
+        account: makeAccount({
+          platform: 'openai',
+          type: 'apikey',
+          extra: {
+            allow_overages: true,
+            model_rate_limits: {
+              'gpt-6.1-terra': {
+                rate_limited_at: '2026-11-09T15:27:00Z',
+                rate_limit_reset_at: '2099-11-09T15:57:00Z',
+                reason,
+              },
+            },
+          },
+        }),
+      },
+      global: { stubs: { Icon: true } },
+    })
+
+    const badge = wrapper.get('[data-test="model-unavailable"]')
+    expect(badge.text()).toContain('gpt-6.1-terra')
+    expect(badge.text()).toContain('admin.accounts.status.modelUnavailable')
+    expect(badge.text()).not.toContain('1h')
+    expect(wrapper.text()).toContain('admin.accounts.status.modelUnavailableHint')
+    expect(wrapper.text()).not.toContain('admin.accounts.status.modelRateLimitedUntil')
+    expect(wrapper.text()).not.toContain('admin.accounts.status.modelCreditOveragesUntil')
+    expect(wrapper.text()).not.toContain('⚡')
+  })
+
+  it('keeps genuine rate-limit countdowns and hides expired unavailable models', () => {
+    const wrapper = mount(AccountStatusIndicator, {
+      props: {
+        account: makeAccount({
+          extra: {
+            model_rate_limits: {
+              'gpt-6.1-terra': {
+                rate_limited_at: '2020-01-01T00:00:00Z',
+                rate_limit_reset_at: '2020-01-01T00:30:00Z',
+                reason: 'upstream_404_model_not_found',
+              },
+              'gpt-6.1-sol': {
+                rate_limited_at: '2026-11-09T15:27:00Z',
+                rate_limit_reset_at: '2099-11-09T15:57:00Z',
+                reason: 'upstream_429',
+              },
+            },
+          },
+        }),
+      },
+      global: { stubs: { Icon: true } },
+    })
+    expect(wrapper.find('[data-test="model-unavailable"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('gpt-6.1-terra')
+    expect(wrapper.text()).toContain('gpt-6.1-sol')
+    expect(wrapper.text()).toContain('1h')
+    expect(wrapper.text()).toContain('admin.accounts.status.modelRateLimitedUntil')
+  })
+
+  it('shows model recovery instead of the internal isolation expiry and keeps details accessible', async () => {
+    const account = makeAccount({
+      status: 'error',
+      schedulable: false,
+      error_message: 'Custom error code 503: Service temporarily unavailable',
+      temp_unschedulable_until: '9999-01-01T00:00:00Z',
+      temp_unschedulable_reason: 'hybrid health: incident-token'
+    })
+    const wrapper = mount(AccountStatusIndicator, { props: { account }, global: { stubs: { Icon: true } } })
+    expect(wrapper.get('button.badge').text()).toBe('admin.accounts.status.recoveryProbing')
+    expect(wrapper.text()).toContain('admin.accounts.status.recoveryProbeHint')
+    expect(wrapper.text()).not.toContain('admin.accounts.status.tempUnschedulableUntil')
+    expect(wrapper.text()).not.toContain('9999')
+    await wrapper.get('button.badge').trigger('click')
+    expect(wrapper.emitted('show-temp-unsched')?.[0]).toEqual([account])
+
+    await wrapper.setProps({ account: makeAccount({ temp_unschedulable_until: '2099-01-01T00:00:00Z', temp_unschedulable_reason: 'ordinary cooldown' }) })
+    expect(wrapper.text()).toContain('admin.accounts.status.tempUnschedulableUntil')
+    expect(wrapper.text()).not.toContain('admin.accounts.status.recoveryProbing')
+  })
+
   it('Claude 5 系列模型限流时显示 Opus 和 Sonnet 的短别名', () => {
     const wrapper = mount(AccountStatusIndicator, {
       props: {

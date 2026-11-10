@@ -25,6 +25,7 @@ type FrameConn interface {
 }
 
 type Usage struct {
+	CacheReadObserved        bool
 	InputTokens              int
 	ImageInputTokens         int
 	OutputTokens             int
@@ -1157,6 +1158,7 @@ func parseUsageAndAccumulate(
 		OutputTokens:             outputTokens,
 		CacheCreationInputTokens: openAICacheCreationTokensFromUsage(usageResult),
 		CacheReadInputTokens:     cachedTokens,
+		CacheReadObserved:        usageCacheReadObserved(usageResult),
 		ImageOutputTokens:        int(imageTokens),
 	}
 
@@ -1180,6 +1182,9 @@ func relayUsageHasTokens(usage Usage) bool {
 func mergeRelayUsageNonZero(dst *Usage, src Usage) {
 	if dst == nil {
 		return
+	}
+	if src.CacheReadObserved {
+		dst.CacheReadObserved = true
 	}
 	if src.InputTokens > 0 {
 		dst.InputTokens = src.InputTokens
@@ -1211,6 +1216,7 @@ func finalizeRelayTurnUsage(state *relayState) Usage {
 	state.usage.OutputTokens += turnUsage.OutputTokens
 	state.usage.CacheCreationInputTokens += turnUsage.CacheCreationInputTokens
 	state.usage.CacheReadInputTokens += turnUsage.CacheReadInputTokens
+	state.usage.CacheReadObserved = state.usage.CacheReadObserved || turnUsage.CacheReadObserved
 	state.usage.ImageOutputTokens += turnUsage.ImageOutputTokens
 	state.turnUsage = Usage{}
 	return turnUsage
@@ -1356,4 +1362,13 @@ func waitRelayExit(exitCh <-chan relayExitSignal, timeout time.Duration) (relayE
 	case <-time.After(timeout):
 		return relayExitSignal{}, false
 	}
+}
+
+func usageCacheReadObserved(value gjson.Result) bool {
+	for _, key := range []string{"input_tokens_details.cached_tokens", "prompt_tokens_details.cached_tokens", "cache_read_input_tokens", "cache_read_tokens", "cached_tokens", "prompt_cache_hit_tokens"} {
+		if value.Get(key).Exists() {
+			return true
+		}
+	}
+	return false
 }

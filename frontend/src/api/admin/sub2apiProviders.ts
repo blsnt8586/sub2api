@@ -334,6 +334,7 @@ export interface Sub2APIProviderProbeTargetHealth {
   average_duration_ms?: number | null
   cache_hit_rate?: number | null
   cache_hit_rate_available?: boolean
+  cache_protection?: ProviderCacheProtectionStatus | null
   passive_health_status?: 'unknown' | 'healthy' | 'degraded' | 'temporarily_unschedulable' | string
   last_request_at?: string | null
   passive_cooldown_until?: string | null
@@ -348,6 +349,8 @@ export interface Sub2APIProviderProbeTargetHealth {
 }
 
 export interface ProviderAccountHealthPolicy {
+  cache_protection?: ProviderCacheProtectionPolicy
+  timeline_bucket_minutes?: number
   enabled: boolean
   window_seconds: number
   minimum_samples: number
@@ -362,6 +365,27 @@ export interface ProviderAccountHealthPolicy {
   probe_interval_seconds: number
   probe_timeout_seconds: number
   recovery_successes: number
+}
+export interface ProviderCacheProtectionPolicy {
+  enabled: boolean
+  threshold_percent: number
+  recovery_percent: number
+  window_seconds: number
+  max_idle_seconds: number
+  minimum_requests: number
+  minimum_input_tokens: number
+  minimum_sessions: number
+  confirmation_batches: number
+  cooldown_seconds: number
+}
+export interface ProviderCacheProtectionStatus {
+  phase: 'observing' | 'suspect' | 'cooling' | 'probation'
+  hit_rate?: number | null
+  sample_count: number
+  input_tokens: number
+  session_count: number
+  low_batches: number
+  cooldown_until?: string | null
 }
 export interface ProviderAccountHealthState {
   account_id: number

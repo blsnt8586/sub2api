@@ -452,12 +452,17 @@ export default {
         rateLimitedUntil: '限流中，当前不参与调度，预计 {time} 自动恢复',
         rateLimitedAutoResume: '{time} 自动恢复',
         modelRateLimitedUntil: '{model} 限流至 {time}',
+        modelUnavailable: '不可用',
+        modelUnavailableHint: '{model}：上游返回模型不存在或无访问权限，当前暂时跳过此账号的该模型请求，其他模型不受影响。这不是限流，到期后仅允许重新尝试，不代表模型已可用。',
         modelCreditOveragesUntil: '{model} 正在使用 AI Credits，至 {time}',
         creditsExhausted: '积分已用尽',
         creditsExhaustedUntil: 'AI Credits 已用尽，预计 {time} 恢复',
         overloadedUntil: '负载过重，重置时间：{time}',
         viewTempUnschedDetails: '查看临时不可调度详情',
-        tempUnschedulableUntil: '预计 {time} 恢复'
+        tempUnschedulableUntil: '预计 {time} 恢复',
+        recoveryProbing: '恢复检测中',
+        recoveryProbeHint: '测试通过后自动恢复',
+        recoveryProbeDetails: '账号已暂停调度，系统正使用已配置的测试模型定时检测。连续测试通过后自动恢复，检测失败会继续重试。'
       },
       tempUnschedulable: {
         title: '临时不可调度',

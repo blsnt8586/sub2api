@@ -29,7 +29,7 @@ func providerHealthDegradedAvoidKey(session string) string {
 // Redis together. Independent gateway replicas cannot lose increments or let a
 // late completion of an older request reset a newer failure streak.
 var observeProviderHealthScript = redis.NewScript(`
-local now, started, window, avoid = tonumber(ARGV[1]),tonumber(ARGV[2]),tonumber(ARGV[3]),tonumber(ARGV[4])
+local now, started, window, avoid, timedout = tonumber(ARGV[1]),tonumber(ARGV[2]),tonumber(ARGV[3]),tonumber(ARGV[4]),tonumber(ARGV[11])
 local cutoff=now-window
 local function observeLane(first, threshold, state)
   if state=='-1' then return end
@@ -38,11 +38,12 @@ local function observeLane(first, threshold, state)
   local succeeded=tonumber(redis.call('GET',success) or '0')
   local accepted=0
   if state=='1' then
-    if redis.call('GET',request)=='ok' then return end
+    local previous=redis.call('GET',request)
+    if previous=='ok' or previous=='bad' then return end
     redis.call('SET',request,'bad','PX',window)
     accepted=1
-    if started>succeeded and started>cutoff then
-      redis.call('ZADD',failures,'NX',started,ARGV[7])
+    if timedout==1 or (started>succeeded and started>cutoff) then
+      redis.call('ZADD',failures,'NX',timedout==1 and now or started,ARGV[7])
     end
   else
     redis.call('SET',request,'ok','PX',window)
@@ -60,10 +61,8 @@ local function observeLane(first, threshold, state)
     redis.call('ZADD',account,'NX',now,ARGV[7])
     redis.call('PEXPIRE',account,window)
   end
-  if threshold>0 and count>=threshold then
+  if ((timedout==1 and first==1) or threshold>0 and count>=threshold) then
     redis.call('ZADD',exclusions,now+avoid,ARGV[8])
-  elseif state=='0' then
-    redis.call('ZREM',exclusions,ARGV[8])
   end
   -- One account's short avoidance must not expire another account's longer one.
   redis.call('PEXPIRE',exclusions,math.max(avoid,window,redis.call('PTTL',exclusions)))
@@ -80,7 +79,7 @@ func (c *gatewayCache) ObserveProviderRequestHealth(ctx context.Context, e servi
 	member, _ := json.Marshal(service.ProviderSessionAvoidance{AccountID: e.AccountID, Generation: e.Generation})
 	failed := 0
 	degraded := -1
-	if e.Failed {
+	if e.Failed || e.TimedOut {
 		failed = 1
 	} else if e.Policy.DegradedThreshold > 0 || e.Policy.AccountDegradedThreshold > 0 {
 		degraded = 0
@@ -91,7 +90,14 @@ func (c *gatewayCache) ObserveProviderRequestHealth(ctx context.Context, e servi
 	return observeProviderHealthScript.Run(ctx, c.rdb, []string{
 		scope + ":failures", scope + ":success", scope + ":request:" + providerHealthDigest(e.RequestID), providerHealthAvoidKey(e.Session), base + ":failed-requests",
 		scope + ":degraded", scope + ":fast-success", scope + ":slow-request:" + providerHealthDigest(e.RequestID), providerHealthDegradedAvoidKey(e.Session), base + ":degraded-requests",
-	}, e.CompletedAt.UnixMilli(), e.StartedAt.UnixMilli(), e.Policy.WindowSeconds*1000, e.Policy.SessionAvoidSeconds*1000, e.Policy.FailureThreshold, failed, e.RequestID, string(member), e.Policy.DegradedThreshold, degraded).Err()
+	}, e.CompletedAt.UnixMilli(), e.StartedAt.UnixMilli(), e.Policy.WindowSeconds*1000, e.Policy.SessionAvoidSeconds*1000, e.Policy.FailureThreshold, failed, e.RequestID, string(member), e.Policy.DegradedThreshold, degraded, boolInt(e.TimedOut)).Err()
+}
+
+func boolInt(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
 }
 
 func (c *gatewayCache) ProviderRecentFailures(ctx context.Context, id int64, generation string, now time.Time, windowSeconds int) (int, error) {

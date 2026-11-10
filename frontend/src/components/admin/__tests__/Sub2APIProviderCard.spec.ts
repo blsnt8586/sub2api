@@ -41,6 +41,19 @@ const provider: Sub2APIProvider = {
   accounts_count: 3,
 }
 
+describe('New API renewal status', () => {
+  it('shows a renewal failure without incorrectly requiring re-import for every upstream error', () => {
+    const wrapper = mount(Sub2APIProviderCard, {
+      props: {
+        provider: { ...provider, provider_type: 'newapi', auth_mode: 'browser_session', last_auth_error: 'New API session refresh rejected: HTTP 409 (AUTH_REFRESH_RACE)' },
+      },
+    })
+    expect(wrapper.text()).toContain('admin.sub2apiProviders.auth.renewalFailed')
+    expect(wrapper.text()).not.toContain('admin.sub2apiProviders.auth.reimportRequired')
+    expect(wrapper.find('[title="New API session refresh rejected: HTTP 409 (AUTH_REFRESH_RACE)"]').exists()).toBe(true)
+  })
+})
+
 const bucketStart = new Date('2026-08-13T06:00:00Z')
 const buckets = Array.from({ length: 60 }, (_, index) => ({
   started_at: new Date(bucketStart.getTime() + index * 24 * 60 * 1000).toISOString(),
@@ -229,9 +242,8 @@ describe('Sub2APIProviderCard', () => {
     expect(wrapper.get('[data-test="provider-control-status"]').classes()).toContain('h-8')
     expect(wrapper.get('[data-test="provider-type-tag"]').classes()).toContain('h-8')
     expect(wrapper.get('[aria-label="Production Provider common.more"]').classes()).toContain('h-8')
-    // The legacy fixture still contains 60 fixed slots per account, but only
-    // one slot per account is backed by a real probe sample.
-    expect(wrapper.findAll('[data-test="route-timeline-bucket"]')).toHaveLength(2)
+    // Each account shows sixty minute slots, including empty intervals.
+    expect(wrapper.findAll('[data-test="route-timeline-bucket"]')).toHaveLength(120)
     expect(wrapper.text()).not.toContain('admin.sub2apiProviders.health.routes.probeHistory')
     expect(wrapper.text()).not.toContain('admin.sub2apiProviders.health.routes.recentProbeResults')
     expect(wrapper.find('[data-test="provider-traffic-status"]').exists()).toBe(false)
@@ -320,6 +332,21 @@ describe('Sub2APIProviderCard', () => {
     expect(summary.attributes('disabled')).toBeUndefined()
   })
 
+  it('styles route metrics, distinguishes low cache from missing data, and shows protection evidence', () => {
+    const routes = [
+      { ...route(1, 'Low cache', 'openai'), cache_hit_rate: 0.3, cache_hit_rate_available: true, cache_protection: { phase: 'cooling' as const, hit_rate: 0.3, sample_count: 10, session_count: 2, input_tokens: 1000000, low_batches: 2 }, hybrid_health: { policy: { cache_protection: { enabled: true, threshold_percent: 70 } } } },
+      { ...route(2, 'Missing cache', 'openai'), status: 'healthy', cache_hit_rate_available: false, cache_hit_rate: null },
+    ] as Sub2APIProviderProbeTargetHealth[]
+    const wrapper = mount(Sub2APIProviderCard, { props: { provider, overview: { ...overview, routes } } })
+    const metrics = wrapper.findAll('[data-test="route-cache-metric"]')
+    expect(metrics[0].text()).toContain('30.0%')
+    expect(metrics[0].classes()).toContain('text-amber-700')
+    expect(metrics[1].classes()).toContain('text-gray-400')
+    expect(metrics[1].text()).toContain('—')
+    expect(wrapper.get('[data-test="route-cache-protection"]').text()).toContain('cachePhase.cooling')
+    expect(wrapper.findAll('[data-test="route-traffic-metrics"] .route-metric')).toHaveLength(6)
+  })
+
   it('keeps remote overview loading and retry states explicit', () => {
     const loading = mount(Sub2APIProviderCard, {
       props: { provider, overview, remoteOverviewLoading: true },
@@ -334,7 +361,7 @@ describe('Sub2APIProviderCard', () => {
     expect(failed.text()).toContain('admin.sub2apiProviders.remoteOverview.retry')
   })
 
-  it('shows local request profit in three fixed rows even without remote wallet data', () => {
+  it('shows local request profit in three fixed rows even without remote wallet data', async () => {
     const localOverview: Sub2APIProviderRemoteOverview = {
       ...remoteOverview,
       available: false,
@@ -367,6 +394,14 @@ describe('Sub2APIProviderCard', () => {
     expect(metrics.get('[data-test="remote-metric-month-profit"]').text()).toContain('$-2.50')
     expect(metrics.get('[data-test="remote-metric-cumulative-profit"]').text()).toContain('$15.00')
     expect(metrics.text()).not.toContain('admin.sub2apiProviders.remoteOverview.localUsageSource')
+    await wrapper.setProps({ remoteOverview: {
+      ...localOverview,
+      profit: { ...localOverview.profit!, month_profit_available: false, cumulative_profit_available: false },
+    } })
+    expect(metrics.get('[data-test="remote-metric-today-profit"]').text()).toContain('$1.00')
+    expect(metrics.get('[data-test="remote-metric-month-profit"]').text()).not.toContain('$-2.50')
+    expect(metrics.get('[data-test="remote-metric-cumulative-profit"]').text()).not.toContain('$15.00')
+
   })
 
   it('keeps the last successful asset data visible after a later refresh failure', () => {

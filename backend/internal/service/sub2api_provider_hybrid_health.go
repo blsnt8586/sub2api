@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/ent"
@@ -18,26 +19,34 @@ import (
 // Healthy accounts generate no model tests. Only a latched quarantine permits
 // automatic recovery tests; an elapsed timer never admits user traffic.
 type ProviderAccountHealthPolicy struct {
-	Enabled                  bool `json:"enabled"`
-	WindowSeconds            int  `json:"window_seconds"`
-	MinimumSamples           int  `json:"minimum_samples"`
-	DegradedLatencyMS        int  `json:"degraded_latency_ms"`
-	TimeoutMS                int  `json:"timeout_ms"`
-	FailureThreshold         int  `json:"failure_threshold"`
-	AccountFailureThreshold  int  `json:"account_failure_threshold"`
-	DegradedThreshold        int  `json:"degraded_threshold"`
-	AccountDegradedThreshold int  `json:"account_degraded_threshold"`
-	SessionAvoidSeconds      int  `json:"session_avoid_seconds"`
-	RecoveryDelaySeconds     int  `json:"recovery_delay_seconds"`
-	ProbeIntervalSeconds     int  `json:"probe_interval_seconds"`
-	ProbeTimeoutSeconds      int  `json:"probe_timeout_seconds"`
-	RecoverySuccesses        int  `json:"recovery_successes"`
+	CacheProtection          ProviderCacheProtectionPolicy `json:"cache_protection"`
+	TimelineBucketMinutes    int                           `json:"timeline_bucket_minutes"`
+	Enabled                  bool                          `json:"enabled"`
+	WindowSeconds            int                           `json:"window_seconds"`
+	MinimumSamples           int                           `json:"minimum_samples"`
+	DegradedLatencyMS        int                           `json:"degraded_latency_ms"`
+	TimeoutMS                int                           `json:"timeout_ms"`
+	FailureThreshold         int                           `json:"failure_threshold"`
+	AccountFailureThreshold  int                           `json:"account_failure_threshold"`
+	DegradedThreshold        int                           `json:"degraded_threshold"`
+	AccountDegradedThreshold int                           `json:"account_degraded_threshold"`
+	SessionAvoidSeconds      int                           `json:"session_avoid_seconds"`
+	RecoveryDelaySeconds     int                           `json:"recovery_delay_seconds"`
+	ProbeIntervalSeconds     int                           `json:"probe_interval_seconds"`
+	ProbeTimeoutSeconds      int                           `json:"probe_timeout_seconds"`
+	RecoverySuccesses        int                           `json:"recovery_successes"`
 }
 
 func DefaultProviderAccountHealthPolicy() ProviderAccountHealthPolicy {
-	return ProviderAccountHealthPolicy{Enabled: true, WindowSeconds: 300, MinimumSamples: 3, DegradedLatencyMS: 25000, TimeoutMS: 60000, FailureThreshold: 2, AccountFailureThreshold: 3, DegradedThreshold: 2, AccountDegradedThreshold: 5, SessionAvoidSeconds: 300, RecoveryDelaySeconds: 300, ProbeIntervalSeconds: 60, ProbeTimeoutSeconds: 60, RecoverySuccesses: 2}
+	return ProviderAccountHealthPolicy{CacheProtection: DefaultProviderCacheProtectionPolicy(), TimelineBucketMinutes: 1, Enabled: true, WindowSeconds: 300, MinimumSamples: 3, DegradedLatencyMS: 25000, TimeoutMS: 60000, FailureThreshold: 2, AccountFailureThreshold: 3, DegradedThreshold: 2, AccountDegradedThreshold: 5, SessionAvoidSeconds: 300, RecoveryDelaySeconds: 300, ProbeIntervalSeconds: 60, ProbeTimeoutSeconds: 60, RecoverySuccesses: 2}
 }
 func (p ProviderAccountHealthPolicy) Validate() error {
+	if err := p.CacheProtection.Validate(); err != nil {
+		return err
+	}
+	if p.TimelineBucketMinutes < 1 || p.TimelineBucketMinutes > 60 || 60%p.TimelineBucketMinutes != 0 {
+		return invalidProviderProbeConfig("timeline bucket minutes must divide 60")
+	}
 	if p.DegradedThreshold < 0 || p.DegradedThreshold > 100 || p.AccountDegradedThreshold < 0 || p.AccountDegradedThreshold > 10000 {
 		return invalidProviderProbeConfig("invalid degraded request thresholds")
 	}
@@ -159,6 +168,24 @@ func (s *Sub2APIProviderProbeService) SaveAccountHealthPolicy(ctx context.Contex
 	if err != nil && err != sql.ErrNoRows {
 		return nil, err
 	}
+	if err == nil {
+		previous := old.Policy
+		previous.TimelineBucketMinutes = p.TimelineBucketMinutes
+		previous.CacheProtection = p.CacheProtection
+		if previous == p {
+			_, err = tx.ExecContext(ctx, `UPDATE provider_account_hybrid_health SET policy=$2::jsonb,updated_at=NOW() WHERE account_id=$1`, accountID, string(raw))
+			if err != nil {
+				return nil, err
+			}
+			if err = tx.Commit(); err != nil {
+				return nil, err
+			}
+			if (p.CacheProtection.Enabled || old.Policy.CacheProtection.Enabled) && previous.CacheProtection != old.Policy.CacheProtection {
+				s.refreshSavedProviderCachePolicy(ctx, accountID, p.CacheProtection)
+			}
+			return s.AccountHealthPolicy(ctx, providerID, accountID)
+		}
+	}
 	if !p.Enabled && old.Token != "" {
 		if err = hybridClearOwnedBlock(ctx, tx, accountID, old.Token); err != nil {
 			return nil, err
@@ -182,10 +209,15 @@ func (s *Sub2APIProviderProbeService) SaveAccountHealthPolicy(ctx context.Contex
 	if s.rateLimitService != nil && s.rateLimitService.providerHealth != nil {
 		s.rateLimitService.providerHealth.policies.Delete(fmt.Sprint(accountID))
 	}
+	// Apply cache-policy changes immediately, independently from health recovery.
+	if p.CacheProtection.Enabled || old.Policy.CacheProtection.Enabled {
+		s.refreshSavedProviderCachePolicy(ctx, accountID, p.CacheProtection)
+	}
 	return s.AccountHealthPolicy(ctx, providerID, accountID)
 }
 func hybridClearOwnedBlock(ctx context.Context, tx *sql.Tx, accountID int64, token string) error {
 	_, err := tx.ExecContext(ctx, `WITH changed AS (UPDATE accounts SET temp_unschedulable_until=NULL,temp_unschedulable_reason='',
+ error_message=CASE WHEN status='error' AND (extra @> '{"sub2api_runtime_recoverable_account_error":true}' OR extra @> '{"sub2api_probe_managed_account_status":true}') THEN '' ELSE error_message END,
  status=CASE WHEN status='error' AND (extra @> '{"sub2api_runtime_recoverable_account_error":true}' OR extra @> '{"sub2api_probe_managed_account_status":true}') THEN 'active' ELSE status END,
  schedulable=CASE WHEN status='error' AND (extra @> '{"sub2api_runtime_recoverable_account_error":true}' OR extra @> '{"sub2api_probe_managed_account_status":true}') THEN true ELSE schedulable END,
  extra=COALESCE(extra,'{}'::jsonb)||'{"sub2api_runtime_recoverable_account_error":false,"sub2api_probe_managed_account_status":false}'::jsonb,updated_at=NOW() WHERE id=$1 AND temp_unschedulable_reason=$2 RETURNING id) INSERT INTO scheduler_outbox(event_type,account_id) SELECT $3,id FROM changed`, accountID, "hybrid health: "+token, SchedulerOutboxEventAccountChanged)
@@ -292,6 +324,12 @@ func (s *Sub2APIProviderProbeService) enterHybridRecovery(ctx context.Context, h
 }
 
 func (s *Sub2APIProviderProbeService) enterHybridRecoveryWithGeneration(ctx context.Context, h ProviderAccountHealthState, expectedGeneration, reason string, now time.Time) error {
+	return s.enterHybridRecoveryState(ctx, h, expectedGeneration, reason, now, false)
+}
+
+// adoptErroredAccount rechecks ownership under the Account lock. A scan result
+// may be stale after an administrator clears/disables/rebinds an account.
+func (s *Sub2APIProviderProbeService) enterHybridRecoveryState(ctx context.Context, h ProviderAccountHealthState, expectedGeneration, reason string, now time.Time, adoptErroredAccount bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -304,6 +342,20 @@ func (s *Sub2APIProviderProbeService) enterHybridRecoveryWithGeneration(ctx cont
 	// Never take ownership of another cooldown, even a shorter native breaker.
 	if status != StatusActive || !sched || block != "" {
 		return nil
+	}
+	if adoptErroredAccount {
+		var owned bool
+		var message string
+		if err = tx.QueryRowContext(ctx, `SELECT status='error' AND (extra @> '{"sub2api_runtime_recoverable_account_error":true}' OR extra @> '{"sub2api_probe_managed_account_status":true}'),COALESCE(error_message,'') FROM accounts WHERE id=$1`, h.AccountID).Scan(&owned, &message); err != nil {
+			return err
+		}
+		if !owned {
+			return nil
+		}
+		reason = "runtime account error"
+		if message = strings.TrimSpace(message); message != "" {
+			reason += ": " + message
+		}
 	}
 	current, err := scanHybridState(tx.QueryRowContext(ctx, `SELECT `+hybridStateColumns+` FROM provider_account_hybrid_health WHERE account_id=$1 FOR UPDATE`, h.AccountID))
 	if err != nil {
@@ -329,7 +381,11 @@ func (s *Sub2APIProviderProbeService) enterHybridRecoveryWithGeneration(ctx cont
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE provider_account_hybrid_health SET phase='recovering',observe_since=$5,quarantine_token=$2,admin_generation=$3,reason=$4,recovery_successes=0,last_probe_at=NULL,last_probe_status='',last_probe_latency_ms=NULL,next_probe_at=$6,updated_at=NOW() WHERE account_id=$1`, h.AccountID, token, generation, reason, now, now.Add(time.Duration(current.Policy.RecoveryDelaySeconds)*time.Second))
+	nextProbeAt := now.Add(time.Duration(current.Policy.RecoveryDelaySeconds) * time.Second)
+	if adoptErroredAccount {
+		nextProbeAt = now
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE provider_account_hybrid_health SET phase='recovering',observe_since=$5,quarantine_token=$2,admin_generation=$3,reason=$4,recovery_successes=0,last_probe_at=NULL,last_probe_status='',last_probe_latency_ms=NULL,next_probe_at=$6,updated_at=NOW() WHERE account_id=$1`, h.AccountID, token, generation, reason, now, nextProbeAt)
 	if err != nil {
 		return err
 	}
@@ -461,12 +517,22 @@ func (s *Sub2APIProviderProbeService) runHybridAccountHealth(ctx context.Context
 	if err != nil {
 		return err
 	}
+	runtimeErrors, err := s.listRuntimeRecoverableAccountErrors(ctx, providerID)
+	if err != nil {
+		return err
+	}
 	for _, target := range targets {
 		h, ok := states[target.AccountID]
 		if !ok || !h.Policy.Enabled {
 			continue
 		}
 		if h.Phase == "observing" {
+			if _, marked := runtimeErrors[h.AccountID]; marked {
+				if err = s.enterHybridRecoveryState(ctx, h, "", "", now, true); err != nil {
+					return err
+				}
+				continue
+			}
 			// Runtime evidence includes every upstream attempt, including errors
 			// hidden by successful failover. SQL request totals remain metrics only.
 			if s.rateLimitService == nil || s.rateLimitService.providerHealth == nil {
@@ -502,6 +568,24 @@ func (s *Sub2APIProviderProbeService) runHybridAccountHealth(ctx context.Context
 		}
 	}
 	return nil
+}
+
+func (s *Sub2APIProviderProbeService) listRuntimeRecoverableAccountErrors(ctx context.Context, providerID int64) (map[int64]struct{}, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM accounts WHERE provider_id=$1 AND deleted_at IS NULL AND status=$2 AND (extra @> '{"sub2api_runtime_recoverable_account_error":true}'::jsonb OR extra @> '{"sub2api_probe_managed_account_status":true}'::jsonb)`, providerID, StatusError)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	accounts := make(map[int64]struct{})
+	for rows.Next() {
+		var accountID int64
+		if err := rows.Scan(&accountID); err != nil {
+			return nil, err
+		}
+		accounts[accountID] = struct{}{}
+	}
+	return accounts, rows.Err()
 }
 
 func hybridAccountGeneration(a *Account) string {
@@ -601,4 +685,20 @@ func (s *Sub2APIProviderProbeService) abandonHybridRecovery(ctx context.Context,
 		return err
 	}
 	return tx.Commit()
+}
+
+// Policy persistence has already committed. Reconciliation is best effort;
+// transient contention must not falsely report a failed save. The background
+// runner retries using the persisted policy on its next tick.
+func (s *Sub2APIProviderProbeService) refreshSavedProviderCachePolicy(ctx context.Context, id int64, p ProviderCacheProtectionPolicy) {
+	if s.accountRepo == nil {
+		return
+	}
+	account, err := s.accountRepo.GetByID(ctx, id)
+	if err == nil {
+		err = s.evaluateProviderCacheProtection(ctx, account, p, time.Now().UTC())
+	}
+	if err != nil {
+		logger.LegacyPrintf("service.sub2api_provider_probe", "saved cache policy pending reconciliation: account=%d error=%v", id, err)
+	}
 }

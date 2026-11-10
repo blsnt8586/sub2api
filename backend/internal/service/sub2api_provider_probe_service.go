@@ -966,8 +966,10 @@ func (s *Sub2APIProviderProbeService) runControl(ctx context.Context, provider *
 		recordAssetFailure(groupsErr)
 	}
 	if keysErr == nil && groupsErr == nil && bindingAcquired {
+		ratesKnown := false
 		effectiveRates := make(map[int64]float64)
 		if remoteOverview != nil {
+			ratesKnown = remoteOverview.RateOverridesAvailable
 			for _, group := range remoteOverview.Groups {
 				effectiveRates[group.ID] = group.EffectiveMultiplier
 			}
@@ -981,6 +983,7 @@ func (s *Sub2APIProviderProbeService) runControl(ctx context.Context, provider *
 			if ratesErr != nil {
 				result.Details["binding_sync_rates_error"] = trimProbeError(ratesErr)
 			} else {
+				ratesKnown = true
 				for _, group := range groups {
 					if rate, ok := overrides[strconv.FormatInt(group.ID, 10)]; ok {
 						effectiveRates[group.ID] = rate
@@ -988,7 +991,7 @@ func (s *Sub2APIProviderProbeService) runControl(ctx context.Context, provider *
 				}
 			}
 		}
-		syncResult, syncErr := s.syncControlProbeBindingsLocked(ctx, provider.ID, keys, groups, effectiveRates)
+		syncResult, syncErr := s.syncControlProbeBindingsLocked(ctx, provider.ID, keys, groups, effectiveRates, ratesKnown)
 		result.Details["binding_sync_accounts_updated"] = syncResult.AccountsUpdated
 		result.Details["binding_sync_accounts_cleared"] = syncResult.AccountsCleared
 		result.Details["binding_sync_targets_updated"] = syncResult.TargetsUpdated
@@ -1499,6 +1502,9 @@ func (r *Sub2APIProviderProbeRunner) runDue() {
 			if err := r.service.runHybridAccountHealth(workCtx, id); err != nil {
 				logger.LegacyPrintf("service.sub2api_provider_probe", "account hybrid health: %v", err)
 			}
+			if err := r.service.runProviderCacheProtection(workCtx, id); err != nil {
+				logger.LegacyPrintf("service.sub2api_provider_probe", "account cache protection: %v", err)
+			}
 			if err := r.service.runScheduledAnswerProbes(workCtx, id); err != nil {
 				logger.LegacyPrintf("service.sub2api_provider_probe", "scheduled answer probe: %v", err)
 			}
@@ -1534,9 +1540,22 @@ func (r *Sub2APIProviderProbeRunner) refreshProviderCredentials(ctx context.Cont
 
 	refreshCtx, cancel := context.WithTimeout(ctx, providerCredentialRefreshTimeout)
 	defer cancel()
+	refreshStartedAt := time.Now()
 	client, err := newAuthedSub2APIProviderClient(refreshCtx, provider, r.service.providerRepo, r.service.tokenCache, r.service.encryptor)
-	if err == nil && provider.AccessTokenExpiresAt.After(now) {
-		err = client.RefreshProviderCredentials(refreshCtx)
+	if err == nil {
+		if provider.ProviderType == domain.ProviderTypeNewAPI {
+			// New API derives the bearer expiry from its JWT, independently of
+			// the persisted claim deadline. A valid bearer does not mean the
+			// overdue refresh cookie has been checked by EnsureLoggedIn.
+			current, loadErr := r.service.providerRepo.GetByID(refreshCtx, providerID)
+			if loadErr != nil {
+				err = loadErr
+			} else if current.LastTokenRefreshAt == nil || current.LastTokenRefreshAt.Before(refreshStartedAt) {
+				err = client.RefreshProviderCredentials(refreshCtx)
+			}
+		} else if provider.AccessTokenExpiresAt.After(now) {
+			err = client.RefreshProviderCredentials(refreshCtx)
+		}
 	}
 	if err != nil {
 		message := trimProviderAuthError(err)
@@ -1627,6 +1646,11 @@ func (r *Sub2APIProviderProbeRunner) runLogRetentionIfDue(now time.Time) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
+	if r.service.db != nil {
+		if err := r.service.clearExpiredProviderCacheSamples(ctx, now.UTC().Add(-48*time.Hour)); err != nil {
+			logger.LegacyPrintf("service.sub2api_provider_probe", "cache evidence cleanup: %v", err)
+		}
+	}
 	cutoff := now.UTC().Add(-upstreamLogRetentionPeriod)
 	deleted, err := deleteExpiredSub2APIUpstreamLogs(
 		ctx,

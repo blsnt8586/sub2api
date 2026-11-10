@@ -7,7 +7,7 @@
         <span class="ml-1 tabular-nums">{{ t('admin.sub2apiProviders.health.routes.slowThreshold', { count: route.degraded_latency_ms }) }}</span>
       </span>
       <span v-if="displayBuckets.length" class="flex-shrink-0 tabular-nums">
-        {{ t(route.monitoring_source === 'user_requests' ? 'admin.sub2apiProviders.health.routes.recentRequestResults' : (route.monitoring_source === 'recovery_probes' ? 'admin.sub2apiProviders.health.routes.recentRecoveryResults' : 'admin.sub2apiProviders.health.routes.recentProbeResults'), { count: displayBuckets.length }) }}
+        {{ t('admin.sub2apiProviders.health.routes.timelineWindow', { count: bucketMinutes }) }}
       </span>
       <span v-else class="flex-shrink-0">
         {{ route.status === 'disabled' ? t('admin.sub2apiProviders.health.status.disabled') : t(route.monitoring_source === 'user_requests' ? 'admin.sub2apiProviders.health.routes.noRequestResults' : (route.monitoring_source === 'recovery_probes' ? 'admin.sub2apiProviders.health.routes.noRecoveryHistory' : 'admin.sub2apiProviders.health.routes.noProbeResults')) }}
@@ -33,7 +33,7 @@
             statusBucketClass(bucket.status),
             index === selectedIndex ? 'scale-y-125 saturate-150' : 'opacity-80 hover:opacity-100',
           ]"
-          :style="index === 0 ? firstBucketGridStyle : undefined"
+          :data-start="bucket.started_at" :data-samples="bucket.sample_count"
           :title="bucketTitle(bucket)"
           data-test="route-timeline-bucket"
           @pointerenter="interactive && selectBucket(index)"
@@ -63,7 +63,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ProviderHealthStatus, Sub2APIProviderHealthBucket, Sub2APIProviderProbeTargetHealth } from '@/api/admin/sub2apiProviders'
 
@@ -79,14 +79,53 @@ const props = withDefaults(defineProps<{
 const { t, locale } = useI18n()
 const selectedIndex = ref(0)
 
-const timelineCapacity = 60
-// sample_count=0 existed in the old fixed-slot API. Filter it defensively so a
-// rolling frontend/backend deployment can never render a synthetic status.
-const displayBuckets = computed<Sub2APIProviderHealthBucket[]>(() => (props.route.buckets ?? [])
-  .filter(bucket => bucket.sample_count > 0)
-  .slice(-timelineCapacity))
-const timelineGridStyle = { gridTemplateColumns: `repeat(${timelineCapacity}, minmax(1px, 1fr))` }
-const firstBucketGridStyle = computed(() => ({ gridColumnStart: timelineCapacity - displayBuckets.value.length + 1 }))
+const now = ref(Date.now())
+let clock: ReturnType<typeof setInterval> | undefined
+const tick = () => {
+  const current = Date.now()
+  if (Math.floor(current / 60_000) !== Math.floor(now.value / 60_000)) now.value = current
+}
+onMounted(() => {
+  clock = setInterval(tick, 1000)
+  document.addEventListener('visibilitychange', tick)
+})
+onUnmounted(() => {
+  if (clock) clearInterval(clock)
+  document.removeEventListener('visibilitychange', tick)
+})
+const bucketMinutes = computed(() => {
+  const value = props.route.hybrid_health?.policy.timeline_bucket_minutes ?? 1
+  return Number.isInteger(value) && value >= 1 && value <= 60 && 60 % value === 0 ? value : 1
+})
+const timelineCapacity = computed(() => 60 / bucketMinutes.value)
+const displayBuckets = computed<Sub2APIProviderHealthBucket[]>(() => {
+  const width = bucketMinutes.value * 60_000
+  const latest = Math.floor(now.value / width) * width
+  const start = latest - (timelineCapacity.value - 1) * width
+  const buckets: Sub2APIProviderHealthBucket[] = Array.from({ length: timelineCapacity.value }, (_, i) => ({
+    started_at: new Date(start + i * width).toISOString(),
+    ended_at: new Date(start + (i + 1) * width).toISOString(),
+    status: 'unknown', sample_count: 0, healthy_samples: 0,
+    degraded_samples: 0, unhealthy_samples: 0, max_health_latency_ms: null,
+  }))
+  for (const sample of props.route.buckets ?? []) {
+    const at = Date.parse(sample.started_at || sample.ended_at)
+    if (!Number.isFinite(at) || at > Date.now() || sample.sample_count <= 0) continue
+    const index = Math.floor((at - start) / width)
+    const bucket = buckets[index]
+    if (!bucket) continue
+    bucket.sample_count += sample.sample_count
+    bucket.healthy_samples += sample.healthy_samples
+    bucket.degraded_samples += sample.degraded_samples
+    bucket.unhealthy_samples += sample.unhealthy_samples
+    if (sample.max_health_latency_ms != null) {
+      bucket.max_health_latency_ms = Math.max(bucket.max_health_latency_ms ?? 0, sample.max_health_latency_ms)
+    }
+    bucket.status = bucket.unhealthy_samples > 0 ? 'unhealthy' : bucket.degraded_samples > 0 ? 'degraded' : bucket.healthy_samples > 0 ? 'healthy' : 'unknown'
+  }
+  return buckets
+})
+const timelineGridStyle = computed(() => ({ gridTemplateColumns: `repeat(${timelineCapacity.value}, minmax(1px, 1fr))` }))
 const activeBucket = computed<Sub2APIProviderHealthBucket | null>(() => displayBuckets.value[selectedIndex.value] ?? null)
 
 const statusBucketClass = (status: string) => ({
@@ -110,8 +149,11 @@ const statusDotClass = (status: ProviderHealthStatus) => ({
   unknown: 'border border-gray-300 bg-transparent dark:border-dark-500',
 }[status])
 
-watch(displayBuckets, (buckets) => {
-  selectedIndex.value = Math.max(0, buckets.length - 1)
+watch(displayBuckets, (buckets, previous) => {
+  const selected = previous?.[selectedIndex.value]?.started_at
+  const wasLatest = !previous || selectedIndex.value === previous.length - 1
+  const index = selected ? buckets.findIndex(bucket => bucket.started_at === selected) : -1
+  selectedIndex.value = wasLatest || index < 0 ? buckets.length - 1 : index
 }, { immediate: true })
 
 const selectBucket = (index: number) => {
@@ -122,28 +164,23 @@ const selectBucket = (index: number) => {
 const moveSelection = (offset: number) => selectBucket(selectedIndex.value + offset)
 
 const formatProbeTime = (bucket: Sub2APIProviderHealthBucket) => {
-  const endedAt = bucket.ended_at ? new Date(bucket.ended_at) : null
-  const startedAt = bucket.started_at ? new Date(bucket.started_at) : null
-  const probeTime = endedAt && Number.isFinite(endedAt.getTime())
-    ? endedAt
-    : startedAt && Number.isFinite(startedAt.getTime())
-      ? startedAt
-      : null
-
-  if (!probeTime) return t('admin.sub2apiProviders.health.neverChecked')
-
-  return new Intl.DateTimeFormat(locale.value, {
-    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
-  }).format(probeTime)
+  const format = (at: string) => new Intl.DateTimeFormat(locale.value, {
+    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  }).format(new Date(at))
+  return `${format(bucket.started_at)} – ${format(bucket.ended_at)}`
 }
 
-const bucketStatusLabel = (bucket: Sub2APIProviderHealthBucket) => t(`admin.sub2apiProviders.health.status.${bucket.status}`)
+const bucketStatusLabel = (bucket: Sub2APIProviderHealthBucket) => bucket.sample_count === 0 ? t('admin.sub2apiProviders.health.routes.timelineIdle') : t(`admin.sub2apiProviders.health.status.${bucket.status}`)
 
 const bucketTitle = (bucket: Sub2APIProviderHealthBucket) => {
   const parts = [
     formatProbeTime(bucket),
     bucketStatusLabel(bucket),
   ]
+  if (bucket.sample_count > 0) parts.push(t('admin.sub2apiProviders.health.routes.timelineCounts', {
+    total: bucket.sample_count, healthy: bucket.healthy_samples,
+    degraded: bucket.degraded_samples, unhealthy: bucket.unhealthy_samples,
+  }))
   if (bucket.max_health_latency_ms != null) parts.push(`${bucket.max_health_latency_ms} ms`)
   return parts.join(' · ')
 }
@@ -155,7 +192,7 @@ const activeBucketAriaLabel = computed(() => {
   return [
     props.route.account_name,
     props.route.test_model,
-    t(props.route.monitoring_source === 'user_requests' ? 'admin.sub2apiProviders.health.routes.recentRequestResults' : (props.route.monitoring_source === 'recovery_probes' ? 'admin.sub2apiProviders.health.routes.recentRecoveryResults' : 'admin.sub2apiProviders.health.routes.recentProbeResults'), { count: displayBuckets.value.length }),
+    t('admin.sub2apiProviders.health.routes.timelineWindow', { count: bucketMinutes.value }),
     bucketTitle(activeBucket.value),
   ].filter(Boolean).join(' · ')
 })

@@ -5,6 +5,8 @@ package service
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"net"
 	"net/http/httptest"
 	"strconv"
 	"testing"
@@ -159,6 +161,45 @@ func TestProviderHealthRecordsSlowSuccessSeparatelyFromTimeout(t *testing.T) {
 				require.Equal(t, tc.failed, recorder.events[0].Failed)
 				require.Equal(t, tc.degraded, recorder.events[0].Degraded)
 			}
+		})
+	}
+}
+
+func TestProviderHealthClassifiesFirstResponseTimeoutForImmediateAvoidance(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		latency  int
+		err      error
+		failed   bool
+		timedOut bool
+	}{
+		{"observed production timeout", 169477, nil, true, true},
+		{"at configured timeout", 45000, nil, false, false},
+		{"over configured timeout", 45001, nil, true, true},
+		{"ordinary slow response", 33841, nil, false, false},
+		{"fast response", 9064, nil, false, false},
+		{"upstream failure still needs failure threshold", -1, &UpstreamFailoverError{StatusCode: 502}, true, false},
+		{"deadline before first output", -1, fmt.Errorf("upstream: %w", context.DeadlineExceeded), true, true},
+		{"network timeout before first output", -1, &net.DNSError{IsTimeout: true}, true, true},
+		{"timeout after timely first output", 1000, context.DeadlineExceeded, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := &providerHealthRecordingCache{}
+			s := &ProviderRequestHealthService{db: &sql.DB{}, cache: recorder, policies: cache.New(time.Minute, time.Minute)}
+			p := DefaultProviderAccountHealthPolicy()
+			p.TimeoutMS = 45000
+			s.policies.SetDefault("9", providerRuntimePolicy{Policy: p, Generation: "g1", Since: time.Now().Add(-time.Hour)})
+			ctx := context.WithValue(context.Background(), ctxkey.UserID, int64(6))
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			providerID := int64(28)
+			var latency *int
+			if tc.latency >= 0 {
+				latency = &tc.latency
+			}
+			s.Observe(ctx, c, &Account{ID: 9, ProviderID: &providerID}, 27, "sessionA", time.Now(), tc.err == nil, true, latency, tc.err)
+			require.Len(t, recorder.events, 1)
+			require.Equal(t, tc.failed, recorder.events[0].Failed)
+			require.Equal(t, tc.timedOut, recorder.events[0].TimedOut)
 		})
 	}
 }

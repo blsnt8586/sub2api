@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"sort"
 	"strconv"
 	"strings"
@@ -96,17 +97,19 @@ type ProviderAccountCostReader interface {
 
 // ProviderAccountLocalProfit is calculated exclusively from local usage logs.
 // Revenue is the actual customer charge; profit subtracts the same request's
-// base cost multiplied by the account's currently synchronized upstream group
-// multiplier. The upstream API is intentionally not involved.
+// base cost multiplied by the multiplier persisted on that request.
+// The upstream API and current account settings are intentionally not involved.
 type ProviderAccountLocalProfit struct {
-	CostAvailable     bool
-	AccountID         int64
-	TodayRevenue      float64
-	TodayProfit       float64
-	MonthRevenue      float64
-	MonthProfit       float64
-	CumulativeRevenue float64
-	CumulativeProfit  float64
+	TodayCostAvailable bool
+	MonthCostAvailable bool
+	CostAvailable      bool
+	AccountID          int64
+	TodayRevenue       float64
+	TodayProfit        float64
+	MonthRevenue       float64
+	MonthProfit        float64
+	CumulativeRevenue  float64
+	CumulativeProfit   float64
 }
 
 type ProviderAccountLocalProfitReader interface {
@@ -116,18 +119,20 @@ type ProviderAccountLocalProfitReader interface {
 // ProviderDailySnapshot is the durable provider/account usage projection. It
 // keeps card aggregates independent from the retention window of usage_logs.
 type ProviderDailySnapshot struct {
-	AccountID         int64
-	HasData           bool
-	CostAvailable     bool
-	BaseCostAvailable bool
-	TodayTokens       int64
-	TotalTokens       int64
-	TodayRevenue      float64
-	MonthRevenue      float64
-	TotalRevenue      float64
-	TodayProfit       float64
-	MonthProfit       float64
-	CumulativeProfit  float64
+	TodayCostAvailable bool
+	MonthCostAvailable bool
+	AccountID          int64
+	HasData            bool
+	CostAvailable      bool
+	BaseCostAvailable  bool
+	TodayTokens        int64
+	TotalTokens        int64
+	TodayRevenue       float64
+	MonthRevenue       float64
+	TotalRevenue       float64
+	TodayProfit        float64
+	MonthProfit        float64
+	CumulativeProfit   float64
 }
 
 // ProviderDailySnapshotReader is optional so older repository test doubles and
@@ -325,7 +330,9 @@ func newAuthedSub2APIProviderClient(
 		_ = repo.UpdateAuthError(ctx, provider.ID, &errMsg)
 		return nil, fmt.Errorf("authenticate provider %d failed: %w", provider.ID, err)
 	}
-	if provider.LastAuthError != nil {
+	// A usable bearer token does not prove that its refresh cookie still
+	// works. PersistTokenPair clears browser-session errors after rotation.
+	if provider.LastAuthError != nil && authMode != domain.Sub2APIProviderAuthModeBrowserSession {
 		_ = repo.UpdateAuthError(ctx, provider.ID, nil)
 	}
 	return client, nil
@@ -675,13 +682,23 @@ func (s *Sub2APIProviderService) claimImportedProviderCredentials(ctx context.Co
 	if s.tokenCache != nil {
 		s.tokenCache.Evict(provider.ID)
 	}
+	startedAt := time.Now()
 	client, err := s.newAuthedClient(ctx, provider)
 	if err != nil {
-		return nil, infraerrors.ServiceUnavailable("PROVIDER_CREDENTIAL_REFRESH_FAILED", "imported credentials could not be claimed for automatic renewal").WithCause(err)
+		return nil, s.importedProviderCredentialError(ctx, provider.ID, err)
 	}
 	if provider.ProviderType == domain.ProviderTypeNewAPI {
+		// EnsureLoggedIn may already have rotated an expired imported token.
+		// Avoid immediately rotating the same session a second time.
+		current, loadErr := s.repo.GetByID(ctx, provider.ID)
+		if loadErr != nil {
+			return nil, fmt.Errorf("reload provider after authentication: %w", loadErr)
+		}
+		if current.LastTokenRefreshAt != nil && !current.LastTokenRefreshAt.Before(startedAt) {
+			return current, nil
+		}
 		if err := client.RefreshProviderCredentials(ctx); err != nil {
-			return nil, infraerrors.ServiceUnavailable("PROVIDER_CREDENTIAL_REFRESH_FAILED", "imported credentials could not be claimed for automatic renewal").WithCause(err)
+			return nil, s.importedProviderCredentialError(ctx, provider.ID, err)
 		}
 	}
 	refreshed, err := s.repo.GetByID(ctx, provider.ID)
@@ -689,6 +706,31 @@ func (s *Sub2APIProviderService) claimImportedProviderCredentials(ctx context.Co
 		return nil, fmt.Errorf("reload provider after credential refresh: %w", err)
 	}
 	return refreshed, nil
+}
+
+func (s *Sub2APIProviderService) importedProviderCredentialError(ctx context.Context, providerID int64, err error) error {
+	message := trimProviderAuthError(err)
+	_ = s.repo.UpdateAuthError(ctx, providerID, &message)
+	reason := "PROVIDER_CREDENTIAL_REFRESH_FAILED"
+	metadata := make(map[string]string)
+	var refreshErr *sub2api.NewAPIRefreshError
+	if errors.As(err, &refreshErr) {
+		metadata["upstream_status"] = strconv.Itoa(refreshErr.StatusCode)
+		if refreshErr.Code != "" {
+			metadata["upstream_code"] = refreshErr.Code
+		}
+		switch refreshErr.StatusCode {
+		case http.StatusUnauthorized:
+			reason = "PROVIDER_CREDENTIAL_REFRESH_REJECTED"
+		case http.StatusForbidden:
+			reason = "PROVIDER_CREDENTIAL_REFRESH_FORBIDDEN"
+		case http.StatusConflict:
+			reason = "PROVIDER_CREDENTIAL_REFRESH_CONFLICT"
+		case http.StatusTooManyRequests:
+			reason = "PROVIDER_CREDENTIAL_REFRESH_RATE_LIMITED"
+		}
+	}
+	return infraerrors.ServiceUnavailable(reason, "imported credentials could not be claimed for automatic renewal").WithMetadata(metadata).WithCause(err)
 }
 
 func (s *Sub2APIProviderService) validateProviderProxy(ctx context.Context, proxyID *int64) error {
@@ -1844,10 +1886,12 @@ func (s *Sub2APIProviderService) syncRemoteGroups(ctx context.Context, provider 
 	if provider.APIPathGroups != nil && *provider.APIPathGroups != "" {
 		groupsPath = *provider.APIPathGroups
 	}
+	ratesKnown := false
 	var groupsByID map[int64]sub2api.Group
 	if groups, groupErr := client.GetGroups(ctx, groupsPath); groupErr == nil {
 		effectiveRates := make(map[int64]float64)
 		if overrides, ratesErr := client.GetGroupRates(ctx); ratesErr == nil {
+			ratesKnown = true
 			for _, group := range groups {
 				if rate, ok := overrides[strconv.FormatInt(group.ID, 10)]; ok {
 					effectiveRates[group.ID] = rate
@@ -1868,6 +1912,12 @@ func (s *Sub2APIProviderService) syncRemoteGroups(ctx context.Context, provider 
 	for i := range accounts {
 		acc := &accounts[i]
 		if acc.ProviderAPIKeyID == nil {
+			continue
+		}
+		if handled, _, refreshErr := syncProviderBinding(ctx, s.accountRepo, acc, remoteKeys, groupsByID, ratesKnown); handled {
+			if refreshErr != nil {
+				logger.LegacyPrintf("service.sub2api_provider", "account=%d refresh binding failed: %v", acc.ID, refreshErr)
+			}
 			continue
 		}
 		gi, ok := byKeyID[*acc.ProviderAPIKeyID]

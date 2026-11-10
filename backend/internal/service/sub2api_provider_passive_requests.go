@@ -108,6 +108,8 @@ func passiveRequestBuckets(events []providerPassiveRequest, degraded int) []Sub2
 }
 
 func applyPassiveRequestHealth(h *Sub2APIProviderProbeTargetHealth, o *ProviderPassiveObservation, events []providerPassiveRequest, p ProviderPassivePolicy, now time.Time) {
+	// TestModel is the linked account configuration, initialized by
+	// targetHealthFromTarget. Traffic models must never replace that setting.
 	h.MonitoringSource = "user_requests"
 	h.Enabled = true // Legacy active-probe enablement never disables passive observations.
 	h.Status = "unknown"
@@ -131,10 +133,6 @@ func applyPassiveRequestHealth(h *Sub2APIProviderProbeTargetHealth, o *ProviderP
 		latest := events[0]
 		h.LastCheckedAt = &latest.At
 		h.LatencyMS = latest.Latency
-		h.TestModel = nil
-		if latest.Model != "" {
-			h.TestModel = &latest.Model
-		}
 		if latest.Failure {
 			h.ErrorMessage = latest.Message
 		}
@@ -144,8 +142,6 @@ func applyPassiveRequestHealth(h *Sub2APIProviderProbeTargetHealth, o *ProviderP
 			}
 			h.ConsecutiveFailures++
 		}
-	} else {
-		h.TestModel = nil
 	}
 	if o == nil {
 		return
@@ -195,4 +191,45 @@ func (s *Sub2APIProviderProbeService) passiveTargetHistory(ctx context.Context, 
 		out = append(out, h)
 	}
 	return out, nil
+}
+
+// Aggregate before returning data so a busy account cannot lose the beginning
+// of the hour to a "latest N requests" limit. The browser rebuckets these minute
+// samples for its per-account display cadence and advances empty slots locally.
+func (s *Sub2APIProviderProbeService) passiveMinuteBuckets(ctx context.Context, providerID int64, now time.Time) (map[int64][]Sub2APIProviderHealthBucket, error) {
+	out := make(map[int64][]Sub2APIProviderHealthBucket)
+	if s.db == nil {
+		return out, nil
+	}
+	since := now.UTC().Truncate(time.Minute).Add(-time.Hour)
+	rows, err := s.db.QueryContext(ctx, providerPassiveEventsSQL+`
+ SELECT e.account_id,date_trunc('minute',e.created_at),
+ COUNT(*),
+ COUNT(*) FILTER (WHERE NOT failure AND (latency IS NULL OR latency<=COALESCE((h.policy->>'degraded_latency_ms')::int,25000))),
+ COUNT(*) FILTER (WHERE NOT failure AND latency>COALESCE((h.policy->>'degraded_latency_ms')::int,25000)),
+ COUNT(*) FILTER (WHERE failure),MAX(latency)
+ FROM events e LEFT JOIN provider_account_hybrid_health h ON h.account_id=e.account_id
+ GROUP BY e.account_id,date_trunc('minute',e.created_at)
+ ORDER BY e.account_id,date_trunc('minute',e.created_at)`, providerID, since, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var b Sub2APIProviderHealthBucket
+		if err := rows.Scan(&id, &b.StartedAt, &b.SampleCount, &b.HealthySamples, &b.DegradedSamples, &b.UnhealthySamples, &b.MaxHealthLatencyMS); err != nil {
+			return nil, err
+		}
+		b.EndedAt = b.StartedAt.Add(time.Minute)
+		b.Status = "healthy"
+		if b.DegradedSamples > 0 {
+			b.Status = "degraded"
+		}
+		if b.UnhealthySamples > 0 {
+			b.Status = "unhealthy"
+		}
+		out[id] = append(out[id], b)
+	}
+	return out, rows.Err()
 }

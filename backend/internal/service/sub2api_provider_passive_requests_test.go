@@ -17,25 +17,30 @@ func TestPassiveRequestProjectionReplacesLegacyActiveProbe(t *testing.T) {
 	latency := 120
 	old := now.Add(-time.Hour)
 	p := DefaultProviderPassivePolicy()
-	h := &Sub2APIProviderProbeTargetHealth{Status: "healthy", Enabled: false, LastRunAt: &old, LastCheckedAt: &old, LatencyMS: &latency, TestModel: providerProbeStringPtr("old test model")}
+	h := &Sub2APIProviderProbeTargetHealth{Status: "healthy", Enabled: false, LastRunAt: &old, LastCheckedAt: &old, LatencyMS: &latency, TestModel: providerProbeStringPtr("gpt-6.1-sol")}
 	applyPassiveRequestHealth(h, nil, nil, p, now)
 	require.Equal(t, "user_requests", h.MonitoringSource)
 	require.Equal(t, "unknown", h.Status)
 	require.True(t, h.Enabled)
 	require.Nil(t, h.LastRunAt)
 	require.Nil(t, h.LastCheckedAt)
-	require.Nil(t, h.TestModel)
+	require.Equal(t, "gpt-6.1-sol", *h.TestModel)
 	require.Empty(t, h.Buckets)
-	events := []providerPassiveRequest{{At: now, Failure: true, Model: "actual user model"}, {At: old, Latency: &latency}}
+	events := []providerPassiveRequest{{At: now, Failure: true, Model: "gpt-5.6-sol"}, {At: old, Latency: &latency}}
 	o := &ProviderPassiveObservation{Requests: 3, Failures: 3, Status: "temporarily_unschedulable", LastRequestAt: &now}
 	applyPassiveRequestHealth(h, o, events, p, now)
 	require.Equal(t, "unhealthy", h.Status)
-	require.Equal(t, "actual user model", *h.TestModel)
+	require.Equal(t, "gpt-6.1-sol", *h.TestModel)
 	require.Equal(t, 1, h.ConsecutiveFailures)
 	require.Equal(t, "healthy", h.Buckets[0].Status)
 	require.Equal(t, "unhealthy", h.Buckets[1].Status)
 	require.Nil(t, h.TrafficP95LatencyMS) // No latency evidence is not zero latency.
 	require.Equal(t, now, *h.LastCheckedAt)
+	applyPassiveRequestHealth(h, nil, nil, p, now)
+	require.Equal(t, "gpt-6.1-sol", *h.TestModel, "quiet periods must retain the configured test model")
+	unconfigured := &Sub2APIProviderProbeTargetHealth{}
+	applyPassiveRequestHealth(unconfigured, o, events, p, now)
+	require.Nil(t, unconfigured.TestModel, "user traffic must not invent a test-model configuration")
 }
 
 func TestPassiveRequestCooldownSurvivesQuietWindow(t *testing.T) {
@@ -62,6 +67,7 @@ func TestPassiveRequestsPostgresAttributionAndTimelines(t *testing.T) {
 	db.SetMaxOpenConns(1)
 	ctx := context.Background()
 	_, err = db.ExecContext(ctx, `CREATE TEMP TABLE accounts(id bigint primary key,provider_id bigint,deleted_at timestamptz,temp_unschedulable_until timestamptz,temp_unschedulable_reason text);
+ CREATE TEMP TABLE provider_account_hybrid_health(account_id bigint primary key,policy jsonb);
  CREATE TEMP TABLE sub2api_provider_probe_targets(account_id bigint,provider_id bigint,route_changed_at timestamptz);
  CREATE TEMP TABLE usage_logs(id bigserial primary key,account_id bigint,user_id bigint,request_id text,created_at timestamptz,stream boolean,duration_ms int,first_token_ms int,model text);
  CREATE TEMP TABLE ops_error_logs(id bigserial primary key,account_id bigint,user_id bigint,request_id text,created_at timestamptz,
@@ -112,4 +118,28 @@ func TestPassiveRequestsPostgresAttributionAndTimelines(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, limited[1], 2)
 	require.Len(t, limited[2], 1)
+	buckets, err := s.passiveMinuteBuckets(ctx, 18, now)
+	require.NoError(t, err)
+	var total, failed int
+	for _, b := range buckets[1] {
+		total += b.SampleCount
+		failed += b.UnhealthySamples
+		require.Equal(t, b.StartedAt.Truncate(time.Minute), b.StartedAt)
+		require.Equal(t, time.Minute, b.EndedAt.Sub(b.StartedAt))
+	}
+	require.Equal(t, 4, total)
+	require.Equal(t, 2, failed)
+	require.NotContains(t, buckets, int64(3))
+	// Counts are aggregated before limiting response size, even above 10k events.
+	_, err = db.ExecContext(ctx, `INSERT INTO usage_logs(account_id,user_id,request_id,created_at,stream,duration_ms,first_token_ms,model)
+ SELECT 2,1,'bulk-'||i,$1,true,120000,100,'real-model' FROM generate_series(1,10001) i`, now.Add(-time.Minute))
+	require.NoError(t, err)
+	buckets, err = s.passiveMinuteBuckets(ctx, 18, now)
+	require.NoError(t, err)
+	total = 0
+	for _, b := range buckets[2] {
+		total += b.SampleCount
+	}
+	require.Equal(t, 10002, total)
+
 }

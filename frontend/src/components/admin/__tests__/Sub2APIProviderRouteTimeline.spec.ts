@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import type {
   ProviderHealthStatus,
@@ -20,14 +20,6 @@ vi.mock('vue-i18n', async () => {
 })
 
 const probeStart = new Date('2026-08-17T10:00:00Z')
-const probeTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-})
-
 const makeBucket = (
   index: number,
   status: ProviderHealthStatus = 'healthy',
@@ -68,102 +60,77 @@ const makeRoute = (
 })
 
 describe('Sub2APIProviderRouteTimeline', () => {
-  it('renders one status block per real probe and filters legacy empty slots', () => {
-    const wrapper = mount(Sub2APIProviderRouteTimeline, {
-      props: {
-        route: makeRoute([
-          makeBucket(0, 'unknown', 0, 0),
-          makeBucket(1, 'healthy', 620),
-          makeBucket(2, 'unknown', 0, 0),
-          makeBucket(3, 'degraded', 6200),
-        ]),
-      },
-    })
+  const wrappers: ReturnType<typeof mount>[] = []
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-08-17T10:05:30Z')) })
+  afterEach(() => { wrappers.splice(0).forEach(wrapper => wrapper.unmount()); vi.useRealTimers() })
+  const render = (buckets: Sub2APIProviderHealthBucket[] = [], minutes = 1, compact = false) => {
+    const route = makeRoute(buckets)
+    route.monitoring_source = 'user_requests'
+    route.hybrid_health = { policy: { timeline_bucket_minutes: minutes } } as Sub2APIProviderProbeTargetHealth['hybrid_health']
+    const wrapper = mount(Sub2APIProviderRouteTimeline, { props: { route, compact } })
+    wrappers.push(wrapper)
+    return wrapper
+  }
 
-    expect(wrapper.findAll('[data-test="route-timeline-bucket"]')).toHaveLength(2)
-    expect(wrapper.text()).toContain('admin.sub2apiProviders.health.routes.recentProbeResults:2')
-    expect(wrapper.text()).not.toContain('waitingNextProbe')
-    expect(wrapper.text()).not.toContain('noProbeThisCycle')
+  it('fills the last hour with time slots even without traffic', () => {
+    const wrapper = render()
+    const tiles = wrapper.findAll('[data-test="route-timeline-bucket"]')
+    expect(tiles).toHaveLength(60)
+    expect(tiles[59].attributes('data-start')).toBe('2026-08-17T10:05:00.000Z')
+    expect(tiles[59].classes()).toContain('bg-gray-200')
+    expect(tiles[59].attributes('title')).toContain('timelineIdle')
   })
 
-  it('shows the selected real probe status, timestamp, and latency', async () => {
-    const selectedBucket = makeBucket(0, 'healthy', 730)
-    const wrapper = mount(Sub2APIProviderRouteTimeline, {
-      props: { route: makeRoute([selectedBucket, makeBucket(1, 'degraded', 6200)]) },
-    })
-
-    await wrapper.findAll('[data-test="route-timeline-bucket"]')[0].trigger('pointerenter')
-
-    const detail = wrapper.get('[data-test="route-timeline-detail"]').text()
-    expect(detail).toContain('admin.sub2apiProviders.health.status.healthy')
-    expect(detail).toContain('730 ms')
-    expect(detail).toContain(probeTimeFormatter.format(new Date(selectedBucket.ended_at)))
-    expect(detail).not.toContain(' - ')
-    expect(wrapper.findAll('[data-test="route-timeline-bucket"]')[0].attributes('title')).not.toContain(' - ')
-    expect(wrapper.get('[role="img"]').attributes('aria-label')).not.toContain(' - ')
+  it('combines requests in the same minute and gives errors precedence', () => {
+    const a = makeBucket(1, 'healthy', 730)
+    const b = makeBucket(1, 'unhealthy', 900)
+    const wrapper = render([a, b])
+    const tile = wrapper.findAll('[data-test="route-timeline-bucket"]')[59]
+    expect(tile.attributes('data-samples')).toBe('2')
+    expect(tile.classes()).toContain('bg-red-500')
+    expect(tile.attributes('title')).toContain('timelineCounts')
+    expect(tile.attributes('title')).toContain('900 ms')
   })
 
-  it('falls back to the probe start time when the completion time is unavailable', () => {
-    const bucket = makeBucket(0, 'healthy', 730)
-    bucket.ended_at = ''
-
-    const wrapper = mount(Sub2APIProviderRouteTimeline, {
-      props: { route: makeRoute([bucket]) },
-    })
-
-    const detail = wrapper.get('[data-test="route-timeline-detail"]').text()
-    expect(detail).toContain(probeTimeFormatter.format(new Date(bucket.started_at)))
-    expect(detail).not.toContain('admin.sub2apiProviders.health.neverChecked')
-    expect(detail).not.toContain(' - ')
+  it('moves old results left and adds an empty current minute without a new response', async () => {
+    const wrapper = render([makeBucket(1, 'healthy')])
+    await vi.advanceTimersByTimeAsync(30_000)
+    const tiles = wrapper.findAll('[data-test="route-timeline-bucket"]')
+    expect(tiles[58].classes()).toContain('bg-green-500')
+    expect(tiles[59].attributes('data-start')).toBe('2026-08-17T10:06:00.000Z')
+    expect(tiles[59].attributes('data-samples')).toBe('0')
   })
 
-  it('keeps compact card timelines to status blocks without redundant headings', () => {
-    const wrapper = mount(Sub2APIProviderRouteTimeline, {
-      props: { route: makeRoute([makeBucket(0)]), compact: true },
-    })
-
-    expect(wrapper.findAll('[data-test="route-timeline-bucket"]')).toHaveLength(1)
-    expect(wrapper.text()).not.toContain('admin.sub2apiProviders.health.routes.probeHistory')
-    expect(wrapper.text()).not.toContain('admin.sub2apiProviders.health.routes.recentProbeResults')
-    expect(wrapper.find('[data-test="route-timeline-detail"]').exists()).toBe(false)
+  it('expires yesterday and out-of-window results instead of pinning them on the right', () => {
+    const old = makeBucket(0, 'unhealthy')
+    old.started_at = '2026-08-16T10:00:00Z'
+    const wrapper = render([old])
+    expect(wrapper.findAll('.bg-red-500')).toHaveLength(0)
   })
 
-  it('keeps keyboard navigation across real probes only', async () => {
-    const wrapper = mount(Sub2APIProviderRouteTimeline, {
-      props: { route: makeRoute([makeBucket(0, 'healthy', 111), makeBucket(1, 'unhealthy', 222)]) },
-    })
-    const focusTarget = wrapper.get('[role="img"]')
-
-    expect(wrapper.get('[data-test="route-timeline-detail"]').text()).toContain('222 ms')
-    await focusTarget.trigger('keydown', { key: 'ArrowLeft' })
-    expect(wrapper.get('[data-test="route-timeline-detail"]').text()).toContain('111 ms')
+  it('uses twelve five-minute buckets with fixed clock boundaries', () => {
+    const wrapper = render([makeBucket(0), makeBucket(1, 'degraded')], 5)
+    const tiles = wrapper.findAll('[data-test="route-timeline-bucket"]')
+    expect(tiles).toHaveLength(12)
+    expect(tiles[10].attributes('data-samples')).toBe('1')
+    expect(tiles[11].classes()).toContain('bg-amber-400')
+    expect(tiles[11].attributes('data-start')).toBe('2026-08-17T10:05:00.000Z')
   })
 
-  it('uses a separate empty state instead of synthetic unknown blocks', () => {
-    const wrapper = mount(Sub2APIProviderRouteTimeline, { props: { route: makeRoute([], 'unknown') } })
-
-    expect(wrapper.findAll('[data-test="route-timeline-bucket"]')).toHaveLength(0)
-    expect(wrapper.find('[role="img"]').exists()).toBe(false)
-    expect(wrapper.get('[data-test="route-timeline-empty"]').text()).toContain(
-      'admin.sub2apiProviders.health.routes.noProbeResults'
-    )
+  it('supports keyboard navigation and keeps compact cards free of extra text', async () => {
+    const wrapper = render([makeBucket(1)])
+    await wrapper.get('[role="img"]').trigger('keydown', { key: 'ArrowLeft' })
+    expect(wrapper.get('[data-test="route-timeline-detail"]').text()).toContain('timelineIdle')
+    const compact = render([], 1, true)
+    expect(compact.find('[data-test="route-timeline-detail"]').exists()).toBe(false)
+    expect(compact.findAll('[data-test="route-timeline-bucket"]')).toHaveLength(60)
   })
 
-  it('keeps real history visible after the account probe is disabled', () => {
-    const wrapper = mount(Sub2APIProviderRouteTimeline, {
-      props: { route: makeRoute([makeBucket(0, 'healthy', 842)], 'disabled') },
-    })
-
-    expect(wrapper.findAll('[data-test="route-timeline-bucket"]')).toHaveLength(1)
-    expect(wrapper.get('[data-test="route-timeline-detail"]').text()).toContain('842 ms')
-    expect(wrapper.text()).toContain('admin.sub2apiProviders.health.routes.recentProbeResults:1')
-  })
-
-  it('shows disabled as an empty state when no historical probe exists', () => {
-    const wrapper = mount(Sub2APIProviderRouteTimeline, { props: { route: makeRoute([], 'disabled') } })
-
-    expect(wrapper.get('[data-test="route-timeline-empty"]').text()).toContain(
-      'admin.sub2apiProviders.health.status.disabled'
-    )
+  it('advances recovery probe history by the same clock', async () => {
+    const wrapper = render([makeBucket(1, 'unhealthy')])
+    const route = { ...wrapper.props('route'), monitoring_source: 'recovery_probes' } as Sub2APIProviderProbeTargetHealth
+    await wrapper.setProps({ route })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(wrapper.findAll('[data-test="route-timeline-bucket"]')[58].classes()).toContain('bg-red-500')
   })
 })

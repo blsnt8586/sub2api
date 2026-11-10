@@ -24,7 +24,7 @@ describe('Sub2APIProviderPassiveMonitor', () => {
   it('shows user traffic and has no active probe or cadence controls', () => {
     const wrapper = mount(Sub2APIProviderPassiveMonitor, { props: { routes: [route()] } })
     expect(wrapper.text()).toContain('health.routes.hybridDescription')
-    expect(wrapper.text()).toContain('health.routes.noRequestResults')
+    expect(wrapper.text()).toContain('health.routes.timelineIdle')
     expect(wrapper.find('[data-test^="route-timeline-"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('health.routes.userHistory1h')
     expect(wrapper.find('input').exists()).toBe(false)
@@ -49,9 +49,13 @@ describe('Sub2APIProviderPassiveMonitor', () => {
     const second = { ...first, id: 8, account_id: 397, account_name: 'Second account', hybrid_health: { ...first.hybrid_health, account_id: 397, policy: { ...policy, failure_threshold: 1 } } }
     const wrapper = mount(Sub2APIProviderPassiveMonitor, { props: { routes: [first, second] } })
     await wrapper.get('[data-test="passive-account-7"]').trigger('click')
+    const cadence = wrapper.get('[data-test="timeline-interval-396"]')
+    expect((cadence.element as HTMLSelectElement).value).toBe('1')
+    await cadence.setValue('5')
+    expect(wrapper.emitted('update-policy')?.at(-1)).toEqual([396, expect.objectContaining({ timeline_bucket_minutes: 5 })])
     const input = wrapper.get('[data-test="health-policy-396-failure_threshold"]')
     await input.setValue(5)
-    expect(wrapper.emitted('update-policy')).toEqual([[396, { ...policy, failure_threshold: 5 }]])
+    expect(wrapper.emitted('update-policy')?.at(-1)).toEqual([396, { ...policy, failure_threshold: 5 }])
     expect(second.hybrid_health.policy.failure_threshold).toBe(1)
     expect(wrapper.emitted('run')).toBeUndefined()
     await wrapper.setProps({ draftPolicies: { 396: { ...policy, failure_threshold: 5 } } })
@@ -93,6 +97,30 @@ describe('Sub2APIProviderPassiveMonitor', () => {
     expect(wrapper.emitted('update-policy')?.at(-1)).toEqual([396, { ...policy, degraded_threshold: 3, account_degraded_threshold: 0 }])
     expect(policy.account_failure_threshold).toBe(3)
     expect(policy.degraded_threshold).toBe(2)
+  })
+
+  it('configures cache protection independently and preserves existing health fields', async () => {
+    const policy = { enabled: true, window_seconds: 300, minimum_samples: 3, degraded_latency_ms: 25000, timeout_ms: 60000, failure_threshold: 2, account_failure_threshold: 3, degraded_threshold: 2, account_degraded_threshold: 5, session_avoid_seconds: 300, recovery_delay_seconds: 300, probe_interval_seconds: 60, probe_timeout_seconds: 60, recovery_successes: 2 }
+    const account = { ...route(), hybrid_health: { account_id: 396, provider_id: 18, policy, phase: 'observing' as const, revision: 1, observe_since: '', reason: '', recovery_successes: 0, last_probe_status: '' } }
+    const wrapper = mount(Sub2APIProviderPassiveMonitor, { props: { routes: [account] } })
+    await wrapper.get('[data-test="passive-account-7"]').trigger('click')
+    expect((wrapper.get('[data-test="cache-enabled-396"]').element as HTMLInputElement).checked).toBe(false)
+    await wrapper.get('[data-test="cache-enabled-396"]').setValue(true)
+    const emitted = wrapper.emitted('update-policy')!.at(-1)!
+    expect(emitted[0]).toBe(396)
+    expect(emitted[1]).toMatchObject({ ...policy, cache_protection: { enabled: true, threshold_percent: 70, max_idle_seconds: 240, minimum_requests: 10, minimum_input_tokens: 500000, minimum_sessions: 2 } })
+    await wrapper.setProps({ draftPolicies: { 396: emitted[1] as typeof policy } })
+    await wrapper.get('[data-test="cache-policy-396-threshold_percent"]').setValue(65)
+    expect(wrapper.emitted('update-policy')!.at(-1)![1]).toMatchObject({ ...policy, cache_protection: { threshold_percent: 65 } })
+    await wrapper.get('[data-test="cache-policy-396-max_idle_seconds"]').setValue(180)
+    expect(wrapper.emitted('update-policy')!.at(-1)![1]).toMatchObject({ ...policy, cache_protection: { enabled: true, max_idle_seconds: 180 } })
+    // A policy saved before this field existed must render a usable default
+    // and send it when other cache settings are edited.
+    const legacy = { ...(emitted[1] as Record<string, unknown>), cache_protection: { enabled: true, threshold_percent: 70 } }
+    await wrapper.setProps({ draftPolicies: { 396: legacy as typeof policy } })
+    expect((wrapper.get('[data-test="cache-policy-396-max_idle_seconds"]').element as HTMLInputElement).value).toBe('240')
+    await wrapper.get('[data-test="cache-policy-396-threshold_percent"]').setValue(65)
+    expect(wrapper.emitted('update-policy')!.at(-1)![1]).toMatchObject({ cache_protection: { threshold_percent: 65, max_idle_seconds: 240 } })
   })
 
   it('shows the waiting period before the first recovery probe', () => {

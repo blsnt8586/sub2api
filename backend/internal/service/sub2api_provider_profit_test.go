@@ -82,16 +82,17 @@ func TestProviderDailySnapshotsRemainAuthoritativeAfterUsageLogPruning(t *testin
 	require.Equal(t, "provider_daily_snapshots", profit.CostSource)
 }
 
-func TestProviderDailySnapshotsDoNotTreatUnknownHistoricalCostAsZero(t *testing.T) {
+func TestProviderDailySnapshotsUseStoredCostWithoutLegacyBaseField(t *testing.T) {
 	accounts := []Account{{ID: 1, Name: "legacy account"}}
 	snapshots := map[int64]ProviderDailySnapshot{
-		1: {AccountID: 1, HasData: true, CostAvailable: true, BaseCostAvailable: false, TotalRevenue: 100, CumulativeProfit: 100},
+		1: {AccountID: 1, HasData: true, CostAvailable: true, BaseCostAvailable: false, TotalRevenue: 100, CumulativeProfit: 30},
 	}
 	profit := providerDailyProfitSnapshot(accounts, snapshots, time.Now())
-	require.False(t, profit.Available)
-	require.False(t, profit.MonthProfitAvailable)
-	require.False(t, profit.CumulativeProfitAvailable)
-	require.NotNil(t, profit.Error)
+	require.True(t, profit.Available)
+	require.True(t, profit.MonthProfitAvailable)
+	require.True(t, profit.CumulativeProfitAvailable)
+	require.Nil(t, profit.Error)
+	require.Equal(t, 30.0, profit.CumulativeGrossProfit)
 }
 
 func TestCollectProviderProfitSnapshotDoesNotAssumeMissingMultiplier(t *testing.T) {
@@ -145,4 +146,19 @@ func TestCachedProviderProfitDoesNotDependOnRemoteAssets(t *testing.T) {
 	require.False(t, got[1].Available)                        // Unknown wallet stays unknown.
 	require.True(t, got[1].Profit.Available)                  // Local profits still work.
 	require.Equal(t, 999.0, original.Profit.TotalGrossProfit) // No shared-cache mutation.
+}
+
+func TestProviderProfitAvailabilityIsIndependentForEachPeriod(t *testing.T) {
+	accounts := []Account{{ID: 1}, {ID: 2}}
+	for _, monthAvailable := range []bool{false, true} {
+		profit := providerDailyProfitSnapshot(accounts, map[int64]ProviderDailySnapshot{
+			1: {AccountID: 1, CostAvailable: false, TodayCostAvailable: true, MonthCostAvailable: monthAvailable, TodayRevenue: 2, TodayProfit: 1},
+			2: {AccountID: 2, CostAvailable: true, TodayRevenue: 3, TodayProfit: 2},
+		}, time.Now())
+		require.True(t, profit.Available)
+		require.Equal(t, 3.0, profit.TodayGrossProfit)
+		require.Equal(t, monthAvailable, profit.MonthProfitAvailable)
+		require.False(t, profit.CumulativeProfitAvailable)
+		require.NotNil(t, profit.Error)
+	}
 }

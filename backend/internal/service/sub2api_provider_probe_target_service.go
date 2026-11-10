@@ -114,69 +114,70 @@ type Sub2APIProviderProbeTargetTrafficStats struct {
 // Sub2APIProviderProbeTargetHealth is the public, route-level health model.
 // Status is "disabled" when the target is off or a media probe is not allowed.
 type Sub2APIProviderProbeTargetHealth struct {
-	HybridHealth                 *ProviderAccountHealthState   `json:"hybrid_health,omitempty"`
-	MonitoringSource             string                        `json:"monitoring_source,omitempty"`
-	LastRequestAt                *time.Time                    `json:"last_request_at,omitempty"`
-	PassiveCooldownUntil         *time.Time                    `json:"passive_cooldown_until,omitempty"`
-	PassiveReason                string                        `json:"passive_reason,omitempty"`
-	ID                           int64                         `json:"id"`
-	ProviderID                   int64                         `json:"provider_id"`
-	AccountID                    int64                         `json:"account_id"`
-	AccountName                  string                        `json:"account_name"`
-	AccountStatus                string                        `json:"account_status,omitempty"`
-	ProviderAPIKeyID             *int64                        `json:"provider_api_key_id,omitempty"`
-	RemoteGroupID                *int64                        `json:"remote_group_id,omitempty"`
-	RemoteGroupName              *string                       `json:"remote_group_name,omitempty"`
-	RemoteGroupMultiplier        *float64                      `json:"remote_group_multiplier,omitempty"`
-	Sub2APIOptimizeEnabled       bool                          `json:"sub2api_optimize_enabled"`
-	Sub2APIMinMultiplier         *float64                      `json:"sub2api_min_multiplier,omitempty"`
-	Sub2APIMaxMultiplier         *float64                      `json:"sub2api_max_multiplier,omitempty"`
-	Sub2APIOptimizeGroupID       *int64                        `json:"sub2api_optimize_group_id,omitempty"`
-	Sub2APIOptimizeGroupIDs      []int64                       `json:"sub2api_optimize_group_ids,omitempty"`
-	Platform                     string                        `json:"platform"`
-	Enabled                      bool                          `json:"enabled"`
-	IntervalSeconds              int                           `json:"interval_seconds"`
-	AdaptiveIntervalEnabled      bool                          `json:"adaptive_interval_enabled"`
-	HealthyIntervalSeconds       int                           `json:"healthy_interval_seconds"`
-	HealthyIntervalThreshold     int                           `json:"healthy_interval_threshold"`
-	StableHealthyIntervalSeconds int                           `json:"stable_healthy_interval_seconds"`
-	StableHealthyThreshold       int                           `json:"stable_healthy_threshold"`
-	ConsecutiveHealthy           int                           `json:"consecutive_healthy"`
-	CurrentIntervalSeconds       int                           `json:"current_interval_seconds"`
-	TestModel                    *string                       `json:"test_model,omitempty"`
-	AnswerProbeEnabled           bool                          `json:"answer_probe_enabled"`
-	AnswerProbePrompt            *string                       `json:"answer_probe_prompt,omitempty"`
-	AnswerProbeIntervalSeconds   int                           `json:"answer_probe_interval_seconds"`
-	AnswerText                   string                        `json:"answer_text,omitempty"`
-	AnswerAt                     *time.Time                    `json:"answer_at,omitempty"`
-	AnswerHistory                []Sub2APIProviderAnswer       `json:"answer_history,omitempty"`
-	AllowMediaProbe              bool                          `json:"allow_media_probe"`
-	TimeoutSeconds               int                           `json:"timeout_seconds"`
-	DegradedLatencyMS            int                           `json:"degraded_latency_ms"`
-	DegradedOptimizeThreshold    int                           `json:"degraded_optimize_threshold"`
-	CostOptimizeEnabled          bool                          `json:"cost_optimize_enabled"`
-	CostOptimizeIntervalSeconds  int                           `json:"cost_optimize_interval_seconds"`
-	CostOptimizeHealthyThreshold int                           `json:"cost_optimize_healthy_threshold"`
-	LastCostOptimizeAt           *time.Time                    `json:"last_cost_optimize_at,omitempty"`
-	FailureThreshold             int                           `json:"failure_threshold"`
-	RecoveryThreshold            int                           `json:"recovery_threshold"`
-	Status                       string                        `json:"status"`
-	LatencyMS                    *int                          `json:"latency_ms,omitempty"`
-	TrafficRequestCount          int                           `json:"traffic_request_count"`
-	TrafficFailureCount          int                           `json:"traffic_failure_count"`
-	TrafficSuccessRate           *float64                      `json:"traffic_success_rate,omitempty"`
-	TrafficP95LatencyMS          *int                          `json:"traffic_p95_latency_ms,omitempty"`
-	AverageDurationMS            *float64                      `json:"average_duration_ms,omitempty"`
-	CacheHitRate                 *float64                      `json:"cache_hit_rate,omitempty"`
-	CacheHitRateAvailable        bool                          `json:"cache_hit_rate_available"`
-	PassiveHealthStatus          string                        `json:"passive_health_status"`
-	ErrorCategory                *string                       `json:"error_category,omitempty"`
-	ErrorMessage                 *string                       `json:"error_message,omitempty"`
-	LastCheckedAt                *time.Time                    `json:"last_checked_at,omitempty"`
-	LastRunAt                    *time.Time                    `json:"last_run_at,omitempty"`
-	RouteChangedAt               *time.Time                    `json:"route_changed_at,omitempty"`
-	ConsecutiveFailures          int                           `json:"consecutive_failures"`
-	Buckets                      []Sub2APIProviderHealthBucket `json:"buckets"`
+	HybridHealth                 *ProviderAccountHealthState    `json:"hybrid_health,omitempty"`
+	MonitoringSource             string                         `json:"monitoring_source,omitempty"`
+	LastRequestAt                *time.Time                     `json:"last_request_at,omitempty"`
+	PassiveCooldownUntil         *time.Time                     `json:"passive_cooldown_until,omitempty"`
+	PassiveReason                string                         `json:"passive_reason,omitempty"`
+	ID                           int64                          `json:"id"`
+	ProviderID                   int64                          `json:"provider_id"`
+	AccountID                    int64                          `json:"account_id"`
+	AccountName                  string                         `json:"account_name"`
+	AccountStatus                string                         `json:"account_status,omitempty"`
+	ProviderAPIKeyID             *int64                         `json:"provider_api_key_id,omitempty"`
+	RemoteGroupID                *int64                         `json:"remote_group_id,omitempty"`
+	RemoteGroupName              *string                        `json:"remote_group_name,omitempty"`
+	RemoteGroupMultiplier        *float64                       `json:"remote_group_multiplier,omitempty"`
+	Sub2APIOptimizeEnabled       bool                           `json:"sub2api_optimize_enabled"`
+	Sub2APIMinMultiplier         *float64                       `json:"sub2api_min_multiplier,omitempty"`
+	Sub2APIMaxMultiplier         *float64                       `json:"sub2api_max_multiplier,omitempty"`
+	Sub2APIOptimizeGroupID       *int64                         `json:"sub2api_optimize_group_id,omitempty"`
+	Sub2APIOptimizeGroupIDs      []int64                        `json:"sub2api_optimize_group_ids,omitempty"`
+	Platform                     string                         `json:"platform"`
+	Enabled                      bool                           `json:"enabled"`
+	IntervalSeconds              int                            `json:"interval_seconds"`
+	AdaptiveIntervalEnabled      bool                           `json:"adaptive_interval_enabled"`
+	HealthyIntervalSeconds       int                            `json:"healthy_interval_seconds"`
+	HealthyIntervalThreshold     int                            `json:"healthy_interval_threshold"`
+	StableHealthyIntervalSeconds int                            `json:"stable_healthy_interval_seconds"`
+	StableHealthyThreshold       int                            `json:"stable_healthy_threshold"`
+	ConsecutiveHealthy           int                            `json:"consecutive_healthy"`
+	CurrentIntervalSeconds       int                            `json:"current_interval_seconds"`
+	TestModel                    *string                        `json:"test_model,omitempty"`
+	AnswerProbeEnabled           bool                           `json:"answer_probe_enabled"`
+	AnswerProbePrompt            *string                        `json:"answer_probe_prompt,omitempty"`
+	AnswerProbeIntervalSeconds   int                            `json:"answer_probe_interval_seconds"`
+	AnswerText                   string                         `json:"answer_text,omitempty"`
+	AnswerAt                     *time.Time                     `json:"answer_at,omitempty"`
+	AnswerHistory                []Sub2APIProviderAnswer        `json:"answer_history,omitempty"`
+	AllowMediaProbe              bool                           `json:"allow_media_probe"`
+	TimeoutSeconds               int                            `json:"timeout_seconds"`
+	DegradedLatencyMS            int                            `json:"degraded_latency_ms"`
+	DegradedOptimizeThreshold    int                            `json:"degraded_optimize_threshold"`
+	CostOptimizeEnabled          bool                           `json:"cost_optimize_enabled"`
+	CostOptimizeIntervalSeconds  int                            `json:"cost_optimize_interval_seconds"`
+	CostOptimizeHealthyThreshold int                            `json:"cost_optimize_healthy_threshold"`
+	LastCostOptimizeAt           *time.Time                     `json:"last_cost_optimize_at,omitempty"`
+	FailureThreshold             int                            `json:"failure_threshold"`
+	RecoveryThreshold            int                            `json:"recovery_threshold"`
+	Status                       string                         `json:"status"`
+	LatencyMS                    *int                           `json:"latency_ms,omitempty"`
+	TrafficRequestCount          int                            `json:"traffic_request_count"`
+	TrafficFailureCount          int                            `json:"traffic_failure_count"`
+	TrafficSuccessRate           *float64                       `json:"traffic_success_rate,omitempty"`
+	TrafficP95LatencyMS          *int                           `json:"traffic_p95_latency_ms,omitempty"`
+	AverageDurationMS            *float64                       `json:"average_duration_ms,omitempty"`
+	CacheHitRate                 *float64                       `json:"cache_hit_rate,omitempty"`
+	CacheProtection              *ProviderCacheProtectionStatus `json:"cache_protection,omitempty"`
+	CacheHitRateAvailable        bool                           `json:"cache_hit_rate_available"`
+	PassiveHealthStatus          string                         `json:"passive_health_status"`
+	ErrorCategory                *string                        `json:"error_category,omitempty"`
+	ErrorMessage                 *string                        `json:"error_message,omitempty"`
+	LastCheckedAt                *time.Time                     `json:"last_checked_at,omitempty"`
+	LastRunAt                    *time.Time                     `json:"last_run_at,omitempty"`
+	RouteChangedAt               *time.Time                     `json:"route_changed_at,omitempty"`
+	ConsecutiveFailures          int                            `json:"consecutive_failures"`
+	Buckets                      []Sub2APIProviderHealthBucket  `json:"buckets"`
 }
 
 type Sub2APIProviderAnswer struct {
@@ -1070,6 +1071,19 @@ func (s *Sub2APIProviderProbeService) targetHealths(ctx context.Context, targets
 	if err != nil {
 		return nil, err
 	}
+	timeline, err := s.passiveMinuteBuckets(ctx, targets[0].ProviderID, now)
+	if err != nil {
+		return nil, err
+	}
+	cacheStatuses := map[int64]*ProviderCacheProtectionStatus{}
+	for _, target := range targets {
+		if states[target.AccountID].Policy.CacheProtection.Enabled {
+			if cached, e := s.providerCacheStatuses(ctx, target.ProviderID); e == nil {
+				cacheStatuses = cached
+			}
+			break
+		}
+	}
 	out := make([]*Sub2APIProviderProbeTargetHealth, 0, len(targets))
 	for _, target := range targets {
 		var answerRuns []*ent.Sub2APIProviderProbeTargetRun
@@ -1090,18 +1104,37 @@ func (s *Sub2APIProviderProbeService) targetHealths(ctx context.Context, targets
 			events = events[:targetHealthTimelineResultLimit]
 		}
 		applyPassiveRequestHealth(health, &observation, events, hybridPolicyAsPassive(state.Policy), now)
+		health.Buckets = timeline[target.AccountID]
 		health.HybridHealth = &state
+		if state.Policy.CacheProtection.Enabled {
+			if cached := cacheStatuses[target.AccountID]; cached != nil && cached.Generation == providerCacheGeneration(accountsByID[target.AccountID], state.Policy.CacheProtection) {
+				health.CacheProtection = cached
+			}
+		}
+
 		if state.Phase == "recovering" {
 			health.Status = "unhealthy"
 			health.MonitoringSource = "recovery_probes"
 			health.TestModel = configuredAccountTestModel(accountsByID[target.AccountID])
 			health.LatencyMS = state.LastProbeLatencyMS
 			health.LastCheckedAt = state.LastProbeAt
-			runs, err := s.probeRepo.ListRecentTargetRuns(ctx, []int64{target.ID}, state.ObserveSince, targetHealthTimelineResultLimit)
+			since := now.UTC().Truncate(time.Minute).Add(-time.Hour)
+			if state.ObserveSince.After(since) {
+				since = state.ObserveSince
+			}
+			// Recovery can run every 30 seconds; retain the full hour, not just
+			// the latest 60 results. Explicit answer tests are not health samples.
+			runs, err := s.probeRepo.ListRecentTargetRuns(ctx, []int64{target.ID}, since, 10000)
 			if err != nil {
 				return nil, err
 			}
-			health.Buckets = buildTargetProbeSamples(runs, state.Policy.TimeoutMS)
+			recoveryRuns := make([]*ent.Sub2APIProviderProbeTargetRun, 0, len(runs))
+			for _, run := range runs {
+				if run != nil && !run.AnswerProbe {
+					recoveryRuns = append(recoveryRuns, run)
+				}
+			}
+			health.Buckets = buildTargetProbeSamplesWithLimit(recoveryRuns, state.Policy.TimeoutMS, len(recoveryRuns))
 		}
 		trafficSince := now.Add(-time.Hour)
 		if target.RouteChangedAt != nil && target.RouteChangedAt.After(trafficSince) {
@@ -1251,13 +1284,17 @@ func firstTargetProbeRun(runs []*ent.Sub2APIProviderProbeTargetRun) *ent.Sub2API
 // oldest-to-newest event sequence rendered by the account timeline. Every
 // returned point is backed by exactly one persisted probe run.
 func buildTargetProbeSamples(runs []*ent.Sub2APIProviderProbeTargetRun, degradedLatencyMS int) []Sub2APIProviderHealthBucket {
-	newestFirst := make([]*ent.Sub2APIProviderProbeTargetRun, 0, min(len(runs), targetHealthTimelineResultLimit))
+	return buildTargetProbeSamplesWithLimit(runs, degradedLatencyMS, targetHealthTimelineResultLimit)
+}
+
+func buildTargetProbeSamplesWithLimit(runs []*ent.Sub2APIProviderProbeTargetRun, degradedLatencyMS, limit int) []Sub2APIProviderHealthBucket {
+	newestFirst := make([]*ent.Sub2APIProviderProbeTargetRun, 0, min(len(runs), limit))
 	for _, run := range runs {
 		if run == nil {
 			continue
 		}
 		newestFirst = append(newestFirst, run)
-		if len(newestFirst) == targetHealthTimelineResultLimit {
+		if len(newestFirst) == limit {
 			break
 		}
 	}

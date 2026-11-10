@@ -36,6 +36,7 @@ func (s *Sub2APIProviderProbeService) syncControlProbeBindingsLocked(
 	keys []sub2api.APIKey,
 	groups []sub2api.Group,
 	effectiveRates map[int64]float64,
+	ratesKnown bool,
 ) (sub2APIControlBindingSyncResult, error) {
 	result := sub2APIControlBindingSyncResult{}
 	if s == nil || s.accountRepo == nil || s.probeRepo == nil {
@@ -81,6 +82,28 @@ func (s *Sub2APIProviderProbeService) syncControlProbeBindingsLocked(
 			continue
 		}
 		target := targetByAccountID[account.ID]
+		if handled, applied, refreshErr := syncProviderBinding(ctx, s.accountRepo, account, keys, groupsByID, ratesKnown); handled {
+			if refreshErr != nil {
+				syncErr = errors.Join(syncErr, refreshErr)
+				continue
+			}
+			if !applied {
+				continue
+			}
+			if account.RemoteGroupID == nil {
+				result.AccountsCleared++
+			} else {
+				result.AccountsUpdated++
+			}
+			if target != nil {
+				if _, err := s.probeRepo.UpdateTargetBinding(ctx, target.ID, account.ProviderAPIKeyID, account.RemoteGroupID, account.RemoteGroupName, account.Platform); err != nil {
+					syncErr = errors.Join(syncErr, err)
+				} else {
+					result.TargetsUpdated++
+				}
+			}
+			continue
+		}
 		binding, found := keyBindings[*account.ProviderAPIKeyID]
 		if !found {
 			if !canClear {

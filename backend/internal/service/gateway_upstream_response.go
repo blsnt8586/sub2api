@@ -1188,6 +1188,7 @@ func (s *GatewayService) parseSSEUsage(data string, usage *ClaudeUsage) {
 }
 
 type sseUsagePatch struct {
+	cacheReadObserved        bool
 	inputTokens              int
 	hasInputTokens           bool
 	outputTokens             int
@@ -1216,7 +1217,9 @@ func (s *GatewayService) extractSSEUsagePatch(event map[string]any) *sseUsagePat
 			return nil
 		}
 
-		patch := &sseUsagePatch{}
+		_, cacheReadExists := usageObj["cache_read_input_tokens"]
+		_, cachedExists := usageObj["cached_tokens"]
+		patch := &sseUsagePatch{cacheReadObserved: cacheReadExists || cachedExists}
 		patch.hasInputTokens = true
 		if v, ok := parseSSEUsageInt(usageObj["input_tokens"]); ok {
 			patch.inputTokens = v
@@ -1247,7 +1250,9 @@ func (s *GatewayService) extractSSEUsagePatch(event map[string]any) *sseUsagePat
 			return nil
 		}
 
-		patch := &sseUsagePatch{}
+		_, cacheReadExists := usageObj["cache_read_input_tokens"]
+		_, cachedExists := usageObj["cached_tokens"]
+		patch := &sseUsagePatch{cacheReadObserved: cacheReadExists || cachedExists}
 		if v, ok := parseSSEUsageInt(usageObj["input_tokens"]); ok && v > 0 {
 			patch.inputTokens = v
 			patch.hasInputTokens = true
@@ -1285,6 +1290,9 @@ func mergeSSEUsagePatch(usage *ClaudeUsage, patch *sseUsagePatch) {
 		return
 	}
 
+	if patch.cacheReadObserved {
+		usage.CacheReadObserved = true
+	}
 	if patch.hasInputTokens {
 		usage.InputTokens = patch.inputTokens
 	}
@@ -1428,6 +1436,8 @@ func (s *GatewayService) handleNonStreamingResponse(ctx context.Context, resp *h
 		}
 		return nil, fmt.Errorf("parse response: %w", err)
 	}
+
+	response.Usage.CacheReadObserved = openAICacheReadUsageKnown(gjson.GetBytes(body, "usage"))
 
 	// 解析嵌套的 cache_creation 对象中的 5m/1h 明细
 	cc5m := gjson.GetBytes(body, "usage.cache_creation.ephemeral_5m_input_tokens")

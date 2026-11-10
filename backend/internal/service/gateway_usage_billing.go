@@ -622,6 +622,16 @@ func (s *GatewayService) billingDeps() *billingDeps {
 }
 
 func writeUsageLogBestEffort(ctx context.Context, repo UsageLogRepository, usageLog *UsageLog, logKey string) {
+	defer func() {
+		if recorder, ok := repo.(ProviderRawCacheUsageRecorder); ok && usageLog != nil && usageLog.ProviderRawCacheUsage != nil {
+			sampleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 500*time.Millisecond)
+			defer cancel()
+			if err := recorder.RecordProviderRawCacheUsage(sampleCtx, usageLog); err != nil {
+				logger.LegacyPrintf(logKey, "Record raw upstream cache usage failed: %v", err)
+			}
+		}
+	}()
+
 	if repo == nil || usageLog == nil {
 		return
 	}
@@ -782,6 +792,8 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	ApplyForwardImageBillingResolution(result)
 	logServiceTierBillingDowngrade("service.gateway", account, result.RequestID, ApplyForwardServiceTierBillingResolution(result))
 
+	rawCacheUsage := rawProviderCacheUsage(account, result.Usage.InputTokens+result.Usage.CacheCreationInputTokens+result.Usage.CacheReadInputTokens, result.Usage.CacheReadInputTokens, result.Usage.CacheReadObserved && !input.ForceCacheBilling, result.ImageCount > 0 || result.Usage.ImageOutputTokens > 0)
+
 	// 强制缓存计费：将 input_tokens 转为 cache_read_input_tokens
 	// 用于粘性会话切换时的特殊计费处理
 	if input.ForceCacheBilling && result.Usage.InputTokens > 0 {
@@ -844,6 +856,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	accountRateMultiplier := account.BillingRateMultiplier()
 	usageLog := s.buildRecordUsageLog(ctx, input, result, apiKey, user, account, subscription,
 		requestedModel, multiplier, imageMultiplier, accountRateMultiplier, billingType, cacheTTLOverridden, cost)
+	usageLog.ProviderRawCacheUsage = rawCacheUsage
 
 	// 计算账号统计定价费用（使用最终上游模型匹配自定义规则）。纯存储费不是一次模型请求，
 	// 账号统计成本回落 total_cost（官方存储价）。

@@ -22,6 +22,18 @@ async function open() {
   await w.setProps({ show: true }); return w
 }
 describe('temporary unschedulable status requests', () => {
+  it('shows model recovery details without expiry, countdown or internal ownership token', async () => {
+    mocks.getTempUnschedulableStatus.mockResolvedValue({ active: true, state: { until_unix: 253370764800, error_message: 'hybrid health: incident-token', rule_index: -1 } })
+    const w = await open()
+    await w.setProps({ account: { id: 1, name: 'recovering', error_message: 'Service temporarily unavailable', temp_unschedulable_until: '9999-01-01T00:00:00Z', temp_unschedulable_reason: 'hybrid health: incident-token' } as Account })
+    await flushPromises()
+    expect(w.text()).toContain('admin.accounts.status.recoveryProbeDetails')
+    expect(w.text()).toContain('Service temporarily unavailable')
+    expect(w.text()).not.toContain('admin.accounts.tempUnschedulable.until')
+    expect(w.text()).not.toContain('admin.accounts.tempUnschedulable.remaining')
+    expect(w.text()).not.toContain('incident-token')
+  })
+
   it('does not let a late response replace the next account status', async () => {
     const old = deferred()
     mocks.getTempUnschedulableStatus.mockReturnValueOnce(old.promise).mockResolvedValueOnce(active('current-error'))

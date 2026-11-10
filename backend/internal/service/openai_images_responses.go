@@ -1953,6 +1953,9 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesOAuth(
 			return s.forwardOpenAIImagesOAuth(markAgentIdentityTaskRecoveryTried(ctx), c, account, parsed, channelMappedModel)
 		}
 		resp.Body = io.NopCloser(bytes.NewReader(respBody))
+		if textReplyErr := openAIImagesTextReplyFailover(c, account, resp, respBody, upstreamReq.URL.String()); textReplyErr != nil {
+			return nil, textReplyErr
+		}
 		if !direct && isOpenAIImagesMainModelError(resp.StatusCode, respBody) {
 			return s.handleOpenAIImagesErrorResponse(upstreamCtx, resp, c, account, upstreamModel)
 		}

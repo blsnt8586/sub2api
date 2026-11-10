@@ -80,7 +80,7 @@ func (*providerAuthTestRepo) UpdateSyncStatus(context.Context, int64, string, *s
 func (*providerAuthTestRepo) UpdateAPIPaths(context.Context, int64, string, string) error {
 	return errors.New("not implemented")
 }
-func (r *providerAuthTestRepo) PersistTokenPair(_ context.Context, _ int64, access, refresh string, expiresAt, _ time.Time) error {
+func (r *providerAuthTestRepo) PersistTokenPair(_ context.Context, _ int64, access, refresh string, expiresAt, refreshedAt time.Time) error {
 	r.persistedAccess = access
 	r.persistedRefresh = refresh
 	r.persistedExpiry = expiresAt
@@ -89,11 +89,17 @@ func (r *providerAuthTestRepo) PersistTokenPair(_ context.Context, _ int64, acce
 		r.provider.AccessTokenEncrypted = &access
 		r.provider.RefreshTokenEncrypted = &refresh
 		r.provider.AccessTokenExpiresAt = &expiresAt
+		r.provider.LastTokenRefreshAt = &refreshedAt
+		r.provider.LastAuthError = nil
 	}
+	r.authError = nil
 	return nil
 }
 func (r *providerAuthTestRepo) UpdateAuthError(_ context.Context, _ int64, message *string) error {
 	r.authError = message
+	if r.provider != nil {
+		r.provider.LastAuthError = message
+	}
 	return nil
 }
 

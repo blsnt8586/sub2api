@@ -2578,12 +2578,17 @@ func (s *RateLimitService) HandleUpstreamModelNotFound(ctx context.Context, acco
 	if s == nil || account == nil || s.accountRepo == nil {
 		return false
 	}
-	if !account.ShouldHandleErrorCode(statusCode) {
+	// Explicit missing-model 404s describe the account/model pair, even when
+	// the operator's account-level error-code list excludes ordinary 404s.
+	compatibleModelNotFound := account.IsOpenAICompatible() && statusCode == http.StatusNotFound && IsOpenAICompatibleModelNotFound(statusCode, responseBody)
+	if !account.ShouldHandleErrorCode(statusCode) && !compatibleModelNotFound {
 		return false
 	}
 	var cooldown time.Duration
 	var reason string
 	switch {
+	case compatibleModelNotFound:
+		cooldown, reason = upstreamModelNotFoundCooldown, upstreamModelNotFoundReason
 	case isUpstreamModelNotFoundError(statusCode, responseBody):
 		cooldown, reason = upstreamModelNotFoundCooldown, upstreamModelNotFoundReason
 	case statusCode == http.StatusUnauthorized && account.Type == AccountTypeAPIKey && account.IsOpenAICompatible() && isOpenAICompatibleModelNotFoundBody(responseBody):

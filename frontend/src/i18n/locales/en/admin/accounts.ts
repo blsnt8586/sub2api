@@ -249,12 +249,17 @@ export default {
         rateLimitedUntil: 'Rate limited and removed from scheduling. Auto resumes at {time}',
         rateLimitedAutoResume: 'Auto resumes in {time}',
         modelRateLimitedUntil: '{model} rate limited until {time}',
+        modelUnavailable: 'Unavailable',
+        modelUnavailableHint: '{model}: The upstream reports a missing model or insufficient access. Requests for this model temporarily skip this account; other models are unaffected. This is not a rate limit. Expiry only permits another attempt and does not confirm availability.',
         modelCreditOveragesUntil: '{model} using AI Credits until {time}',
         creditsExhausted: 'Credits Exhausted',
         creditsExhaustedUntil: 'AI Credits exhausted, expected recovery at {time}',
         overloadedUntil: 'Overloaded until {time}',
         viewTempUnschedDetails: 'View temp unschedulable details',
-        tempUnschedulableUntil: 'Resumes {time}'
+        tempUnschedulableUntil: 'Resumes {time}',
+        recoveryProbing: 'Checking recovery',
+        recoveryProbeHint: 'Resumes after successful tests',
+        recoveryProbeDetails: 'Scheduling is paused while the system periodically checks the configured test model. Consecutive successful tests restore scheduling; failed checks are retried.'
       },
       columns: {
         name: 'Name',

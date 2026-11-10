@@ -389,6 +389,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		imageSizeBreakdown["image_cache_read_tokens"] = result.Usage.ImageCacheReadTokens
 	}
 	usageLog := &UsageLog{
+		ProviderRawCacheUsage:    rawProviderCacheUsage(account, result.Usage.InputTokens, result.Usage.CacheReadInputTokens, result.Usage.CacheReadObserved && !input.CyberBlocked, result.ImageCount > 0 || result.VideoCount > 0 || result.Usage.ImageInputTokens > 0 || result.Usage.ImageOutputTokens > 0),
 		UserID:                   user.ID,
 		APIKeyID:                 apiKey.ID,
 		AccountID:                account.ID,
