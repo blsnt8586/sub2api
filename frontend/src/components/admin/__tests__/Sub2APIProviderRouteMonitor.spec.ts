@@ -17,6 +17,8 @@ vi.mock('@/utils/format', async () => {
   return { ...actual, formatRelativeTime: (value: string) => `relative:${value}` }
 })
 
+const latestBucketStart = Math.floor(Date.now() / 60_000) * 60_000
+
 const route: Sub2APIProviderProbeTargetHealth = {
   id: 77,
   provider_id: 7,
@@ -61,16 +63,19 @@ const route: Sub2APIProviderProbeTargetHealth = {
   last_run_at: '2026-08-15T03:00:00Z',
   route_changed_at: null,
   consecutive_failures: 1,
-  buckets: Array.from({ length: 60 }, (_, index) => ({
-    started_at: new Date(Date.UTC(2026, 7, 15, 0, index * 5)).toISOString(),
-    ended_at: new Date(Date.UTC(2026, 7, 15, 0, (index + 1) * 5)).toISOString(),
-    status: index === 59 ? 'unhealthy' as const : 'healthy' as const,
-    sample_count: 1,
-    healthy_samples: index === 59 ? 0 : 1,
-    degraded_samples: 0,
-    unhealthy_samples: index === 59 ? 1 : 0,
-    max_health_latency_ms: index === 59 ? 421 : 180,
-  })),
+  buckets: Array.from({ length: 60 }, (_, index) => {
+    const startedAt = latestBucketStart - (59 - index) * 60_000
+    return {
+      started_at: new Date(startedAt).toISOString(),
+      ended_at: new Date(startedAt + 60_000).toISOString(),
+      status: index === 59 ? 'unhealthy' as const : 'healthy' as const,
+      sample_count: 1,
+      healthy_samples: index === 59 ? 0 : 1,
+      degraded_samples: 0,
+      unhealthy_samples: index === 59 ? 1 : 0,
+      max_health_latency_ms: index === 59 ? 421 : 180,
+    }
+  }),
 }
 
 describe('Sub2APIProviderRouteMonitor', () => {

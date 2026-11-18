@@ -1024,6 +1024,8 @@ var ProviderSet = wire.NewSet(
 	ProvideUserPlatformQuotaUsageFlusher,
 	ProvideCodexRadarService,
 	NewToolDownloadsService,
+	NewUsageBillingLaneCombiner,
+	ProvideUsageBillingRepository,
 )
 
 // ProvideCodexRadarService 创建 Codex 雷达代理服务并启动定时预热（二开）。
@@ -1042,6 +1044,11 @@ func ProvideCodexRadarService(settingService *SettingService, cfg *config.Config
 	svc.ConfigureScheduler(settingService.IsCodexRadarEnabled, loc)
 	svc.Start()
 	return svc
+}
+
+// ProvideUsageBillingRepository 以按用户合并结算的通道作为各服务使用的计费仓储。
+func ProvideUsageBillingRepository(lanes *UsageBillingLaneCombiner) UsageBillingRepository {
+	return lanes
 }
 
 // ProvideUserPlatformQuotaUsageFlusher 创建并启动 UserPlatformQuotaUsageFlusher。

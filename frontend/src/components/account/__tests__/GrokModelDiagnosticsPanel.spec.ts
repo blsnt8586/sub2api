@@ -931,9 +931,9 @@ describe('GrokModelDiagnosticsPanel', () => {
     }, 'en'))
     const line = () => wrapper.get('[data-testid="grok-diagnostics-last-success"]').text()
     expect(line()).toContain('Last success:')
-    expect(line()).toContain('1m ago')
+    expect(line()).toContain('1 min. ago')
     await vi.advanceTimersByTimeAsync(30_000)
-    expect(line()).toContain('2m ago')
+    expect(line()).toContain('2 min. ago')
     expect(wrapper.text()).not.toContain('分钟前')
   })
 
