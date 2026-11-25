@@ -1168,6 +1168,8 @@ func TestPrepareGrokImageEditAcceptsFiveAndRejectsSixSources(t *testing.T) {
 	out, _, err = prepareGrokMediaForwardBody(GrokMediaEndpointImagesEdits, six, "application/json")
 	require.Error(t, err)
 	require.Nil(t, out)
+	var validationErr *GrokMediaInputValidationError
+	require.ErrorAs(t, err, &validationErr)
 	require.Contains(t, err.Error(), "maximum of 5 source images")
 }
 
