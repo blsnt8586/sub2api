@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="平台 API 使用文档：对话、图像与视频模型的鉴权、接口、参数和调用示例。">
+    <meta name="color-scheme" content="light dark">
+    <title>使用文档 · API 接入指南</title>
+    <link rel="stylesheet" href="./docs.css">
+    <script type="module" src="./docs.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">跳到正文</a>
+    <header class="topbar">
+      <a class="brand" href="/dashboard" aria-label="返回平台"><span class="brand-mark">G</span><span data-site-name>平台</span><span class="brand-divider"></span><span class="brand-docs">使用文档</span></a>
+      <div class="topbar-actions"><a href="/model-plaza">查看模型与价格 <span aria-hidden="true">↗</span></a><button id="theme-toggle" type="button" aria-label="切换深色模式">◐</button><a class="back-link" href="/dashboard">返回控制台 <span aria-hidden="true">→</span></a></div>
+    </header>
+    <div class="layout">
+      <aside class="sidebar" aria-label="文档导航">
+        <div class="sidebar-caption">开发者指南</div>
+        <nav>
+          <a href="#quickstart" data-section="quickstart"><span class="nav-number">01</span> 快速开始</a>
+          <a href="#chat" data-section="chat"><span class="nav-number">02</span> 对话模型</a>
+          <a href="#images" data-section="images"><span class="nav-number">03</span> 图像模型</a>
+          <a href="#videos" data-section="videos"><span class="nav-number">04</span> 视频模型</a>
+          <a href="#errors" data-section="errors"><span class="nav-number">05</span> 错误与排查</a>
+        </nav>
+        <div class="sidebar-note"><span class="status-dot"></span> 同一个平台地址<br><strong>为每类模型选择对应分组的 Key。</strong><p>示例只展示请求，不会自动提交生成任务。</p></div>
+      </aside>
+      <main id="main" tabindex="-1">
+        <section class="hero">
+          <div class="eyebrow"><span class="status-dot"></span> API DOCUMENTATION</div>
+          <h1>从第一条请求，<br>到你的下一个作品<span>。</span></h1>
+          <p class="hero-description">对话、图像、视频，按模型类型找到接口、参数和可复制的调用示例。</p>
+          <div class="api-address"><span>API BASE URL</span><code data-api-base>当前站点 /v1</code><button type="button" data-copy-base aria-label="复制 API 地址">复制地址</button></div>
+          <div class="category-grid">
+            <a class="category-card" href="#chat"><span class="category-symbol">⌘</span><span class="category-tag">TEXT & REASONING</span><h2>对话模型</h2><p>文本、多轮上下文与流式输出</p><span class="category-bottom"><code>/chat/completions</code><span>↗</span></span></a>
+            <a class="category-card" href="#images"><span class="category-symbol">▧</span><span class="category-tag">IMAGE GENERATION</span><h2>图像模型</h2><p>文生图、参考图与图片编辑</p><span class="category-bottom"><code>/images/generations</code><span>↗</span></span></a>
+            <a class="category-card" href="#videos"><span class="category-symbol">▷</span><span class="category-tag">VIDEO GENERATION</span><h2>视频模型</h2><p>创建任务、查询进度与下载成片</p><span class="category-bottom"><code>/videos</code><span>↗</span></span></a>
+          </div>
+        </section>
+
+        <section id="quickstart" class="doc-section">
+          <div class="section-heading"><span class="section-number">01 / GET STARTED</span><h2>快速开始</h2><p>准备好平台地址、API Key 和准确的模型 ID。</p></div>
+          <div class="steps"><article><span>1</span><h3>创建 API Key</h3><p>在<a href="/keys">「API 密钥」</a>创建密钥，选择对应模型的分组。Key 的分组决定可用模型、协议与价格。</p></article><article><span>2</span><h3>确认可用模型</h3><p>在<a href="/model-plaza">「模型广场」</a>查看模型与价格，再用 <code>GET /v1/models</code> 核对当前 Key 可见的模型 ID。</p></article><article><span>3</span><h3>选择接口并调用</h3><p>对话传 <code>messages</code> 或 <code>input</code>；图片和视频传 <code>prompt</code>。视频需要保存任务 ID 后续查询。</p></article></div>
+          <div class="notice"><strong>统一鉴权</strong><p>OpenAI 兼容接口使用 <code>Authorization: Bearer &lt;平台 API Key&gt;</code>。示例中的 <code>API_KEY</code> 填平台签发的密钥。JSON 请求带 <code>Content-Type: application/json</code>；上传文件时让客户端自动生成 multipart 边界。</p></div>
+          <div class="code-block"><div class="code-heading"><span>cURL · 环境变量与模型列表</span><button type="button" data-copy="setup">复制</button></div><pre><code id="setup" data-template="setup"></code></pre></div>
+          <p class="caption">示例使用 Bash / zsh。PowerShell 请使用 <code>curl.exe</code>，或用 <code>Invoke-RestMethod</code> 发送同样的请求头和 JSON。Base URL 已带一层 <code>/v1</code>，示例拼接时无需重复。</p>
+          <details><summary>Python 客户端如何设置？</summary><p>安装 OpenAI Python 客户端后，为客户端指定本站地址和平台 Key。兼容程度取决于所选分组与模型。</p><div class="code-block"><div class="code-heading"><span>Python · 对话示例</span><button type="button" data-copy="python-chat">复制</button></div><pre><code id="python-chat" data-template="python-chat"></code></pre></div></details>
+        </section>
+
+        <section id="chat" class="doc-section">
+          <div class="section-heading"><span class="section-number">02 / TEXT & REASONING</span><h2>对话模型</h2><p>选择与分组相符的协议。相同的模型名称不代表所有协议均可使用。</p></div>
+          <div class="endpoint"><span class="method post">POST</span><code>/v1/chat/completions</code><span class="endpoint-label">OpenAI 兼容对话</span></div>
+          <div class="table-wrap"><table><thead><tr><th>参数</th><th>类型 / 必填</th><th>说明</th></tr></thead><tbody><tr><td><code>model</code></td><td>string · 必填</td><td>当前 Key 可用的完整模型 ID。</td></tr><tr><td><code>messages</code></td><td>array · 必填</td><td>按时间顺序传入消息，每项包含 <code>role</code> 和 <code>content</code>。多轮对话需携带相关历史。</td></tr><tr><td><code>stream</code></td><td>boolean · 可选</td><td><code>true</code> 使用 SSE。某些分组要求流式调用。</td></tr><tr><td><code>max_completion_tokens</code></td><td>integer · 可选</td><td>限制生成 token 数；部分模型使用 <code>max_tokens</code>。具体取决于模型协议。</td></tr><tr><td><code>temperature</code></td><td>number · 可选</td><td>采样参数；部分推理模型不支持自定义值。</td></tr><tr><td><code>tools / tool_choice</code></td><td>array / string / object · 可选</td><td>工具定义与选择策略。后续请求需保留工具调用及匹配的工具结果。</td></tr></tbody></table></div>
+          <div class="code-block"><div class="code-heading"><span>cURL · 普通对话</span><button type="button" data-copy="chat-example">复制</button></div><pre><code id="chat-example" data-template="chat"></code></pre></div>
+          <p>普通响应文本通常位于 <code>choices[0].message.content</code>。如需流式输出，将 <code>stream</code> 改为 <code>true</code>，并给 cURL 加 <code>-N</code>；按 SSE 的 <code>data:</code> 事件解析，留意流内错误事件。</p>
+          <details open><summary>Responses 接口</summary><div class="endpoint"><span class="method post">POST</span><code>/v1/responses</code></div><p>适用于支持 Responses 的 OpenAI 分组。使用 <code>input</code> 作为输入、<code>instructions</code> 设置指令、<code>max_output_tokens</code> 控制输出上限。原始响应从 <code>output</code> 中提取文本；SDK 可提供 <code>output_text</code> 便利属性。</p><div class="code-block"><div class="code-heading"><span>cURL · Responses</span><button type="button" data-copy="responses-example">复制</button></div><pre><code id="responses-example" data-template="responses"></code></pre></div></details>
+          <details><summary>Claude Messages 与 Gemini 原生接口</summary><div class="endpoint"><span class="method post">POST</span><code>/v1/messages</code><span class="endpoint-label">Claude Messages</span></div><p>选择支持 Anthropic 协议的分组。用 <code>x-api-key: $API_KEY</code>、<code>anthropic-version: 2023-06-01</code> 鉴权与指定协议；请求体包含 <code>model</code>、<code>max_tokens</code> 和 <code>messages</code>，系统指令用顶层 <code>system</code>。</p><div class="code-block"><div class="code-heading"><span>cURL · Messages</span><button type="button" data-copy="messages-example">复制</button></div><pre><code id="messages-example" data-template="messages"></code></pre></div><div class="endpoint"><span class="method post">POST</span><code>/v1beta/models/{model}:generateContent</code><span class="endpoint-label">Gemini 原生</span></div><p>选择 Gemini 分组，用 <code>x-goog-api-key: $API_KEY</code>，请求体使用 <code>contents</code> 与 <code>parts</code>。流式端点为 <code>:streamGenerateContent?alt=sse</code>。原生路径从站点根地址拼接，不经过 <code>/v1</code>。</p><div class="code-block"><div class="code-heading"><span>cURL · Gemini</span><button type="button" data-copy="gemini-example">复制</button></div><pre><code id="gemini-example" data-template="gemini"></code></pre></div></details>
+        </section>
+
+        <section id="images" class="doc-section">
+          <div class="section-heading"><span class="section-number">03 / IMAGE GENERATION</span><h2>图像模型</h2><p>文生图使用 JSON；上传参考图的编辑请求通常使用 multipart。</p></div>
+          <div class="endpoint"><span class="method post">POST</span><code>/v1/images/generations</code><span class="endpoint-label">文生图</span></div>
+          <div class="table-wrap"><table><thead><tr><th>参数</th><th>类型 / 必填</th><th>说明</th></tr></thead><tbody><tr><td><code>model</code></td><td>string · 必填</td><td>图片分组支持的模型 ID，如 <code>gpt-image-2</code>；以当前模型列表为准。</td></tr><tr><td><code>prompt</code></td><td>string · 必填</td><td>描述主体、场景、风格、构图与限制条件。</td></tr><tr><td><code>size</code></td><td>string · 可选</td><td>像素尺寸或 <code>auto</code>；例如 <code>1024x1024</code>。支持值随模型变化。</td></tr><tr><td><code>n</code></td><td>integer · 可选</td><td>图片数量。建议先用 <code>1</code>，实际数量限制由模型决定。</td></tr><tr><td><code>quality</code></td><td>string · 可选</td><td>例如 <code>auto / low / medium / high</code>；仅在模型支持时传入。</td></tr><tr><td><code>response_format</code></td><td>string · 可选</td><td>部分模型支持 <code>url / b64_json</code>；GPT Image 类通常返回 Base64，不能假设都接受此参数。</td></tr></tbody></table></div>
+          <div class="code-block"><div class="code-heading"><span>cURL · 生成一张图片</span><button type="button" data-copy="image-example">复制</button></div><pre><code id="image-example" data-template="images"></code></pre></div>
+          <div class="notice"><strong>读取图片结果</strong><p>检查 <code>data[]</code> 中的 <code>b64_json</code> 或 <code>url</code>。Base64 需解码后保存为图片；URL 可能有有效期，建议生成后及时下载。不要将整段 Base64 作为普通文本展示。</p></div>
+          <details><summary>图像编辑 / 参考图</summary><div class="endpoint"><span class="method post">POST</span><code>/v1/images/edits</code></div><p>在支持图片编辑的分组下，用 <code>-F</code> 上传 <code>image</code>，并传入 <code>model</code> 与 <code>prompt</code>；可选 <code>mask</code>、多图数量与格式限制由模型决定。不要手写 multipart 的 Content-Type。</p><div class="code-block"><div class="code-heading"><span>cURL · 参考图编辑</span><button type="button" data-copy="image-edit-example">复制</button></div><pre><code id="image-edit-example" data-template="image-edit"></code></pre></div></details>
+        </section>
+
+        <section id="videos" class="doc-section">
+          <div class="section-heading"><span class="section-number">04 / VIDEO GENERATION</span><h2>视频模型</h2><p>视频为异步任务。创建成功后保存任务 ID，使用同一个平台 Key 查询并下载。</p></div>
+          <div class="video-flow"><span><b>01</b> 创建任务 <code>POST /videos</code></span><span aria-hidden="true">→</span><span><b>02</b> 查询进度 <code>GET /videos/{id}</code></span><span aria-hidden="true">→</span><span><b>03</b> 下载成片 <code>GET /videos/{id}/content</code></span></div>
+          <div class="notice"><strong>先确认 Key 所属的视频分组</strong><p>下面列出平台已适配的模型参数。实际可用模型由当前分组、账号与上游状态决定，以 <code>GET /v1/models</code> 和创建结果为准。不要因为参数表列出某个模型，就认为任意 Key 都能调用。</p></div>
+          <label class="model-picker" for="video-model"><span>查看模型参数与示例</span><select id="video-model"><option value="sd20">Seedance 2.0 满血 · sd-2.0-满血</option><option value="sd25">Seedance 2.5 满血 · sd-2.5-满血</option><option value="fast">Seedance 2.0 Fast-A · seedance2.0-fast-A</option><option value="h3">MiniMax H3 · MiniMax-H3</option></select></label>
+          <div class="model-summary"><div><span>MODEL ID</span><code id="video-model-id">sd-2.0-满血</code></div><div><span>分辨率档位</span><strong id="video-resolution">480p / 720p</strong></div><div><span>示例时长</span><strong>5 秒</strong></div><div><span>调用方式</span><strong>异步任务</strong></div></div>
+          <div class="endpoint"><span class="method post">POST</span><code>/v1/videos</code><span class="endpoint-label">创建视频任务</span></div>
+          <div class="table-wrap"><table><thead><tr><th>参数</th><th>类型 / 必填</th><th>当前模型说明</th></tr></thead><tbody><tr><td><code>model</code></td><td>string · 必填</td><td>使用上方完整 ID，大小写与中文均需一致。</td></tr><tr><td><code>prompt</code></td><td>string · 必填</td><td>视频描述，可包含分镜、运镜、动作、对白与声音要求。</td></tr><tr><td><code>seconds</code></td><td id="video-seconds-type">integer / string · 必填</td><td id="video-seconds-note">明确填写整秒时长。本站校验 1～20 秒；上游可接受范围可能更窄。5 秒和 15 秒已有生成实测。</td></tr><tr><td><code>resolution</code></td><td>string · 必填</td><td id="video-resolution-note">仅支持 480p / 720p 档位，不能用像素尺寸替代。</td></tr><tr><td><code>aspect_ratio</code></td><td id="video-ratio-type">string · 可选</td><td id="video-ratio-note">横竖画面比例。示例使用 16:9；其他比例须由模型支持。</td></tr><tr><td><code>size</code></td><td>string · 依模型而定</td><td>像素尺寸，例如 1280x720。本站这组 Seedance / H3 示例使用 <code>resolution</code>，不要以 <code>size</code> 替代。</td></tr></tbody></table></div>
+          <p id="video-model-note" class="model-note">这两个“满血”模型的参数独立于 Fast-A。模型 ID 不可互换。</p>
+          <div class="code-block"><div class="code-heading"><span>cURL · 创建 5 秒视频</span><button type="button" data-copy="video-create">复制</button></div><pre><code id="video-create" data-template="video-create"></code></pre></div>
+          <p>创建响应返回 <code>id</code>，例如 <code>task_...</code>；个别模型返回 <code>request_id</code>。拿到 ID 后，继续查询这一个任务。</p>
+          <div class="endpoint"><span class="method get">GET</span><code>/v1/videos/{id}</code><span class="endpoint-label">查询状态</span></div>
+          <div class="code-block"><div class="code-heading"><span>cURL · 查询同一个任务</span><button type="button" data-copy="video-status">复制</button></div><pre><code id="video-status" data-template="video-status"></code></pre></div>
+          <div class="table-wrap"><table><thead><tr><th>状态示例</th><th>含义与操作</th></tr></thead><tbody><tr><td><code>queued / pending / in_progress / processing</code></td><td>排队或生成中，建议每隔 5～10 秒查询一次；实际状态名称由模型决定。</td></tr><tr><td><code>completed / done / succeeded</code></td><td>生成完成，可下载。常见的视频模型响应使用 <code>completed</code>。</td></tr><tr><td><code>failed / error / cancelled</code></td><td>任务未成功，读取 <code>error</code> 及响应中的错误信息，保留任务 ID 便于排查。</td></tr></tbody></table></div>
+          <div class="endpoint"><span class="method get">GET</span><code>/v1/videos/{id}/content</code><span class="endpoint-label">下载 MP4</span></div>
+          <div class="code-block"><div class="code-heading"><span>cURL · 下载成片</span><button type="button" data-copy="video-download">复制</button></div><pre><code id="video-download" data-template="video-download"></code></pre></div>
+          <p>下载接口使用带鉴权的 <code>GET</code>，保存二进制响应。个别分组的成片地址在状态响应的 URL 字段中，按该分组接口约定下载。下载失败时可重试同一任务的下载。</p>
+          <details open><summary>分辨率、比例和尺寸，分别表示什么？</summary><div class="definition-grid"><article><h3>分辨率档位</h3><code>480p / 720p / 768P / 2K</code><p>清晰度或计费档位。768P 与 720p 是不同档位；H3 的 768P 成片曾测得 1344×768。</p></article><article><h3>宽高比</h3><code>16:9 / 9:16 / 1:1</code><p>画面横竖形状。例如 16:9 是横屏；模型不一定支持全部比例，也不一定接受独立比例参数。</p></article><article><h3>像素尺寸</h3><code>1280×720 / 1344×768</code><p>文件实际宽度与高度。720p、16:9 的成片常见为 1280×720，最终以下载文件为准。</p></article></div></details>
+          <details><summary>图生视频、首尾帧、声音和随机种子可以传吗？</summary><p>这些属于模型专属能力。本站保留支持范围内的参数与上传文件，但上游是否接受 <code>input_reference</code>、<code>image</code>、首尾帧、<code>seed</code>、声音控制或其他扩展字段，需逐模型确认。不要假设所有视频模型都有同一套参数。</p><p>目前这页已实测的示例以纯文生视频为主。为避免与上游协议冲突，本站的部分 OpenAI 视频适配会移除 <code>fps</code>、<code>generate_audio</code> 等字段；H3 会移除 <code>aspect_ratio</code>。不要依靠被移除的字段控制结果。</p></details>
+          <div class="notice warning"><strong>提交超时，先查任务，避免重复计费</strong><p>创建接口超时不代表上游没有创建任务。先保留响应与请求 ID，在平台使用记录或联系管理员核对。拿到任务 ID 后只查询该任务，避免反复提交 POST。任务完成后，查询与下载可能触发平台结算记录；是否收费以及最终金额以使用记录为准。</p></div>
+          <p class="caption">费用通常与模型、分辨率档位、时长及分组倍率相关。平台余额与模型价格以美元显示，实际售价请查看模型广场；上游供应商的人民币成本不等于平台美元售价。</p>
+        </section>
+
+        <section id="errors" class="doc-section">
+          <div class="section-heading"><span class="section-number">05 / TROUBLESHOOTING</span><h2>错误与排查</h2><p>先看 HTTP 状态，再看响应里的错误码、message 与请求 ID。</p></div>
+          <div class="table-wrap"><table><thead><tr><th>状态 / 情况</th><th>优先检查</th></tr></thead><tbody><tr><td><code>400</code> 参数错误</td><td>模型 ID、JSON 类型、时长、分辨率与比例是否匹配该模型；H3 的 <code>seconds</code> 推荐使用字符串。</td></tr><tr><td><code>401</code> 鉴权失败</td><td>是否传入平台签发的 Key，Key 是否过期或已禁用，鉴权头是否完整。</td></tr><tr><td><code>402 / 403</code> 余额或权限问题</td><td>余额、Key 配额、分组权限及该分组的模型限制；以具体错误消息为准。</td></tr><tr><td><code>404</code> 路径或任务不存在</td><td>Base URL 是否重复 <code>/v1</code>；任务 ID 和 Key 是否与创建时一致；分组是否支持该接口。</td></tr><tr><td><code>429</code> 速率限制</td><td>用户 / Key / 账号并发和速率限制。按响应提示退避，避免密集重试。</td></tr><tr><td><code>502 / 503 / 504</code> 上游异常或超时</td><td>模型是否有可用渠道、上游是否繁忙。视频创建状态不确定时，先核对任务再考虑重提。</td></tr><tr><td>HTTP 200，但流中报错</td><td>解析 SSE 的错误或失败事件，不能只凭 HTTP 200 判断生成成功。</td></tr><tr><td>H3 一直显示 99%</td><td>此前曾出现成片先于状态更新可用。可对同一任务检查成片接口，避免重新创建。</td></tr></tbody></table></div>
+          <div class="notice"><strong>反馈问题时提供这些信息</strong><p>发生时间与时区、接口路径、模型 ID、分组、HTTP 状态、错误消息、响应头里的 <code>X-Request-Id</code>、视频任务 ID 和已脱敏的请求参数。去掉 API Key、Cookie、Authorization 和私人内容。</p></div>
+        </section>
+        <footer class="footer"><span>API 接入指南 · 对话 / 图像 / 视频</span><a href="#quickstart">返回快速开始 ↑</a></footer>
+      </main>
+    </div>
+    <div id="copy-status" role="status" aria-live="polite"></div>
+  </body>
+</html>

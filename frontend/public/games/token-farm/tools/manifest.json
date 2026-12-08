@@ -1,0 +1,23 @@
+{
+  "retrieved": "2026-11-14",
+  "rendered_at_build_time": "Three.js r187",
+  "runtime_hosts": ["same-origin"],
+  "files": [
+    { "path": "../models/poly-google/hen.glb", "bytes": 36236, "sha256": "6d6f0514bc020ce6afc33ebbc47d33bc2b1308b643062ff15f60c3918ffa5585", "source": "https://poly.pizza/m/8Unya0rw9tR", "author": "Poly by Google", "license": "CC-BY-3.0" },
+    { "path": "../models/creative-trio/watering-can.glb", "bytes": 46736, "sha256": "c3e41a00300eb104a56c601f090e8c49931c37878fde86d3ab587d580fdf4eeb", "source": "https://poly.pizza/m/b2R90QehIt", "author": "CreativeTrio", "license": "CC0-1.0" },
+    { "path": "../models/jarlan-perez/hand-rake.glb", "bytes": 26020, "sha256": "14e4b5ed83bc1ef384dedf0494e854de04765771eddd40313b63c183934422ce", "source": "https://poly.pizza/m/b5lg0YPzWCu", "author": "Jarlan Perez", "license": "CC-BY-3.0" },
+    { "path": "../models/j-toastie/spray-bottle.glb", "bytes": 24872, "sha256": "2873cf1ad294bb926ccdf4a50cfa780c1c16d5c743b95f4e7d34b1610c7715e1", "source": "https://poly.pizza/m/uQ6VGKpkWm", "author": "J-Toastie", "license": "CC-BY-3.0" },
+    { "path": "../models/avramania/mdvl_props_shovel_01.glb", "bytes": 26984, "sha256": "4cac7cf3a145efbf96e12bd4f806ebd9da4f69248c692268675e69c4a725adbb", "source": "https://avramania.itch.io/free-collection", "author": "Avramania", "license": "CC0-1.0" },
+    { "path": "../models/avramania/mdvl_props_basket_01.glb", "bytes": 158608, "sha256": "d7208a8435f88bda19ec4a0d255f40968153e9115f92e26fa8b8ae32fb910837", "source": "https://avramania.itch.io/free-collection", "author": "Avramania", "license": "CC0-1.0" },
+    { "path": "../models/avramania/mdvl_props_sack_01.glb", "bytes": 158796, "sha256": "4368194c8674e9d1c4c40fb716b5cbd6fd180b96dad54651504df3428089a91a", "source": "https://avramania.itch.io/free-collection", "author": "Avramania", "license": "CC0-1.0" },
+    { "path": "../models/avramania/mdvl_props_hammer_01.glb", "bytes": 21016, "sha256": "c0e546fcae94dac5048b68bf2627eb7be7d03494ac8159dbdf4d2d017e635af2", "source": "https://avramania.itch.io/free-collection", "author": "Avramania", "license": "CC0-1.0" },
+    { "path": "plant.webp", "bytes": 10490, "sha256": "1f7f1b99d48a9eb33ea06bfa872f0c7d839040dc00d4b525637fbc9f57012473", "derived_from": ["../models/avramania/mdvl_props_sack_01.glb"] },
+    { "path": "water.webp", "bytes": 3876, "sha256": "5f506f2b8ce09611622d47c7247e3155b81c24948decaff3ae4c83e5dc67346a", "derived_from": ["../models/creative-trio/watering-can.glb"] },
+    { "path": "weed.webp", "bytes": 4122, "sha256": "a109f887d423b1c55290eaa46ada09485e6e0501ade10ba313849ad4fcec3f17", "derived_from": ["../models/jarlan-perez/hand-rake.glb"] },
+    { "path": "tend.webp", "bytes": 6074, "sha256": "d30cfaa13d6a23cc3fe73a1ee55771a0203526166bebcd3fa78a1661afe4b916", "derived_from": ["../models/j-toastie/spray-bottle.glb"] },
+    { "path": "fertilize.webp", "bytes": 10316, "sha256": "71b7e5116a8cf440133fa53388317b198b43d5101ffa77403ba05fdca7cd221d", "derived_from": ["../models/avramania/mdvl_props_sack_01.glb"] },
+    { "path": "harvest.webp", "bytes": 15624, "sha256": "6ca28e7da608dc528d95991fa86ee15cd55ef07d3c6629c6aa2823463eedf706", "derived_from": ["../models/avramania/mdvl_props_basket_01.glb", "../models/kenney/carrot.glb", "../models/kenney/pumpkin.glb", "../models/kenney/tomato.glb"] },
+    { "path": "clear.webp", "bytes": 5982, "sha256": "d0bfaddf625a830ff53706bf36d7e45853aecdf0971bbad9971c4f494cef1e24", "derived_from": ["../models/avramania/mdvl_props_shovel_01.glb"] },
+    { "path": "upgrade.webp", "bytes": 7698, "sha256": "988340735eff9cfa9f3a7a55f96309e51aef0ae51e9484d659006bfcf53e909f", "derived_from": ["../models/avramania/mdvl_props_hammer_01.glb"] }
+  ]
+}

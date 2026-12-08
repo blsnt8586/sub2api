@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	pkghttputil "github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
@@ -38,6 +39,7 @@ func (h *OpenAIGatewayHandler) OpenAIVideoDelete(c *gin.Context) {
 }
 
 func (h *OpenAIGatewayHandler) handleOpenAIVideo(c *gin.Context, endpoint service.OpenAIVideoEndpoint, requestID string) {
+	c.Request = c.Request.WithContext(service.WithProviderRequestHealth(c.Request.Context()))
 	streamStarted := false
 	defer h.recoverResponsesPanic(c, &streamStarted)
 	if !h.ensureResponsesDependencies(c, nil) {
@@ -184,11 +186,20 @@ func (h *OpenAIGatewayHandler) handleOpenAIVideo(c *gin.Context, endpoint servic
 		if !endpoint.IsDelete() {
 			var slotResult openAISlotAcquireResult
 			releaseAccount, slotResult = h.acquireResponsesAccountSlot(c, apiKey.GroupID, sessionHash, selection, false, &streamStarted, reqLog)
+			if slotResult == openAISlotAcquireReselect {
+				if boundAccountID > 0 {
+					h.errorResponse(c, http.StatusServiceUnavailable, "upstream_busy", "The account owning this task is busy")
+					return
+				}
+				failedAccountIDs[account.ID] = struct{}{}
+				continue
+			}
 			if slotResult != openAISlotAcquireOK {
 				return
 			}
 		}
 		writerSize := c.Writer.Size()
+		forwardStart := time.Now()
 		result, forwardErr := func() (*service.OpenAIForwardResult, error) {
 			defer func() {
 				if releaseAccount != nil {
@@ -197,8 +208,13 @@ func (h *OpenAIGatewayHandler) handleOpenAIVideo(c *gin.Context, endpoint servic
 			}()
 			return h.gatewayService.ForwardOpenAIVideo(requestCtx, c, account, endpoint, requestID, body, contentType, channelMapping.MappedModel)
 		}()
+		h.gatewayService.ObserveProviderRequestHealth(requestCtx, c, account, apiKey.GroupID, sessionHash, forwardStart, result, forwardErr)
 		if forwardErr != nil {
 			if service.IsResponseCommitted(c) || c.Writer.Size() != writerSize {
+				return
+			}
+			if infraerrors.Reason(forwardErr) == service.FoxFoxVideoInvalidRequestReason {
+				h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", infraerrors.Message(forwardErr))
 				return
 			}
 			var failoverErr *service.UpstreamFailoverError
@@ -206,16 +222,16 @@ func (h *OpenAIGatewayHandler) handleOpenAIVideo(c *gin.Context, endpoint servic
 				h.errorResponse(c, http.StatusBadGateway, "upstream_error", "Upstream request failed")
 				return
 			}
-			h.gatewayService.ReportOpenAIAccountScheduleResult(account, account.GetMappedModel(routingModel), false, nil)
+			h.gatewayService.ReportOpenAIAccountScheduleResult(c.Request.Context(), account, account.GetMappedModel(routingModel), false, nil)
 			failedAccountIDs[account.ID] = struct{}{}
-			if switchCount >= maxSwitches {
+			if switchCount >= maxSwitches && !service.UsesProviderAccountFailover(c.Request.Context(), account) {
 				h.handleFailoverExhausted(c, failoverErr, false)
 				return
 			}
 			switchCount++
 			continue
 		}
-		h.gatewayService.ReportOpenAIAccountScheduleResult(account, firstNonEmptyString(result.UpstreamModel, account.GetMappedModel(routingModel)), true, nil)
+		h.gatewayService.ReportOpenAIAccountScheduleResult(c.Request.Context(), account, firstNonEmptyString(result.UpstreamModel, account.GetMappedModel(routingModel)), true, nil)
 
 		if endpoint.IsCreate() && result != nil && strings.TrimSpace(result.ResponseID) != "" {
 			if err := h.gatewayService.BindOpenAIVideoRequestAccount(requestCtx, apiKey.GroupID, result.ResponseID, subject.UserID, apiKey.ID, account.ID); err != nil {
@@ -269,12 +285,28 @@ func prepareOpenAIVideoCompletionBilling(ctx context.Context, h *OpenAIGatewayHa
 	merged.RequestID = service.StableOpenAIVideoBillingRequestID(requestID)
 	merged.VideoCount = 1
 	merged.ImageCount = 0
-	merged.VideoResolution = firstNonEmptyString(merged.VideoResolution, pending.VideoResolution)
-	merged.VideoDurationSeconds = service.NormalizeOpenAIVideoBillingDuration(maxInt(merged.VideoDurationSeconds, pending.VideoDurationSeconds))
+	applyOpenAIVideoBillingTerms(&merged, pending)
 	if elapsed := service.GrokVideoE2EDuration(pending.CreatedAt, time.Now()); elapsed > 0 {
 		merged.Duration = elapsed
 	}
 	return &merged
+}
+
+func applyOpenAIVideoBillingTerms(merged *service.OpenAIForwardResult, pending *service.OpenAIVideoPendingBilling) {
+	// FoxFox charges the submitted duration and tier, not the encoded file's
+	// rounded duration or its dimensions. Both fields were required at create.
+	if service.IsFoxFoxSeedanceVideoModel(merged.UpstreamModel) {
+		merged.VideoResolution = pending.VideoResolution
+		merged.VideoDurationSeconds = pending.VideoDurationSeconds
+		return
+	}
+	// H3 also uses the requested tier (768P or 2K), rather than a size bucket.
+	if service.IsMiniMaxH3Model(merged.UpstreamModel) {
+		merged.VideoResolution = firstNonEmptyString(pending.VideoResolution, merged.VideoResolution)
+	} else {
+		merged.VideoResolution = firstNonEmptyString(merged.VideoResolution, pending.VideoResolution)
+	}
+	merged.VideoDurationSeconds = service.NormalizeOpenAIVideoBillingDuration(maxInt(merged.VideoDurationSeconds, pending.VideoDurationSeconds))
 }
 
 func recordOpenAIVideoUsage(c *gin.Context, h *OpenAIGatewayHandler, reqLog *zap.Logger, apiKey *service.APIKey, subject middleware2.AuthSubject, subscription *service.UserSubscription, account *service.Account, result *service.OpenAIForwardResult, requestID string) {

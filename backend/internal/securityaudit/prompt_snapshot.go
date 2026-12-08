@@ -641,6 +641,11 @@ func systemPromptSegments(texts []string) []promptSegment {
 }
 
 func RedactPreview(value string, maxRunes int) string {
+	return TrimRunes(RedactPromptText(value), maxRunes)
+}
+
+// RedactPromptText masks common credentials and identifiers without clipping ordinary text.
+func RedactPromptText(value string) string {
 	// ReplaceAllString copies even an unchanged input. Most prompts do not
 	// match these patterns, so avoid ten full-text allocations just to build a
 	// short preview. Preserve the replacement order and complete-input matching.
@@ -664,7 +669,7 @@ func RedactPreview(value string, maxRunes int) string {
 	if phonePattern.MatchString(value) {
 		value = phonePattern.ReplaceAllString(value, "***PHONE***")
 	}
-	return TrimRunes(value, maxRunes)
+	return value
 }
 
 // BuildPromptPreview stores only a short, non-recoverable head of sanitized

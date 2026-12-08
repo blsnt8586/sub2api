@@ -3,6 +3,7 @@ package openai_ws_v2
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -44,6 +45,7 @@ type RelayResult struct {
 	Usage                   Usage
 	RequestID               string
 	TerminalEventType       string
+	FailurePayload          []byte
 	FirstTokenMs            *int
 	Duration                time.Duration
 	ClientToUpstreamFrames  int64
@@ -59,6 +61,7 @@ type RelayTurnResult struct {
 	Usage                 Usage
 	RequestID             string
 	TerminalEventType     string
+	FailurePayload        []byte
 	StartedAt             time.Time
 	Duration              time.Duration
 	FirstTokenMs          *int
@@ -116,6 +119,7 @@ type relayState struct {
 	lastResponseServiceTier string
 	responseConflict        bool
 	terminalEventType       string
+	failurePayload          []byte
 	firstTokenMs            *int
 	turnTimingByID          map[string]*relayTurnTiming
 	activeTurn              *relayTurnTiming
@@ -133,6 +137,7 @@ type relayExitSignal struct {
 type observedUpstreamEvent struct {
 	terminal            bool
 	eventType           string
+	failurePayload      []byte
 	responseID          string
 	usage               Usage
 	startedAt           time.Time
@@ -781,9 +786,10 @@ func observeUpstreamMessage(
 	}
 	parsedUsage := parseUsageAndAccumulate(state, message, eventType, onUsageParseFailure)
 	observed := observedUpstreamEvent{
-		eventType:  eventType,
-		responseID: responseID,
-		usage:      parsedUsage,
+		eventType:      eventType,
+		failurePayload: TerminalFailurePayload(message),
+		responseID:     responseID,
+		usage:          parsedUsage,
 	}
 	var turnTiming *relayTurnTiming
 	if responseID != "" {
@@ -805,6 +811,7 @@ func observeUpstreamMessage(
 	}
 	observeRelayTurnResponseServiceTier(turnTiming, firstRelayResponseServiceTier(message))
 	state.terminalEventType = eventType
+	state.failurePayload = observed.failurePayload
 	if eventType == "error" {
 		// Some Responses servers emit error immediately before response.failed.
 		// Defer turn settlement so the authoritative failed usage can replace
@@ -905,6 +912,7 @@ func emitTurnComplete(
 		Usage:                 observed.usage,
 		RequestID:             responseID,
 		TerminalEventType:     observed.eventType,
+		FailurePayload:        observed.failurePayload,
 		StartedAt:             observed.startedAt,
 		Duration:              observed.duration,
 		FirstTokenMs:          openAIWSRelayCloneIntPtr(observed.firstToken),
@@ -1276,6 +1284,7 @@ func enrichResult(result *RelayResult, state *relayState, duration time.Duration
 	result.Usage = state.usage
 	result.RequestID = state.lastResponseID
 	result.TerminalEventType = state.terminalEventType
+	result.FailurePayload = state.failurePayload
 	result.FirstTokenMs = state.firstTokenMs
 }
 
@@ -1382,4 +1391,38 @@ func usageCacheReadObserved(value gjson.Result) bool {
 		}
 	}
 	return false
+}
+
+// TerminalFailurePayload retains only bounded error classification fields. It
+// never retains output, tools, input, or other conversation data from the frame.
+func TerminalFailurePayload(message []byte) []byte {
+	eventType := gjson.GetBytes(message, "type").String()
+	if eventType != "response.failed" && eventType != "error" {
+		return nil
+	}
+	fields := map[string]string{}
+	for _, key := range []string{"code", "type", "message"} {
+		value := gjson.GetBytes(message, "response.error."+key).String()
+		if value == "" {
+			value = gjson.GetBytes(message, "error."+key).String()
+		}
+		if value == "" {
+			value = gjson.GetBytes(message, key).String()
+		}
+		if key == "type" && value == eventType {
+			continue
+		}
+		limit := 1024
+		if key != "message" {
+			limit = 128
+		}
+		if len(value) > limit {
+			value = value[:limit]
+		}
+		if value != "" {
+			fields[key] = value
+		}
+	}
+	payload, _ := json.Marshal(map[string]any{"type": eventType, "error": fields, "response": map[string]any{"error": fields}})
+	return payload
 }

@@ -74,6 +74,7 @@ type Handlers struct {
 	CodexRadar       *CodexRadarHandler
 	ToolDownloads    *ToolDownloadsHandler
 	TokenPark        *TokenParkHandler
+	CyberShrine      *CyberShrineHandler
 	RadarFeedback    *RadarFeedbackHandler
 }
 

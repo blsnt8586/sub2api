@@ -1,0 +1,296 @@
+{
+  "date": "2026-11-17",
+  "mode": "imagegen skill CLI fallback",
+  "provider": "https://gugugaga.bbroot.com/v1",
+  "model": "gpt-image-2.6",
+  "prompts": [
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: A full fresh butterhead lettuce with overlapping curled green leaves and visible delicate veins. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Two white daikon radishes with tapered ivory roots and fresh leafy tops, one cut slice. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: A compact cluster of four golden brown potatoes with natural eyes and subtly textured skin. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Three fresh green pea pods, one split open to reveal a neat row of round peas. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Two dark green cucumbers with fine bumps, one sliced end and two translucent pale green slices. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Two glossy deep purple elongated eggplants with fresh green calyxes. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Three plump red, yellow and green sweet bell peppers with rounded lobes and short stems. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: One full broccoli crown with dense fine green florets and a short pale green stalk. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: A small gathered bunch of white daisies with fine layered petals and golden centers. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Three orange and golden calendula flowers with layered narrow petals, natural leaves and short cut stems. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Three pink and white cosmos flowers with broad delicate petals, yellow centers and fine feathery leaves. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Three violet and lilac hyacinth flower spikes with individually visible bell-shaped florets and strap leaves. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Two open creamy white lilies and a bud with six sculpted petals, visible stamens and fresh leaves. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Two full blue and lavender hydrangea flower heads with individually detailed four-petal florets and serrated leaves. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Two lush pink tree peony blossoms with many silky layered petals and deep green divided leaves. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Two coral and burgundy dahlias with intricate concentric pointed petals and green leaves. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Three freshly harvested small bok choy heads with thick ivory stalks and gently curled deep green leaves. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: A generous gathered bunch of spinach with broad tender dark green veined leaves and short stems. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: A freshly cut tied bundle of Chinese garlic chives with narrow flat dark green blades; no European leek bulb. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: A compact fresh celery bunch with ribbed pale green stalks and delicate leafy tops. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Two round burgundy beetroots with small leafy tops, one sliced section showing concentric crimson rings. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Two ivory garlic bulbs with papery skin and two peeled cloves. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Two golden onions with papery copper skin and one half exposing pale concentric rings. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: A compact bundle of slender fresh green beans with natural gentle curves and tapered ends. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Five fresh green okra pods with clearly ridged tapered bodies, one cut slice showing a star-shaped cross section. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Two plump dark green zucchini with subtle speckles and a pale cut slice. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Two reddish purple sweet potatoes with natural skin texture and a cut half revealing rich orange flesh. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: A full ivory cauliflower head with many fine florets nestled in curled green leaves. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: A tied bunch of green asparagus spears with tightly layered purple-green tips. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Two fresh green globe artichokes with layered thick pointed bracts and subtle purple accents. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: A generous compact cluster of ripe dusty blue blueberries with visible crown-shaped calyxes and two small leaves. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: A compact cluster of ripe red raspberries with individually visible drupelets and a small green leaf. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: A whole pale green honeydew melon and a thick wedge showing juicy pale green flesh and tan seeds. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: A hanging bunch of plump purple grapes with subtle bloom, a short stem and one natural grape leaf. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: A whole netted cantaloupe and a wedge with orange flesh, pale rind and a realistic seed cavity. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: A compact cluster of glossy deep red cranberries with subtle color variation and a short leafy sprig. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: A ripe golden pineapple with detailed diamond skin and green spiky crown, accompanied by a juicy golden wedge. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Two purple passion fruits, one halved to reveal golden pulp and individual dark seeds. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: One fuzzy brown kiwi and one cut half with bright green flesh, pale center and radial black seeds. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: One ripe pink dragon fruit with green-tipped scales and a cut half revealing white flesh dotted with tiny black seeds. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Three red and coral ornamental common poppy flowers with delicate crinkled petals, dark centers and short graceful stems. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Three white narcissus flowers with golden yellow cups, slender stems and fresh strap-shaped leaves. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Three pink and cream carnations with densely ruffled finely serrated petals and narrow green leaves. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Three peach and coral gerbera daisies with many layered long petals and detailed warm brown centers. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Two violet irises with upright standards, gracefully drooping falls and fine golden markings. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: A short flowering orchid spray with three ivory and soft pink blossoms, carefully detailed petals and colored lips. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Two soft pink rose-of-Sharon hibiscus blossoms with deep magenta throats, visible pale staminal columns and serrated leaves. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    },
+    {
+      "prompt": "Use case: stylized-concept. Asset type: premium cozy farming game inventory illustration. Subject: Three lavender and cream lisianthus flowers with layered softly curled petals, a bud and gray-green leaves. Art direction: richly detailed hand-painted produce illustration with convincing rounded volume, natural botanical textures, carefully sculpted highlights and soft warm upper-left lighting. Full vibrant fresh colors, refined painterly shading, matching the existing carrot, cabbage, corn and flower inventory art. Compact centered composition, subject occupying approximately 75 percent of the square, fully contained with clear margin. Single isolated item arrangement on a uniform warm ivory #fffaf0 backdrop. No environment, soil, pot, trellis, basket, whole growing plant, low-poly facets, vector outlines, labels, text, watermark or decorative frame. Precise natural textures, fully modeled rounded forms, crisp botanical details and a strong recognizable silhouette at small shop-card size. Background must be completely flat, with no cast shadow or texture.",
+      "size": "1024x1024",
+      "quality": "high",
+      "model": "gpt-image-2.6"
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "generated_by": "frontend/tools/generate-farm-cursors.py",
+  "sources": "../manifest.json",
+  "files": [
+    {
+      "path": "plant.png",
+      "derived_from": "../plant.webp",
+      "size": [
+        48,
+        48
+      ],
+      "hotspot": [
+        4,
+        4
+      ],
+      "bytes": 2977,
+      "sha256": "cb9920d96dbf45e61dc2010a446279473401aab4ba0435a6aa7492e00ec3e821"
+    },
+    {
+      "path": "water.png",
+      "derived_from": "../water.webp",
+      "size": [
+        48,
+        48
+      ],
+      "hotspot": [
+        4,
+        4
+      ],
+      "bytes": 2482,
+      "sha256": "4a5c77d793189349a215919daea588ac01e6119260f443261e672f76b8ee9d39"
+    },
+    {
+      "path": "weed.png",
+      "derived_from": "../weed.webp",
+      "size": [
+        48,
+        48
+      ],
+      "hotspot": [
+        4,
+        4
+      ],
+      "bytes": 2256,
+      "sha256": "3e2f00fa7add2971c6c09d8b4f946724e3be8dcd1f4ed930ffac78b372ed3901"
+    },
+    {
+      "path": "tend.png",
+      "derived_from": "../tend.webp",
+      "size": [
+        48,
+        48
+      ],
+      "hotspot": [
+        4,
+        4
+      ],
+      "bytes": 1772,
+      "sha256": "6ce5bff284603844e5437e4016df42ccd58a0077622e73f3a4b69cd84e34a05f"
+    },
+    {
+      "path": "fertilize.png",
+      "derived_from": "../fertilize.webp",
+      "size": [
+        48,
+        48
+      ],
+      "hotspot": [
+        4,
+        4
+      ],
+      "bytes": 3040,
+      "sha256": "19faeffc3ae8ab0931899f0dd25a96fa6371d7ce1cce94dff898e985c0494b61"
+    },
+    {
+      "path": "harvest.png",
+      "derived_from": "../harvest.webp",
+      "size": [
+        48,
+        48
+      ],
+      "hotspot": [
+        4,
+        4
+      ],
+      "bytes": 3731,
+      "sha256": "8ae9db3135766bddd866bbd87220191e4e8da26890f6a02c092d2440923d7677"
+    },
+    {
+      "path": "clear.png",
+      "derived_from": "../clear.webp",
+      "size": [
+        48,
+        48
+      ],
+      "hotspot": [
+        4,
+        4
+      ],
+      "bytes": 1217,
+      "sha256": "e867217880a34c33b5ecdab5d5b94fbfd1d48e9ad848b4733171a0b97b885768"
+    },
+    {
+      "path": "upgrade.png",
+      "derived_from": "../upgrade.webp",
+      "size": [
+        48,
+        48
+      ],
+      "hotspot": [
+        4,
+        4
+      ],
+      "bytes": 1896,
+      "sha256": "8a8ff314fd2eb0521d697cc76bcaf39a1ae8bc53ea0659252ec4ec9ffbe42bdb"
+    }
+  ]
+}

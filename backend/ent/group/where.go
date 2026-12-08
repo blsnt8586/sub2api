@@ -320,6 +320,16 @@ func AllowLive(v bool) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldAllowLive, v))
 }
 
+// AnthropicCacheTTL applies equality check predicate on the "anthropic_cache_ttl" field. It's identical to AnthropicCacheTTLEQ.
+func AnthropicCacheTTL(v string) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldAnthropicCacheTTL, v))
+}
+
+// RequireStream applies equality check predicate on the "require_stream" field. It's identical to RequireStreamEQ.
+func RequireStream(v bool) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldRequireStream, v))
+}
+
 // ForceOpenaiFast applies equality check predicate on the "force_openai_fast" field. It's identical to ForceOpenaiFastEQ.
 func ForceOpenaiFast(v bool) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldForceOpenaiFast, v))
@@ -2578,6 +2588,81 @@ func AllowLiveEQ(v bool) predicate.Group {
 // AllowLiveNEQ applies the NEQ predicate on the "allow_live" field.
 func AllowLiveNEQ(v bool) predicate.Group {
 	return predicate.Group(sql.FieldNEQ(FieldAllowLive, v))
+}
+
+// AnthropicCacheTTLEQ applies the EQ predicate on the "anthropic_cache_ttl" field.
+func AnthropicCacheTTLEQ(v string) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldAnthropicCacheTTL, v))
+}
+
+// AnthropicCacheTTLNEQ applies the NEQ predicate on the "anthropic_cache_ttl" field.
+func AnthropicCacheTTLNEQ(v string) predicate.Group {
+	return predicate.Group(sql.FieldNEQ(FieldAnthropicCacheTTL, v))
+}
+
+// AnthropicCacheTTLIn applies the In predicate on the "anthropic_cache_ttl" field.
+func AnthropicCacheTTLIn(vs ...string) predicate.Group {
+	return predicate.Group(sql.FieldIn(FieldAnthropicCacheTTL, vs...))
+}
+
+// AnthropicCacheTTLNotIn applies the NotIn predicate on the "anthropic_cache_ttl" field.
+func AnthropicCacheTTLNotIn(vs ...string) predicate.Group {
+	return predicate.Group(sql.FieldNotIn(FieldAnthropicCacheTTL, vs...))
+}
+
+// AnthropicCacheTTLGT applies the GT predicate on the "anthropic_cache_ttl" field.
+func AnthropicCacheTTLGT(v string) predicate.Group {
+	return predicate.Group(sql.FieldGT(FieldAnthropicCacheTTL, v))
+}
+
+// AnthropicCacheTTLGTE applies the GTE predicate on the "anthropic_cache_ttl" field.
+func AnthropicCacheTTLGTE(v string) predicate.Group {
+	return predicate.Group(sql.FieldGTE(FieldAnthropicCacheTTL, v))
+}
+
+// AnthropicCacheTTLLT applies the LT predicate on the "anthropic_cache_ttl" field.
+func AnthropicCacheTTLLT(v string) predicate.Group {
+	return predicate.Group(sql.FieldLT(FieldAnthropicCacheTTL, v))
+}
+
+// AnthropicCacheTTLLTE applies the LTE predicate on the "anthropic_cache_ttl" field.
+func AnthropicCacheTTLLTE(v string) predicate.Group {
+	return predicate.Group(sql.FieldLTE(FieldAnthropicCacheTTL, v))
+}
+
+// AnthropicCacheTTLContains applies the Contains predicate on the "anthropic_cache_ttl" field.
+func AnthropicCacheTTLContains(v string) predicate.Group {
+	return predicate.Group(sql.FieldContains(FieldAnthropicCacheTTL, v))
+}
+
+// AnthropicCacheTTLHasPrefix applies the HasPrefix predicate on the "anthropic_cache_ttl" field.
+func AnthropicCacheTTLHasPrefix(v string) predicate.Group {
+	return predicate.Group(sql.FieldHasPrefix(FieldAnthropicCacheTTL, v))
+}
+
+// AnthropicCacheTTLHasSuffix applies the HasSuffix predicate on the "anthropic_cache_ttl" field.
+func AnthropicCacheTTLHasSuffix(v string) predicate.Group {
+	return predicate.Group(sql.FieldHasSuffix(FieldAnthropicCacheTTL, v))
+}
+
+// AnthropicCacheTTLEqualFold applies the EqualFold predicate on the "anthropic_cache_ttl" field.
+func AnthropicCacheTTLEqualFold(v string) predicate.Group {
+	return predicate.Group(sql.FieldEqualFold(FieldAnthropicCacheTTL, v))
+}
+
+// AnthropicCacheTTLContainsFold applies the ContainsFold predicate on the "anthropic_cache_ttl" field.
+func AnthropicCacheTTLContainsFold(v string) predicate.Group {
+	return predicate.Group(sql.FieldContainsFold(FieldAnthropicCacheTTL, v))
+}
+
+// RequireStreamEQ applies the EQ predicate on the "require_stream" field.
+func RequireStreamEQ(v bool) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldRequireStream, v))
+}
+
+// RequireStreamNEQ applies the NEQ predicate on the "require_stream" field.
+func RequireStreamNEQ(v bool) predicate.Group {
+	return predicate.Group(sql.FieldNEQ(FieldRequireStream, v))
 }
 
 // ForceOpenaiFastEQ applies the EQ predicate on the "force_openai_fast" field.

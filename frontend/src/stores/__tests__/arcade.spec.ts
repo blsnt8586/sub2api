@@ -13,7 +13,7 @@ describe('Practice library records', () => {
     store.record({ id: 'b', game: 'ocean', score: 128, won: false })
     store.record({ id: 'b', game: 'ocean', score: 2048, won: true })
     expect(store.runs).toHaveLength(2)
-    expect(store.best).toEqual({ miner: 700, ocean: 2048, tower: 0 })
+    expect(store.best).toEqual({ miner: 700, ocean: 2048, tower: 0, farm: 0, guga: 0 })
     expect(store.wins).toBe(2)
   })
   it('updates ocean bests and recent rounds without duplicating a trip', () => {

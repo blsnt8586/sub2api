@@ -285,17 +285,16 @@ func (s *OpenAIGatewayService) shouldFailoverOpenAIUpstreamResponse(account *Acc
 	if isOpenAIRequestBodyTooLargeError(statusCode, upstreamMsg, upstreamBody) {
 		return true
 	}
-	// A missing model is account/provider availability, not a malformed client
-	// request. Keep this unconditional exception inside the OpenAI-compatible
-	// gateway and require an eligible account so Anthropic/Gemini paths retain
-	// their existing opt-in behavior.
+	// An explicit model rejection is account/provider availability, not a
+	// malformed client request. Native adapters use the shared model-unavailable
+	// classifier and the same request-local failover scope.
 	// A bare forwarding service has no account-selection owner to consume a
 	// failover sentinel. In that mode (used by direct/single-account callers),
 	// preserve the upstream response instead of returning an unwritten
 	// retry signal. Managed gateway instances always have an account repository;
 	// their handler can exclude this account and actually select another one.
 	if s != nil && s.accountRepo != nil && account != nil && account.IsOpenAICompatible() &&
-		IsOpenAICompatibleModelNotFound(statusCode, upstreamBody) {
+		(IsOpenAICompatibleModelNotFound(statusCode, upstreamBody) || IsOpenAICompatibleRouteNotFound(statusCode, upstreamBody)) {
 		return true
 	}
 	if s.shouldFailoverUpstreamError(statusCode) {
@@ -309,14 +308,29 @@ func isOpenAICompatibleModelNotFound400(respBody []byte) bool {
 }
 
 func isOpenAICompatibleModelNotFoundBody(respBody []byte) bool {
+	if !gjson.ValidBytes(respBody) && strings.ContainsAny(string(respBody), "<>{}[]") {
+		return false
+	}
 	code := strings.TrimSpace(extractUpstreamErrorCode(respBody))
 	if code != "" {
-		return strings.EqualFold(code, "model_not_found")
+		switch strings.ToLower(code) {
+		case "model_not_found", "model_not_supported":
+			return true
+		default:
+			return false
+		}
+	}
+	typeName := strings.ToLower(strings.TrimSpace(gjson.GetBytes(respBody, "error.type").String()))
+	if typeName == "model_not_found" || typeName == "model_not_supported" {
+		return true
 	}
 
 	msg := strings.ToLower(strings.TrimSpace(extractUpstreamErrorMessage(respBody)))
 	if msg == "" && !gjson.ValidBytes(respBody) {
 		msg = strings.ToLower(strings.TrimSpace(string(respBody)))
+	}
+	if strings.ContainsAny(msg, "<>{}") {
+		return false
 	}
 	return strings.Contains(msg, "unknown provider for model") ||
 		strings.Contains(msg, "unknown model") ||
@@ -331,24 +345,56 @@ func IsOpenAICompatibleModelNotFound400(respBody []byte) bool {
 }
 
 // IsOpenAICompatibleModelNotFound preserves the existing 400 classifier and
-// accepts 404 only with an explicit model_not_found code/type. A missing URL,
-// an HTML error page or echoed request content is not model availability evidence.
+// accepts 404/5xx only with an explicit model-availability code/type. A missing
+// URL, an HTML error page or echoed request content is not such evidence.
 func IsOpenAICompatibleModelNotFound(statusCode int, body []byte) bool {
+	if statusCode >= 500 && statusCode <= 599 {
+		// Relays do not consistently preserve the semantic HTTP status.
+		return isExplicitOpenAIModelNotFound(body)
+	}
 	switch statusCode {
 	case http.StatusBadRequest:
 		return isOpenAICompatibleModelNotFound400(body)
 	case http.StatusNotFound:
-		if !gjson.ValidBytes(body) {
-			return false
-		}
-		if code := strings.TrimSpace(gjson.GetBytes(body, "error.code").String()); code != "" {
-			return strings.EqualFold(code, "model_not_found")
-		}
-		return strings.EqualFold(strings.TrimSpace(gjson.GetBytes(body, "error.type").String()), "model_not_found")
+		return isExplicitOpenAIModelNotFound(body)
 	default:
 		return false
 	}
 }
+
+func isExplicitOpenAIModelNotFound(body []byte) bool {
+	if !gjson.ValidBytes(body) {
+		return false
+	}
+	if code := strings.TrimSpace(gjson.GetBytes(body, "error.code").String()); code != "" {
+		switch strings.ToLower(code) {
+		case "model_not_found", "model_not_supported":
+			return true
+		default:
+			return false
+		}
+	}
+	typeName := strings.ToLower(strings.TrimSpace(gjson.GetBytes(body, "error.type").String()))
+	return typeName == "model_not_found" || typeName == "model_not_supported"
+}
+
+// IsOpenAICompatibleRouteNotFound recognizes a relay's ambiguous model/endpoint
+// rejection. It warrants a bounded alternate route, never a model cooldown.
+// Require the complete structured envelope; HTML, echoed JSON and arbitrary
+// not_found text are deliberately excluded.
+func IsOpenAICompatibleRouteNotFound(status int, body []byte) bool {
+	return status == http.StatusNotFound && gjson.ValidBytes(body) &&
+		gjson.GetBytes(body, "error.code").String() == "not_found" &&
+		gjson.GetBytes(body, "error.type").String() == "not_found_error" &&
+		strings.EqualFold(strings.TrimSpace(gjson.GetBytes(body, "error.message").String()), "The requested model or endpoint is unavailable.")
+}
+
+const OpenAIUpstreamRouteNotFoundReason GatewayFailureReason = "openai_upstream_route_not_found"
+
+// OpenAIModelUnavailableReason marks an explicit upstream rejection of the
+// requested model. It permits trying each remaining eligible account in the
+// group, but is not evidence of a general account-health failure.
+const OpenAIModelUnavailableReason GatewayFailureReason = UpstreamModelUnavailableReason
 
 // OpenAIRequestBodyTooLargeClientMessage is the fixed downstream message used
 // after all account-specific request body limit failovers are exhausted.
@@ -384,9 +430,21 @@ func newOpenAIUpstreamFailoverError(
 	if requestScopedCapacity {
 		failoverErr.SameAccountRetryDelay = openAIRequestScopedRetryDelay(responseHeaders, responseBody)
 	}
-	if statusCode == http.StatusNotFound && IsOpenAICompatibleModelNotFound(statusCode, responseBody) {
+	if IsOpenAICompatibleModelNotFound(statusCode, responseBody) {
 		failoverErr.RetryableOnSameAccount = false
 		failoverErr.RequestScopedTransient = false
+		failoverErr.Scope = GatewayFailureScopeModel
+		failoverErr.Reason = OpenAIModelUnavailableReason
+		failoverErr.NextAccountAction = NextAccountRetry
+	}
+	if IsOpenAICompatibleRouteNotFound(statusCode, responseBody) {
+		failoverErr.RetryableOnSameAccount = false
+		failoverErr.RequestScopedTransient = false
+		failoverErr.Scope = GatewayFailureScopeRequest
+		failoverErr.Reason = OpenAIUpstreamRouteNotFoundReason
+		failoverErr.MaxAccountSwitches = 1
+		failoverErr.ClientStatusCode = http.StatusBadGateway
+		failoverErr.ClientMessage = "The upstream model or endpoint is unavailable; please check the upstream route and model configuration."
 	}
 	if isOpenAIRequestBodyTooLargeError(statusCode, upstreamMsg, responseBody) {
 		failoverErr.RetryableOnSameAccount = false
@@ -463,6 +521,12 @@ func (s *OpenAIGatewayService) newOpenAIAccountFailoverErrorWithClassificationHe
 
 const (
 	openAIUpstreamAccessUnavailableClientMessage = "Upstream access is temporarily unavailable, please retry later"
+	// OpenAIInvalidEncryptedContentReason identifies a session-scoped ciphertext
+	// rejection that may be recoverable on another eligible account.
+	OpenAIInvalidEncryptedContentReason = GatewayFailureReason("openai_invalid_encrypted_content")
+	// This budget limits starting another attempt; it never cancels a paid
+	// request that has already reached an upstream.
+	OpenAIEncryptedContentRetryWindow = 30 * time.Second
 	// OpenAIUpstreamAccessStateReason marks a provider credential whose
 	// account, workspace, or organization is unavailable.
 	OpenAIUpstreamAccessStateReason = GatewayFailureReason("openai_upstream_access_state")
@@ -474,6 +538,101 @@ const (
 // OpenAIResponsesToolsRequireResponsesReason identifies an account whose
 // Chat Completions fallback cannot preserve Responses-only tool semantics.
 const OpenAIResponsesToolsRequireResponsesReason GatewayFailureReason = "openai_responses_tools_require_responses"
+
+// OpenAIEncryptedContentRetryDeadline belongs to the logical request across
+// transports and account attempts. It gates a new attempt without canceling
+// an upstream that is already executing.
+func OpenAIEncryptedContentRetryDeadline(c *gin.Context) time.Time {
+	if deadline, ok := GetOpenAIEncryptedContentRetryDeadline(c); ok {
+		return deadline
+	}
+	deadline := time.Now().Add(OpenAIEncryptedContentRetryWindow)
+	if c != nil {
+		c.Set("openai_encrypted_content_retry_deadline", deadline)
+	}
+	return deadline
+}
+
+// GetOpenAIEncryptedContentRetryDeadline reads an existing retry budget without
+// starting one for ordinary account admission.
+func GetOpenAIEncryptedContentRetryDeadline(c *gin.Context) (time.Time, bool) {
+	if c != nil {
+		if value, ok := c.Get("openai_encrypted_content_retry_deadline"); ok {
+			if deadline, ok := value.(time.Time); ok {
+				return deadline, true
+			}
+		}
+	}
+	return time.Time{}, false
+}
+
+func isOpenAIInvalidEncryptedContentHTTPError(statusCode int, body []byte) bool {
+	if statusCode != http.StatusBadRequest || !gjson.ValidBytes(body) {
+		return false
+	}
+	switch gjson.GetBytes(body, "error.code").Str {
+	case "invalid_encrypted_content":
+		return true
+	case "upstream_status":
+		// Some relays put the upstream JSON in a prefixed error.message string.
+		inner, ok := strings.CutPrefix(gjson.GetBytes(body, "error.message").Str, "upstream status 400:")
+		inner = strings.TrimSpace(inner)
+		return ok && gjson.Valid(inner) && gjson.Get(inner, "error.code").Str == "invalid_encrypted_content"
+	default:
+		return false
+	}
+}
+
+func (s *OpenAIGatewayService) openAIInvalidEncryptedContentHTTPFailover(c *gin.Context, account *Account, resp *http.Response, body []byte, passthrough bool) *UpstreamFailoverError {
+	if !account.IsOpenAI() || !isOpenAIInvalidEncryptedContentHTTPError(resp.StatusCode, body) ||
+		!strings.HasSuffix(strings.TrimRight(c.Request.URL.Path, "/"), "/responses") {
+		return nil
+	}
+	if hit, _, _ := detectOpenAICyberPolicy(body); hit {
+		return nil
+	}
+	// Explicit administrator response rules take precedence over the default
+	// encrypted-context retry policy introduced by the fork.
+	if rules := getBoundErrorPassthroughService(c); rules != nil && rules.MatchRule(account.Platform, resp.StatusCode, body) != nil {
+		return nil
+	}
+	const message = "Encrypted conversation content could not be verified. If the problem persists, start a new conversation."
+	next := NextAccountRetry
+	if !UsesProviderAccountFailover(c.Request.Context(), account) && !time.Now().Before(OpenAIEncryptedContentRetryDeadline(c)) {
+		next = NextAccountStop
+	}
+	upstreamDetail := ""
+	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
+		maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
+		if maxBytes <= 0 {
+			maxBytes = 2048
+		}
+		upstreamDetail = truncateString(string(body), maxBytes)
+	}
+	appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
+		ProxyID:            opsUpstreamProxyID(account),
+		ProxyName:          opsUpstreamProxyName(account),
+		Platform:           account.Platform,
+		AccountID:          account.ID,
+		AccountName:        account.Name,
+		UpstreamStatusCode: resp.StatusCode,
+		UpstreamRequestID:  resp.Header.Get("x-request-id"),
+		Passthrough:        passthrough,
+		Kind:               "failover",
+		Scope:              string(GatewayFailureScopeRequest),
+		Reason:             string(OpenAIInvalidEncryptedContentReason),
+		Message:            message,
+		Detail:             upstreamDetail,
+	})
+	return &UpstreamFailoverError{
+		StatusCode:         resp.StatusCode,
+		Scope:              GatewayFailureScopeRequest,
+		Reason:             OpenAIInvalidEncryptedContentReason,
+		MaxAccountSwitches: 1,
+		NextAccountAction:  next,
+		ClientMessage:      message,
+	}
+}
 
 func newOpenAIResponsesToolsRequireResponsesFailoverError(model string) *UpstreamFailoverError {
 	message := fmt.Sprintf("%s requires a Responses-capable account for tool calls", normalizeKnownOpenAICodexModel(model))
@@ -730,8 +889,11 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 		return nil, fmt.Errorf("upstream error: %d (passthrough rule matched) message=%s", resp.StatusCode, upstreamMsg)
 	}
 
-	// Check custom error codes
-	if !account.ShouldHandleErrorCode(resp.StatusCode) {
+	// Error-code selection controls account side effects. An excluded, terminal
+	// request error must still retain its client status and structured metadata.
+	// Recoverable 400s and explicit response rules have already been handled.
+	handlesErrorCode := account.ShouldHandleErrorCode(resp.StatusCode)
+	if !handlesErrorCode && !isOpenAIDeterministicClientError(resp.StatusCode) {
 		appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 			ProxyID:            opsUpstreamProxyID(account),
 			ProxyName:          opsUpstreamProxyName(account),
@@ -767,7 +929,7 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 		reqModel = canonicalOpenAIAccountSchedulingModel(account, reqModel)
 	}
 	shouldDisable := customAccountErrorShouldDisable
-	if !customAccountErrorHandled {
+	if !customAccountErrorHandled && handlesErrorCode {
 		shouldDisable = s.handleOpenAIAccountUpstreamError(ctx, account, resp.StatusCode, resp.Header, body, reqModel)
 	}
 	kind := "http_error"
@@ -974,9 +1136,10 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 		return nil, fmt.Errorf("upstream error: %d (passthrough rule matched) message=%s", resp.StatusCode, upstreamMsg)
 	}
 
-	// Check custom error codes — if the account does not handle this status,
-	// return a generic error without exposing upstream details.
-	if !account.ShouldHandleErrorCode(resp.StatusCode) {
+	// Keep terminal request errors consistent with the native Responses path,
+	// even when 400 is absent from the account's selected error codes.
+	handlesErrorCode := account.ShouldHandleErrorCode(resp.StatusCode)
+	if !handlesErrorCode && !isOpenAIDeterministicClientError(resp.StatusCode) {
 		appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 			ProxyID:            opsUpstreamProxyID(account),
 			ProxyName:          opsUpstreamProxyName(account),
@@ -1003,7 +1166,7 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 		modelForCooldown = requestedModel[0]
 	}
 	shouldDisable := customAccountErrorShouldDisable
-	if !customAccountErrorHandled {
+	if !customAccountErrorHandled && handlesErrorCode {
 		shouldDisable = s.handleOpenAIAccountUpstreamError(
 			requestCtx, account, resp.StatusCode, resp.Header, body, modelForCooldown,
 		)

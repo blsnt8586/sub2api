@@ -299,9 +299,12 @@ const (
 )
 
 // CheckErrorPolicy 检查自定义错误码和临时不可调度规则。
-// 自定义错误码开启时覆盖后续所有逻辑（包括临时不可调度）。
+// 健康监控管理的 5xx 统一走用户隔离；其他错误由自定义错误码优先处理。
 func (s *RateLimitService) CheckErrorPolicy(ctx context.Context, account *Account, statusCode int, responseBody []byte, requestedModel ...string) ErrorPolicyResult {
 	ctx = withTempUnschedulableModel(ctx, requestedModel)
+	if s.usesProviderUserHealth(ctx, account, statusCode) {
+		return ErrorPolicyNone
+	}
 	if account.IsCustomErrorCodesEnabled() {
 		if account.ShouldHandleErrorCode(statusCode) {
 			if isConfiguredCustomAccountError(account, statusCode) {
@@ -341,6 +344,14 @@ func (s *RateLimitService) HandleUpstreamError(ctx context.Context, account *Acc
 	s.maybeHandleOpenAITeamLinkedError(ctx, account, statusCode, responseBody)
 	customErrorCodesEnabled := account.IsCustomErrorCodesEnabled()
 	customErrorCodesExplicit := customErrorCodesEnabled && len(account.GetCustomErrorCodes()) > 0
+	if s.usesProviderUserHealth(ctx, account, statusCode) {
+		if len(requestedModel) > 0 {
+			s.HandleUpstreamModelNotFound(ctx, account, requestedModel[0], statusCode, responseBody)
+		}
+		// The first failure excludes this user/account pair. Only distinct-user
+		// evidence may quarantine the account; no independent first-error latch.
+		return false
+	}
 
 	// 池模式默认不标记本地账号状态；但管理员显式配置的临时不可调度规则优先。
 	// 401 只在非凭据级且命中显式模型级规则时由规则处理，其余保留池模式现有的认证处理。
@@ -1055,7 +1066,7 @@ func (s *RateLimitService) handle403(ctx context.Context, account *Account, upst
 	// 国产供应商与 openai 同口径:HTML 403(CDN/代理拦截页)不构成账号失效证据,
 	// 且 403 在 failover 状态集里会被逐账号重放——直接 SetError 会让一个坏请求/
 	// 一层坏代理连环永久禁用整组账号。走 HTML 豁免 + N 次累计 + 临时冷却。
-	if account.Platform == PlatformOpenAI || IsCNProvider(account.Platform) || account.IsOpenCodeGo() {
+	if account.Platform == PlatformOpenAI || IsCNProvider(account.Platform) || account.IsOpenCodeGo() || account.IsMultiProtocolAPIKey() {
 		return s.handleOpenAI403(ctx, account, upstreamMsg, responseBody)
 	}
 	// 非 Antigravity 平台：保持原有行为
@@ -2659,9 +2670,10 @@ func (s *RateLimitService) HandleUpstreamModelNotFound(ctx context.Context, acco
 	if s == nil || account == nil || s.accountRepo == nil {
 		return false
 	}
-	// Explicit missing-model 404s describe the account/model pair, even when
+	// Explicit missing-model 404/5xx describe the account/model pair, even when
 	// the operator's account-level error-code list excludes ordinary 404s.
-	compatibleModelNotFound := account.IsOpenAICompatible() && statusCode == http.StatusNotFound && IsOpenAICompatibleModelNotFound(statusCode, responseBody)
+	// Keep the existing 400 plan-gated handling and its image-path exceptions.
+	compatibleModelNotFound := statusCode != http.StatusBadRequest && account.IsOpenAICompatible() && IsOpenAICompatibleModelNotFound(statusCode, responseBody)
 	if !account.ShouldHandleErrorCode(statusCode) && !compatibleModelNotFound {
 		return false
 	}
@@ -2670,7 +2682,7 @@ func (s *RateLimitService) HandleUpstreamModelNotFound(ctx context.Context, acco
 	switch {
 	case compatibleModelNotFound:
 		cooldown, reason = upstreamModelNotFoundCooldown, upstreamModelNotFoundReason
-	case isUpstreamModelNotFoundError(statusCode, responseBody):
+	case !account.IsOpenAICompatible() && isUpstreamModelNotFoundError(statusCode, responseBody):
 		cooldown, reason = upstreamModelNotFoundCooldown, upstreamModelNotFoundReason
 	case statusCode == http.StatusUnauthorized && account.Type == AccountTypeAPIKey && account.IsOpenAICompatible() && isOpenAICompatibleModelNotFoundBody(responseBody):
 		cooldown, reason = upstreamModelNotFoundCooldown, upstreamModelNotFound401Reason
@@ -3017,7 +3029,7 @@ func truncateTempUnschedMessage(body []byte, maxBytes int) string {
 // 根据系统设置决定是否标记账户为临时不可调度或错误状态
 // 返回是否应该停止该账号的调度
 func (s *RateLimitService) HandleStreamTimeout(ctx context.Context, account *Account, model string) bool {
-	if account == nil {
+	if account == nil || s.providerHealthManaged(ctx, account) {
 		return false
 	}
 

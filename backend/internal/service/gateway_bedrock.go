@@ -70,7 +70,17 @@ func (s *GatewayService) forwardBedrock(
 	region := bedrockRuntimeRegion(account)
 	mappedModel, ok := ResolveBedrockModelID(account, reqModel)
 	if !ok {
-		return nil, fmt.Errorf("unsupported bedrock model: %s", reqModel)
+		// Unknown aliases must reach Bedrock rather than being rejected by the
+		// gateway's local model table. A matching account mapping is still used;
+		// otherwise Bedrock gets the requested ID and an explicit rejection can
+		// move this request to another eligible account.
+		mappedModel = strings.TrimSpace(account.GetMappedModel(reqModel))
+		if mappedModel == "" {
+			mappedModel = strings.TrimSpace(reqModel)
+		}
+		if mappedModel == "" {
+			return nil, fmt.Errorf("empty bedrock model")
+		}
 	}
 	if mappedModel != reqModel {
 		logger.LegacyPrintf("service.gateway", "[Bedrock] Model mapping: %s -> %s (account: %s)", reqModel, mappedModel, account.Name)
@@ -130,6 +140,14 @@ func (s *GatewayService) forwardBedrock(
 
 	// 错误/failover 处理
 	if resp.StatusCode >= 400 {
+		respBody, readErr := s.readUpstreamErrorBody(resp)
+		_ = resp.Body.Close()
+		resp.Body = io.NopCloser(bytes.NewReader(respBody))
+		if readErr == nil {
+			if failoverErr := upstreamModelUnavailableFailover(c, account, resp.StatusCode, resp.Header, respBody); failoverErr != nil {
+				return nil, failoverErr
+			}
+		}
 		return s.handleBedrockUpstreamErrors(ctx, resp, c, account, bedrockSchedulingModelKey(ctx, account, reqModel))
 	}
 
@@ -204,7 +222,7 @@ func (s *GatewayService) executeBedrockUpstream(
 			return nil, err
 		}
 
-		resp, err = s.httpUpstream.DoWithTLS(upstreamReq, proxyURL, account.ID, account.Concurrency, nil)
+		resp, err = withProviderFirstOutputTimeout(s.httpUpstream, s.rateLimitService, c, account).DoWithTLS(upstreamReq, proxyURL, account.ID, account.Concurrency, nil)
 		if err != nil {
 			if resp != nil && resp.Body != nil {
 				_ = resp.Body.Close()
@@ -214,6 +232,9 @@ func (s *GatewayService) executeBedrockUpstream(
 			})
 		}
 
+		if failoverErr := s.modelUnavailableFailoverForResponse(c, account, resp); failoverErr != nil {
+			return nil, failoverErr
+		}
 		if resp.StatusCode >= 400 && resp.StatusCode != 400 && s.shouldRetryUpstreamError(account, resp.StatusCode) {
 			if attempt < maxRetryAttempts {
 				elapsed := time.Since(retryStart)

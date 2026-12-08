@@ -239,6 +239,10 @@ func IsOpsRequestScopedError(c *gin.Context) bool {
 // 由于 HTTP 状态码停留在 2xx，ops_error_logger 中间件在 status<400 分支消费该标记并
 // 补记错误日志；标记方是 handler.handleStreamingAwareError 或各 service 的带内检测。
 type OpsStreamError struct {
+	SessionSnapshot string `json:"-"`
+	// A WS connection may outlive a failed turn by hours. Retention starts at
+	// the error, not when that connection eventually closes and logs are saved.
+	CreatedAt time.Time
 	// ErrType 是写入 SSE 帧的对客错误类型（如 rate_limit_error / upstream_error / api_error）。
 	ErrType string
 	// Code 是可选的稳定错误分类；用于既保留通用 OpenAI error.type，又向客户端和 Ops
@@ -255,13 +259,15 @@ type OpsStreamError struct {
 	// Turn identifies a WebSocket turn. HTTP/SSE requests leave it at zero.
 	Turn int
 	// SkipMonitoring snapshots the rule decision for this visible failure.
-	SkipMonitoring  bool
-	AccountID       int64
-	UpstreamModel   string
-	UpstreamStatus  int
-	UpstreamMessage string
-	UpstreamDetail  string
-	UpstreamErrors  []*OpsUpstreamErrorEvent
+	SkipMonitoring        bool
+	AccountID             int64
+	UpstreamModel         string
+	UpstreamStatus        int
+	UpstreamMessage       string
+	UpstreamDetail        string
+	DurationMs            *int64
+	SchedulingDiagnostics *OpsSchedulingSnapshot
+	UpstreamErrors        []*OpsUpstreamErrorEvent
 	// RequestScoped 表示该带内失败是请求级结果（如上游内容策略截停），与本请求此前的
 	// 上游尝试无关：分类不受上游错误上下文影响、不快照也不落库上游归因、不继承透传规则的
 	// skip_monitoring，按业务限制计，落库状态取 IntendedStatus 以便进入错误列表。
@@ -277,6 +283,7 @@ func BeginOpsStreamTurn(c *gin.Context, turn int) {
 	if c == nil || turn <= 0 {
 		return
 	}
+	beginOpsTurnDiagnostics(c)
 	c.Set(OpsStreamTurnKey, turn)
 	// Rule and attempt state is turn-scoped on a long-lived WS connection.
 	c.Set(OpsSkipPassthroughKey, false)
@@ -351,6 +358,16 @@ func markOpsStreamError(c *gin.Context, streamErr OpsStreamError) {
 			}
 			return
 		}
+		if c.Request != nil {
+			streamErr.CreatedAt = time.Now()
+			if capture, ok := c.Request.Context().Value(opsErrorSessionCaptureKey{}).(func(time.Time, int, string) string); ok {
+				code := streamErr.Code
+				if code == "" {
+					code = streamErr.ErrType
+				}
+				streamErr.SessionSnapshot = capture(streamErr.CreatedAt, streamErr.IntendedStatus, code)
+			}
+		}
 		errorsForRequest = append(errorsForRequest, streamErr)
 		if len(errorsForRequest) > maxOpsStreamErrorsPerRequest {
 			errorsForRequest = append([]OpsStreamError(nil), errorsForRequest[len(errorsForRequest)-maxOpsStreamErrorsPerRequest:]...)
@@ -381,6 +398,14 @@ func snapshotOpsStreamErrorContext(c *gin.Context, streamErr *OpsStreamError) {
 	if value, ok := c.Get(OpsUpstreamModelKey); ok {
 		streamErr.UpstreamModel, _ = value.(string)
 		streamErr.UpstreamModel = strings.TrimSpace(streamErr.UpstreamModel)
+	}
+	entry := &OpsInsertErrorLogInput{StatusCode: streamErr.IntendedStatus}
+	CaptureOpsRequestDiagnostics(c, entry)
+	streamErr.DurationMs = entry.DurationMs
+	streamErr.SchedulingDiagnostics = entry.SchedulingDiagnostics
+	if streamErr.SchedulingDiagnostics != nil {
+		streamErr.SchedulingDiagnostics.Outcome = OpsForwardFailed
+		streamErr.SchedulingDiagnostics.FinalAccountID = 0
 	}
 	if streamErr.RequestScoped {
 		return
@@ -413,6 +438,14 @@ func snapshotOpsStreamErrorContext(c *gin.Context, streamErr *OpsStreamError) {
 				streamErr.UpstreamErrors = append(streamErr.UpstreamErrors, &copyOfEvent)
 			}
 		}
+	}
+	if streamErr.SchedulingDiagnostics != nil {
+		for _, event := range streamErr.UpstreamErrors {
+			if event != nil && event.Stage != string(GatewayFailureStageAccountAuth) {
+				streamErr.SchedulingDiagnostics.FailedUpstreamAttempts++
+			}
+		}
+		stampOpsSchedulingAttemptEvidence(streamErr.SchedulingDiagnostics, streamErr.UpstreamErrors)
 	}
 }
 

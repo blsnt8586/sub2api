@@ -14,7 +14,7 @@ import (
 
 const TokenParkCampaignVersion = "v1"
 
-var TokenParkGames = []string{"miner", "ocean", "tower"}
+var TokenParkGames = []string{"miner", "ocean", "tower", "farm", "guga"}
 
 var (
 	ErrTokenParkDisabled       = errors.New("token park rewards are disabled")
@@ -22,6 +22,7 @@ var (
 	ErrTokenParkInvalidGame    = errors.New("invalid token park game")
 	ErrTokenParkIncomplete     = errors.New("game completion proof is incomplete")
 	ErrTokenParkAlreadyClaimed = errors.New("token park reward already claimed")
+	ErrTokenParkInvalidName    = errors.New("game name must be 2 to 12 letters, numbers, spaces, hyphens, underscores, or periods")
 )
 
 type TokenParkGameStatus struct {
@@ -205,9 +206,11 @@ func (s *TokenParkRewardService) queryLeaderboard(ctx context.Context, currentUs
 			GROUP BY r.user_id
 		)
 		SELECT ranked.rank, ranked.user_id, u.email, ranked.games_completed,
-		       ranked.total_reward_usd, ranked.last_completed_at
+		       ranked.total_reward_usd, ranked.last_completed_at,
+	       COALESCE(profile.game_name, '')
 		FROM ranked
 		JOIN users u ON u.id = ranked.user_id
+		LEFT JOIN token_park_profiles profile ON profile.user_id = ranked.user_id
 		ORDER BY ranked.rank ASC, ranked.user_id ASC
 	`, TokenParkCampaignVersion)
 	if err != nil {
@@ -217,19 +220,20 @@ func (s *TokenParkRewardService) queryLeaderboard(ctx context.Context, currentUs
 	result := &TokenParkLeaderboard{Entries: make([]TokenParkLeaderboardEntry, 0)}
 	for rows.Next() {
 		var entry TokenParkLeaderboardEntry
-		if err := rows.Scan(&entry.Rank, &entry.UserID, &entry.Email, &entry.GamesCompleted, &entry.TotalRewardUSD, &entry.LastCompletedAt); err != nil {
+		var gameName string
+		if err := rows.Scan(&entry.Rank, &entry.UserID, &entry.Email, &entry.GamesCompleted, &entry.TotalRewardUSD, &entry.LastCompletedAt, &gameName); err != nil {
 			return nil, fmt.Errorf("scan token park leaderboard: %w", err)
 		}
 		entry.IsCurrentUser = entry.UserID == currentUserID
+		if gameName != "" {
+			entry.DisplayName = gameName
+		} else if !includeEmail {
+			entry.DisplayName = anonymousTokenParkName(entry.UserID)
+		}
 		if !includeEmail {
-			if entry.IsCurrentUser {
-				entry.DisplayName = entry.Email
-			} else {
-				entry.DisplayName = anonymousTokenParkName(entry.UserID)
-			}
 			entry.Email = ""
 			entry.UserID = 0
-		} else {
+		} else if gameName == "" {
 			entry.DisplayName = entry.Email
 		}
 		if entry.IsCurrentUser && result.MyRank == 0 {
@@ -431,7 +435,7 @@ func (s *TokenParkRewardService) LoadProgress(ctx context.Context, userID int64,
 	return &TokenParkProgress{GameID: strings.TrimSpace(game), CampaignVersion: TokenParkCampaignVersion, State: state, UpdatedAt: updatedAt}, rows.Err()
 }
 
-func (s *TokenParkRewardService) SaveProgress(ctx context.Context, userID int64, game, state string) (*TokenParkProgress, error) {
+func (s *TokenParkRewardService) SaveProgress(ctx context.Context, userID int64, game, state string, expectedUpdatedAt ...*string) (*TokenParkProgress, error) {
 	if userID <= 0 || s == nil || s.entClient == nil || !containsTokenParkGame(game) {
 		return nil, errors.New("invalid token park progress request")
 	}
@@ -443,6 +447,11 @@ func (s *TokenParkRewardService) SaveProgress(ctx context.Context, userID int64,
 	if state == "" || len(state) > 512*1024 {
 		return nil, errors.New("invalid token park progress state")
 	}
+	if game == "guga" {
+		if err := validateTokenParkGugaProgress(state); err != nil {
+			return nil, err
+		}
+	}
 	if isTokenParkCompletion(game, state) {
 		previous, err := s.previousProgressState(ctx, userID, game)
 		if err != nil || !completionFollowsProgress(game, previous, state) {
@@ -450,13 +459,22 @@ func (s *TokenParkRewardService) SaveProgress(ctx context.Context, userID int64,
 		}
 	}
 	var updatedAt string
-	rows, err := s.entClient.QueryContext(ctx, `
+	query := `
 		INSERT INTO token_park_progress (user_id, game_id, campaign_version, state)
 		VALUES ($1, $2, $3, $4::jsonb)
 		ON CONFLICT (user_id, game_id, campaign_version)
 		DO UPDATE SET state = EXCLUDED.state, updated_at = NOW()
 		RETURNING updated_at::text
-	`, userID, game, TokenParkCampaignVersion, state)
+	`
+	args := []any{userID, game, TokenParkCampaignVersion, state}
+	if game == "farm" || game == "guga" {
+		if len(expectedUpdatedAt) == 0 || expectedUpdatedAt[0] == nil {
+			return nil, ErrTokenParkProgressConflict
+		}
+		query = tokenParkFarmSaveSQL
+		args = append(args, *expectedUpdatedAt[0])
+	}
+	rows, err := s.entClient.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("save token park progress: %w", err)
 	}
@@ -464,6 +482,9 @@ func (s *TokenParkRewardService) SaveProgress(ctx context.Context, userID int64,
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
 			return nil, fmt.Errorf("save token park progress: %w", err)
+		}
+		if game == "farm" || game == "guga" {
+			return nil, ErrTokenParkProgressConflict
 		}
 		return nil, errors.New("save token park progress: no row returned")
 	}
@@ -577,6 +598,10 @@ func proofComplete(game string, proof TokenParkProof) bool {
 		return proof.Level >= 100
 	case "ocean":
 		return proof.Level >= 60
+	// These games allow progress saves, but client simulations do not authorize
+	// real balance rewards. Claims stay closed until server-verified play exists.
+	case "farm", "guga":
+		return false
 	}
 	return false
 }

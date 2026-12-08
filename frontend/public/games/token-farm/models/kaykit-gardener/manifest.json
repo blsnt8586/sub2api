@@ -1,0 +1,39 @@
+{
+  "source": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+  "original_file": "Characters/gltf/Rogue.glb",
+  "license": "CC0-1.0",
+  "author": "Kay Lousberg",
+  "retrieved": "2026-11-15",
+  "original_sha256": "e825437cd4d2ee9c1960b517a74a69101e33eb409ae7fa8cedc7134a998fbb7d",
+  "processing": "Keep Idle, Walking_A, Interact, PickUp, Use_Item and Cheer clips; remove weapons and cape meshes; repack unused buffer views. Runtime adds original straw hat and gardening tools.",
+  "files": [
+    {
+      "path": "gardener.glb",
+      "bytes": 511292,
+      "sha256": "8cedafe926c163b89852ce1d828dd6efd85f9faf0099b45def52849cf3a3f1b3"
+    }
+  ],
+  "villager_variants": {
+    "processing": "Reuse gardener.glb with independent cloned skeletons and Idle animation. Remap only green clothing palette to terracotta/sage; runtime adds role accessories. Original skin, hair and boots are preserved.",
+    "script": "frontend/tools/prepare-farm-villager-palettes.py",
+    "files": [
+      {
+        "path": "merchant-palette.webp",
+        "bytes": 14988,
+        "sha256": "3e3d0cd4643f4e78c1b7ee842e653b86884996ef82bc37ea1fac06739b7824d8"
+      },
+      {
+        "path": "hostess-palette.webp",
+        "bytes": 15328,
+        "sha256": "ba976169bb205a48ba0e06d004835efba5f3badacfbdbf250f66a3a0f267eb3a"
+      }
+    ]
+  },
+  "appearance_refresh": {
+    "date": "2026-11-17",
+    "geometry": "Original project geometry attached to existing CC0 head/chest bones; original rig/arms/legs and animations retained",
+    "runtime": "frontend/src/games/token-farm/farmCharacterLook.ts",
+    "generated_textures": "look/manifest.json",
+    "fallback": "Original complete character when face texture is unavailable"
+  }
+}

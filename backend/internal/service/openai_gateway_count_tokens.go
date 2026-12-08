@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -85,17 +84,15 @@ func (s *OpenAIGatewayService) ForwardResponsesInputTokens(
 	}
 	resp, err := s.doOpenAIUpstream(upstreamReq, proxyURL, account)
 	if err != nil {
-		safeErr := sanitizeUpstreamErrorMessage(err.Error())
-		setOpsUpstreamError(c, 0, safeErr, "")
-		writeOpenAIResponsesInputTokensError(c, http.StatusBadGateway, "upstream_error", "Upstream request failed")
-		return fmt.Errorf("responses input_tokens: upstream request failed: %s", safeErr)
+		return tokenCountTransportFailure(ctx, c, account, upstreamReq, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	respBody, err := io.ReadAll(resp.Body)
+	respBody, err := ReadUpstreamResponseBody(resp.Body, s.cfg, c, func(c *gin.Context) {
+		writeOpenAIResponsesInputTokensError(c, http.StatusBadGateway, "upstream_error", "Upstream response too large")
+	})
 	if err != nil {
-		writeOpenAIResponsesInputTokensError(c, http.StatusBadGateway, "upstream_error", "Failed to read response")
-		return fmt.Errorf("responses input_tokens: read upstream response: %w", err)
+		return tokenCountTransportFailure(ctx, c, account, upstreamReq, err)
 	}
 
 	if resp.StatusCode >= 400 {
@@ -105,6 +102,9 @@ func (s *OpenAIGatewayService) ForwardResponsesInputTokens(
 		}
 		if s.rateLimitService != nil {
 			s.rateLimitService.HandleUpstreamError(ctx, account, resp.StatusCode, resp.Header, respBody, prepared.UpstreamModel)
+		}
+		if failure := tokenCountHTTPFailover(c, account, upstreamReq, resp.StatusCode, resp.Header, respBody); failure != nil {
+			return failure
 		}
 		upstreamMsg := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(respBody)))
 		setOpsUpstreamError(c, resp.StatusCode, upstreamMsg, "")
@@ -329,17 +329,15 @@ func (s *OpenAIGatewayService) ForwardCountTokensAsAnthropic(
 	}
 	resp, err := s.doOpenAIUpstream(upstreamReq, proxyURL, account)
 	if err != nil {
-		safeErr := sanitizeUpstreamErrorMessage(err.Error())
-		setOpsUpstreamError(c, 0, safeErr, "")
-		writeAnthropicCountTokensError(c, http.StatusBadGateway, "upstream_error", "Upstream request failed")
-		return fmt.Errorf("openai input_tokens upstream request failed: %s", safeErr)
+		return tokenCountTransportFailure(ctx, c, account, upstreamReq, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	respBody, err := io.ReadAll(resp.Body)
+	respBody, err := ReadUpstreamResponseBody(resp.Body, s.cfg, c, func(c *gin.Context) {
+		writeAnthropicCountTokensError(c, http.StatusBadGateway, "upstream_error", "Upstream response too large")
+	})
 	if err != nil {
-		writeAnthropicCountTokensError(c, http.StatusBadGateway, "upstream_error", "Failed to read response")
-		return fmt.Errorf("read input_tokens response: %w", err)
+		return tokenCountTransportFailure(ctx, c, account, upstreamReq, err)
 	}
 
 	if resp.StatusCode >= 400 {
@@ -356,6 +354,9 @@ func (s *OpenAIGatewayService) ForwardCountTokensAsAnthropic(
 		if isOpenAIInputTokensUnsupported(resp.StatusCode, respBody) {
 			writeAnthropicCountTokensError(c, http.StatusNotFound, "not_found_error", "Token counting is not supported by upstream")
 			return nil
+		}
+		if failure := tokenCountHTTPFailover(c, account, upstreamReq, resp.StatusCode, resp.Header, respBody); failure != nil {
+			return failure
 		}
 
 		upstreamDetail := ""

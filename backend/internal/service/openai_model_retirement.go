@@ -30,7 +30,7 @@ func openAIModelRetiredForAccounts(accounts []Account, modelID string) bool {
 		target := resolveOpenAIAccountUpstreamModelForRequest(account, modelID, false)
 		if isRetiredOpenAISubscriptionModel(account, target) {
 			retired = true
-		} else if account.IsModelSupported(modelID) {
+		} else if accountCanAttemptMappedModel(account, modelID) {
 			return false
 		}
 	}
@@ -88,4 +88,39 @@ func supportsOpenAIRequestModel(account *Account, requestedModel string, require
 		return false
 	}
 	return account.isModelMappingSupported(requestedModel)
+}
+
+// openAIAccountSchedulingModelFailureReason is shared by sticky selection,
+// candidate filtering and database rechecks in both schedulers. A configured
+// whitelist or mapping is an admission rule, not a reason to probe an unrelated
+// upstream. Rejections exclude this candidate, never the entire group.
+func openAIAccountSchedulingModelFailureReason(account *Account, requestedModel string, requireCompact bool) string {
+	if account == nil || strings.TrimSpace(requestedModel) == "" {
+		return ""
+	}
+	if account.IsOpenAIPassthroughEnabled() && account.IsOpenAIPassthroughModelFilterEnabled() && !account.IsModelSupported(requestedModel) {
+		// Preserve the dedicated diagnostic for the explicit passthrough
+		// source filter; forwarding still ignores its mapping targets.
+		return "passthrough_model_filter"
+	}
+	upstreamModel := resolveOpenAIAccountUpstreamModelForRequest(account, requestedModel, requireCompact)
+	if isRetiredOpenAISubscriptionModel(account, upstreamModel) {
+		return "retired_subscription_model"
+	}
+	// Codex OAuth cannot serve models from unrelated provider families, even
+	// when a mapping source matches.
+	if account.IsOpenAIOAuthLike() && !isOpenAIOAuthServableModel(upstreamModel) {
+		return "oauth_model_family_mismatch"
+	}
+	if !account.isModelMappingSupported(requestedModel) {
+		// A matching compact-only rule also explicitly admits that compact
+		// request, but must not grant access to ordinary Responses requests.
+		if requireCompact && !account.IsOpenAIPassthroughEnabled() && !shouldForwardOpenAIResponsesViaRawChatCompletions(account) {
+			if target, matched := account.ResolveCompactMappedModel(strings.TrimSpace(requestedModel)); matched && strings.TrimSpace(target) != "" {
+				return ""
+			}
+		}
+		return "model_not_supported"
+	}
+	return ""
 }

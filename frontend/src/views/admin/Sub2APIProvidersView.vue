@@ -63,7 +63,12 @@
           :remote-overview-error="providerRemoteOverviewErrors[provider.id]"
           :animation-index="index"
           :now-tick="relativeTimeTick"
+          :quality="quality.snapshot.value?.providers[provider.id]"
+          :account-quality="quality.snapshot.value?.accounts"
+          :quality-loading="quality.loading.value"
+          :quality-failed="quality.failed.value"
           @view-accounts="openAccountsPanel(provider)"
+          @view-quality="qualityProvider = provider"
           @view-health="openProbeDialog(provider)"
           @view-logs="openProbeLogs(provider)"
           @view-remote-overview="openRemoteOverview(provider)"
@@ -90,6 +95,18 @@
         @update:pageSize="handlePageSizeChange"
       />
     </div>
+
+    <QualityDialog
+      :show="qualityProvider !== null"
+      :name="qualityProvider?.name ?? ''"
+      :score="qualityProvider ? quality.snapshot.value?.providers[qualityProvider.id] : undefined"
+      :accounts="qualityAccounts"
+      :as-of="quality.snapshot.value?.as_of"
+      :min-samples="quality.snapshot.value?.min_samples"
+      :loading="quality.loading.value"
+      :failed="quality.failed.value"
+      @close="qualityProvider = null"
+    />
 
     <Sub2APIProviderRemoteDetails
       :show="showRemoteOverviewDialog"
@@ -1040,6 +1057,8 @@ import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Sub2APIProviderCard from '@/components/admin/Sub2APIProviderCard.vue'
+import QualityDialog from '@/components/admin/quality/QualityDialog.vue'
+import { useAdminQuality } from '@/composables/useAdminQuality'
 import Sub2APIProviderStatistics from '@/components/admin/Sub2APIProviderStatistics.vue'
 import { useProviderStatistics } from '@/composables/useProviderStatistics'
 import Sub2APIProviderRemoteDetails from '@/components/admin/Sub2APIProviderRemoteDetails.vue'
@@ -1089,6 +1108,12 @@ const extractProviderError = (error: unknown, fallback: string) => {
 
 // ==================== 列表状态 ====================
 const providers = ref<Sub2APIProvider[]>([])
+const quality = useAdminQuality('provider_ids')
+const qualityProvider = ref<Sub2APIProvider | null>(null)
+const qualityAccounts = computed(() => qualityProvider.value == null ? [] : Object.entries(quality.snapshot.value?.accounts ?? {})
+  .filter(([, score]) => score.provider_id === qualityProvider.value?.id)
+  .map(([id, score]) => ({ id: Number(id), name: score.account_name || `#${id}`, score }))
+  .sort((a, b) => (a.score.score ?? 101) - (b.score.score ?? 101) || b.score.requests - a.score.requests))
 const providerProxies = ref<Proxy[]>([])
 const loadingProviderProxies = ref(false)
 const relativeTimeTick = ref(Date.now())
@@ -1281,24 +1306,30 @@ const handleSearch = () => {
   searchTimer = setTimeout(() => { pagination.page = 1; loadProviders() }, 300)
 }
 
+let providerListRequestSequence = 0
 const loadProviders = async () => {
+  const requestSequence = ++providerListRequestSequence
   loading.value = true
   try {
     const result = await adminAPI.sub2apiProviders.list(
       pagination.page, pagination.page_size,
       { status: filters.status || undefined, search: searchQuery.value || undefined }
     )
+    if (requestSequence !== providerListRequestSequence) return
     providers.value = result.items
     pagination.total = result.total
     pagination.pages = result.pages
     const providerIDs = result.items.map(provider => provider.id)
-    await Promise.all([
+    void quality.load(providerIDs)
+    void Promise.all([
       loadHealthOverviews(providerIDs),
       statistics.refresh(),
     ])
   } catch {
-    appStore.showError(t('admin.sub2apiProviders.loadFailed'))
-  } finally { loading.value = false }
+    if (requestSequence === providerListRequestSequence) appStore.showError(t('admin.sub2apiProviders.loadFailed'))
+  } finally {
+    if (requestSequence === providerListRequestSequence) loading.value = false
+  }
 }
 
 const HEALTH_REFRESH_INTERVAL_MS = 15_000
@@ -2475,6 +2506,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  providerListRequestSequence++
   stopHealthPolling()
   stopProbeLogsPolling()
   if (searchTimer) clearTimeout(searchTimer)

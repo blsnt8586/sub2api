@@ -648,6 +648,7 @@ func TestGatewayService_AnthropicAPIKeyPassthrough_CountTokens404PassthroughNotE
 		statusCode      int
 		respBody        string
 		wantPassthrough bool
+		wantFailover    bool
 	}{
 		{
 			name:            "404 endpoint not found passes through as 404",
@@ -672,12 +673,14 @@ func TestGatewayService_AnthropicAPIKeyPassthrough_CountTokens404PassthroughNotE
 			statusCode:      http.StatusBadRequest,
 			respBody:        `{"error":{"message":"model not found: claude-unknown","type":"invalid_request_error"}}`,
 			wantPassthrough: false,
+			wantFailover:    true,
 		},
 		{
 			name:            "500 internal error does not passthrough",
 			statusCode:      http.StatusInternalServerError,
 			respBody:        `{"error":{"message":"internal error","type":"api_error"}}`,
 			wantPassthrough: false,
+			wantFailover:    true,
 		},
 	}
 
@@ -733,6 +736,12 @@ func TestGatewayService_AnthropicAPIKeyPassthrough_CountTokens404PassthroughNotE
 				errObj, ok := errResp["error"].(map[string]any)
 				require.True(t, ok)
 				require.Equal(t, "not_found_error", errObj["type"])
+			} else if tt.wantFailover {
+				var failure *UpstreamFailoverError
+				require.ErrorAs(t, err, &failure)
+				require.Equal(t, tt.statusCode, failure.StatusCode)
+				require.False(t, c.Writer.Written(), "the handler must be able to try another account")
+				require.Empty(t, rec.Body.String())
 			} else {
 				require.Error(t, err)
 				require.Equal(t, tt.statusCode, rec.Code)
@@ -1495,10 +1504,12 @@ func TestGatewayService_AnthropicAPIKeyPassthrough_StreamingDataIntervalTimeout(
 	_ = pw.Close()
 	_ = pr.Close()
 
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "stream data interval timeout")
-	require.NotNil(t, result)
-	require.False(t, result.clientDisconnect)
+	var failover *UpstreamFailoverError
+	require.ErrorAs(t, err, &failover)
+	require.Equal(t, http.StatusBadGateway, failover.StatusCode)
+	require.Contains(t, string(failover.ResponseBody), "stream data interval timeout")
+	require.Nil(t, result, "idle before any output must allow safe account failover")
+	require.False(t, c.Writer.Written())
 }
 
 func TestGatewayService_AnthropicAPIKeyPassthrough_StreamingSendsKeepaliveDuringIdle(t *testing.T) {
@@ -1617,10 +1628,12 @@ func TestGatewayService_AnthropicAPIKeyPassthrough_StreamingReadError(t *testing
 	}
 
 	result, err := svc.handleStreamingResponseAnthropicAPIKeyPassthrough(context.Background(), resp, c, &Account{ID: 6}, time.Now(), "claude-3-7-sonnet-20250219")
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "stream read error")
-	require.NotNil(t, result)
-	require.False(t, result.clientDisconnect)
+	var failover *UpstreamFailoverError
+	require.ErrorAs(t, err, &failover)
+	require.Equal(t, http.StatusBadGateway, failover.StatusCode)
+	require.Contains(t, string(failover.ResponseBody), "upstream stream disconnected")
+	require.Nil(t, result, "read error before output must allow safe account failover")
+	require.False(t, c.Writer.Written())
 }
 
 func TestGatewayService_AnthropicAPIKeyPassthrough_StreamingTimeoutAfterClientDisconnect(t *testing.T) {

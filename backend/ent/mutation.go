@@ -24085,6 +24085,8 @@ type GroupMutation struct {
 	addsort_order                           *int
 	allow_messages_dispatch                 *bool
 	allow_live                              *bool
+	anthropic_cache_ttl                     *string
+	require_stream                          *bool
 	force_openai_fast                       *bool
 	force_openai_ultrafast                  *bool
 	free_openai_fast                        *bool
@@ -27277,6 +27279,78 @@ func (m *GroupMutation) ResetAllowLive() {
 	m.allow_live = nil
 }
 
+// SetAnthropicCacheTTL sets the "anthropic_cache_ttl" field.
+func (m *GroupMutation) SetAnthropicCacheTTL(s string) {
+	m.anthropic_cache_ttl = &s
+}
+
+// AnthropicCacheTTL returns the value of the "anthropic_cache_ttl" field in the mutation.
+func (m *GroupMutation) AnthropicCacheTTL() (r string, exists bool) {
+	v := m.anthropic_cache_ttl
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAnthropicCacheTTL returns the old "anthropic_cache_ttl" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldAnthropicCacheTTL(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAnthropicCacheTTL is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAnthropicCacheTTL requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAnthropicCacheTTL: %w", err)
+	}
+	return oldValue.AnthropicCacheTTL, nil
+}
+
+// ResetAnthropicCacheTTL resets all changes to the "anthropic_cache_ttl" field.
+func (m *GroupMutation) ResetAnthropicCacheTTL() {
+	m.anthropic_cache_ttl = nil
+}
+
+// SetRequireStream sets the "require_stream" field.
+func (m *GroupMutation) SetRequireStream(b bool) {
+	m.require_stream = &b
+}
+
+// RequireStream returns the value of the "require_stream" field in the mutation.
+func (m *GroupMutation) RequireStream() (r bool, exists bool) {
+	v := m.require_stream
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRequireStream returns the old "require_stream" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldRequireStream(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRequireStream is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRequireStream requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRequireStream: %w", err)
+	}
+	return oldValue.RequireStream, nil
+}
+
+// ResetRequireStream resets all changes to the "require_stream" field.
+func (m *GroupMutation) ResetRequireStream() {
+	m.require_stream = nil
+}
+
 // SetForceOpenaiFast sets the "force_openai_fast" field.
 func (m *GroupMutation) SetForceOpenaiFast(b bool) {
 	m.force_openai_fast = &b
@@ -28286,7 +28360,7 @@ func (m *GroupMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *GroupMutation) Fields() []string {
-	fields := make([]string, 0, 74)
+	fields := make([]string, 0, 76)
 	if m.created_at != nil {
 		fields = append(fields, group.FieldCreatedAt)
 	}
@@ -28461,6 +28535,12 @@ func (m *GroupMutation) Fields() []string {
 	if m.allow_live != nil {
 		fields = append(fields, group.FieldAllowLive)
 	}
+	if m.anthropic_cache_ttl != nil {
+		fields = append(fields, group.FieldAnthropicCacheTTL)
+	}
+	if m.require_stream != nil {
+		fields = append(fields, group.FieldRequireStream)
+	}
 	if m.force_openai_fast != nil {
 		fields = append(fields, group.FieldForceOpenaiFast)
 	}
@@ -28633,6 +28713,10 @@ func (m *GroupMutation) Field(name string) (ent.Value, bool) {
 		return m.AllowMessagesDispatch()
 	case group.FieldAllowLive:
 		return m.AllowLive()
+	case group.FieldAnthropicCacheTTL:
+		return m.AnthropicCacheTTL()
+	case group.FieldRequireStream:
+		return m.RequireStream()
 	case group.FieldForceOpenaiFast:
 		return m.ForceOpenaiFast()
 	case group.FieldForceOpenaiUltrafast:
@@ -28790,6 +28874,10 @@ func (m *GroupMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldAllowMessagesDispatch(ctx)
 	case group.FieldAllowLive:
 		return m.OldAllowLive(ctx)
+	case group.FieldAnthropicCacheTTL:
+		return m.OldAnthropicCacheTTL(ctx)
+	case group.FieldRequireStream:
+		return m.OldRequireStream(ctx)
 	case group.FieldForceOpenaiFast:
 		return m.OldForceOpenaiFast(ctx)
 	case group.FieldForceOpenaiUltrafast:
@@ -29236,6 +29324,20 @@ func (m *GroupMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetAllowLive(v)
+		return nil
+	case group.FieldAnthropicCacheTTL:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAnthropicCacheTTL(v)
+		return nil
+	case group.FieldRequireStream:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRequireStream(v)
 		return nil
 	case group.FieldForceOpenaiFast:
 		v, ok := value.(bool)
@@ -30111,6 +30213,12 @@ func (m *GroupMutation) ResetField(name string) error {
 		return nil
 	case group.FieldAllowLive:
 		m.ResetAllowLive()
+		return nil
+	case group.FieldAnthropicCacheTTL:
+		m.ResetAnthropicCacheTTL()
+		return nil
+	case group.FieldRequireStream:
+		m.ResetRequireStream()
 		return nil
 	case group.FieldForceOpenaiFast:
 		m.ResetForceOpenaiFast()

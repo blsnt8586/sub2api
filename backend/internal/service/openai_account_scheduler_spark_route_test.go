@@ -32,21 +32,21 @@ func TestSparkRoutingByModel(t *testing.T) {
 			"普通账号配了 spark → 可承接 spark（类型门已移除）")
 	})
 
-	t.Run("normal_account_without_spark_rejects_spark", func(t *testing.T) {
+	t.Run("normal_account_mapping_miss_skips_spark", func(t *testing.T) {
 		acc := &Account{ID: 1, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusActive, Schedulable: true,
 			Credentials: map[string]any{"model_mapping": map[string]any{normalModel: normalModel}}}
 		require.False(t, newScheduler(nil).isAccountRequestCompatible(ctx, acc, sparkReq),
-			"普通账号未配 spark → 拒 spark（按配置而非类型）")
+			"普通账号映射未命中，不应向上游试错")
 	})
 
-	t.Run("shadow_with_spark_mapping_accepts_spark_rejects_non_spark", func(t *testing.T) {
+	t.Run("healthy_shadow_only_accepts_mapped_models", func(t *testing.T) {
 		pid := int64(100)
 		parent := &Account{ID: 100, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusActive, Schedulable: true}
 		shadow := &Account{ID: 200, ParentAccountID: &pid, QuotaDimension: QuotaDimensionSpark,
 			Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusActive, Schedulable: true, Concurrency: 1, Credentials: sparkCreds}
 		s := newScheduler(map[int64]*Account{100: parent})
 		require.True(t, s.isAccountRequestCompatible(ctx, shadow, sparkReq), "影子配 spark + 健康母 → 接 spark")
-		require.False(t, s.isAccountRequestCompatible(ctx, shadow, normalReq), "影子（仅 spark mapping）→ 拒非 spark")
+		require.False(t, s.isAccountRequestCompatible(ctx, shadow, normalReq), "健康母账号不能覆盖影子账号的模型限制")
 	})
 
 	t.Run("empty_model_shadow_is_eligible_under_a2", func(t *testing.T) {

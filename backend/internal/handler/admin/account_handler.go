@@ -376,6 +376,9 @@ func (h *AccountHandler) buildAccountResponseWithRuntime(ctx context.Context, ac
 	if account == nil {
 		return item
 	}
+	if h.rateLimitService != nil {
+		item.ProviderHealth = h.rateLimitService.ProviderHealthPolicySummaries(ctx, []int64{account.ID})[account.ID]
+	}
 
 	if h.concurrencyService != nil {
 		if counts, err := h.concurrencyService.GetAccountConcurrencyBatch(ctx, []int64{account.ID}); err == nil {
@@ -799,6 +802,10 @@ func (h *AccountHandler) List(c *gin.Context) {
 		_ = g.Wait()
 	}
 
+	var providerHealthSummaries map[int64]*service.ProviderHealthPolicySummary
+	if h.rateLimitService != nil {
+		providerHealthSummaries = h.rateLimitService.ProviderHealthPolicySummaries(c.Request.Context(), accountIDs)
+	}
 	// Build response with concurrency info
 	result := make([]AccountWithConcurrency, len(accounts))
 	for i := range accounts {
@@ -810,6 +817,7 @@ func (h *AccountHandler) List(c *gin.Context) {
 				accountResponse.GroupIDs = filterSimpleModeGroupIDs(accountResponse.GroupIDs, simpleModeCompositeServiceGroupIDs(acc))
 			}
 		}
+		accountResponse.ProviderHealth = providerHealthSummaries[acc.ID]
 		item := AccountWithConcurrency{
 			Account:            accountResponse,
 			simpleMode:         h.isSimpleMode(),

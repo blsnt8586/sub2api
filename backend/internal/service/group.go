@@ -116,11 +116,13 @@ type Group struct {
 	// OpenAI Messages 调度配置（仅 openai 平台使用）
 	AllowMessagesDispatch       bool
 	AllowLive                   bool
-	ForceOpenAIFast             bool // 强制 OpenAI 网关请求使用 service_tier=priority
-	ForceOpenAIUltrafast        bool // 对支持 Ultrafast 的模型强制 service_tier=ultrafast，优先于 ForceOpenAIFast
-	FreeOpenAIFast              bool // OpenAI Fast 请求按 Standard 价格向用户计费
-	RequireOAuthOnly            bool // 仅允许非 apikey 类型账号关联（OpenAI/Antigravity/Anthropic/Gemini）
-	RequirePrivacySet           bool // 调度时仅允许 privacy 已成功设置的账号（OpenAI/Antigravity/Anthropic/Gemini）
+	ForceOpenAIFast             bool   // 强制 OpenAI 网关请求使用 service_tier=priority
+	AnthropicCacheTTL           string // 出站请求 TTL；空字符串不覆写
+	RequireStream               bool   // 生成接口仅允许流式请求
+	ForceOpenAIUltrafast        bool   // 对支持 Ultrafast 的模型强制 service_tier=ultrafast，优先于 ForceOpenAIFast
+	FreeOpenAIFast              bool   // OpenAI Fast 请求按 Standard 价格向用户计费
+	RequireOAuthOnly            bool   // 仅允许非 apikey 类型账号关联（OpenAI/Antigravity/Anthropic/Gemini）
+	RequirePrivacySet           bool   // 调度时仅允许 privacy 已成功设置的账号（OpenAI/Antigravity/Anthropic/Gemini）
 	DefaultMappedModel          string
 	MessagesDispatchModelConfig OpenAIMessagesDispatchModelConfig
 	ModelAllowlist              GroupModelAllowlist
@@ -208,6 +210,9 @@ func (g *Group) GetVideoPrice(resolution string) *float64 {
 		return g.VideoPrice480P
 	case VideoBillingResolution720P:
 		return g.VideoPrice720P
+	case VideoBillingResolution768P, VideoBillingResolution2K:
+		// These tiers have model-specific prices only.
+		return nil
 	case VideoBillingResolution1024P:
 		// The legacy flat schema has no 1024p column. Use the high-resolution
 		// override; per-model video_model_prices can still configure 1024p exactly.

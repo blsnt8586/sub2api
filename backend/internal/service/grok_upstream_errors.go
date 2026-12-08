@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
 
@@ -224,12 +225,42 @@ func grokUpstreamErrorCode(body []byte) string {
 	return ""
 }
 
+// Normalize xAI's flat error envelope only for the shared model classifier.
+// Keep nested errors authoritative and retain non-model machine codes so an
+// echoed model name cannot override the actual failure.
+func normalizeGrokModelUnavailableBody(body []byte) []byte {
+	if !gjson.ValidBytes(body) || gjson.GetBytes(body, "error").IsObject() {
+		return body
+	}
+	code := grokUpstreamErrorCode(body)
+	if status := gjson.GetBytes(body, "code"); status.Type == gjson.Number {
+		code = "" // A numeric HTTP status is not a model error code.
+	}
+	normalized, _ := json.Marshal(map[string]any{"error": map[string]string{
+		"code": code, "message": grokUpstreamErrorMessage(body),
+	}})
+	return normalized
+}
+
+func grokModelUnavailableFailover(c *gin.Context, account *Account, statusCode int, headers http.Header, body []byte) *UpstreamFailoverError {
+	failover := upstreamModelUnavailableFailover(c, account, statusCode, headers, normalizeGrokModelUnavailableBody(body))
+	if failover != nil {
+		// Classification uses the normalized envelope; exhaustion must retain
+		// the exact upstream response rather than expose the internal envelope.
+		failover.ResponseBody = append([]byte(nil), body...)
+	}
+	return failover
+}
+
 // shouldFailoverGrokUpstreamError is the body-aware counterpart of the
 // status-only failover helper. Grok content refusals must stay on the current
 // account and be returned to the caller instead of consuming the account pool.
 // Free-usage / empty-output / billing bodies also failover even when the HTTP
 // status alone would not (e.g. 400 with free-usage-exhausted).
 func (s *OpenAIGatewayService) shouldFailoverGrokUpstreamError(statusCode int, responseBody []byte) bool {
+	if IsUpstreamModelUnavailableError(&Account{Platform: PlatformGrok}, statusCode, normalizeGrokModelUnavailableBody(responseBody)) {
+		return true
+	}
 	if isGrokContentPolicyRejection(statusCode, responseBody) {
 		return false
 	}

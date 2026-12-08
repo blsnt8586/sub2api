@@ -17,6 +17,7 @@
             </div>
           </div>
           <div class="library-header-actions">
+            <button v-if="canPlay" class="park-player-name" aria-label="修改乐园玩家名称" @click="startRename"><Icon name="user" size="xs" />{{ gameName }} · 改名</button>
             <span v-if="connected" class="controller-connected"
               ><span></span>{{ t('park.controllerConnected') }}</span
             ><button
@@ -32,7 +33,25 @@
           </div>
         </header>
 
-        <section class="featured-game" :aria-label="t(selected.title)">
+        <div v-if="parkStatus?.eligible && !canPlay" class="park-name-gate">
+          <section class="park-name-dialog"  aria-labelledby="park-name-title">
+            <span class="park-name-mark"><Icon name="gamepad" size="lg" /></span>
+            <span class="library-eyebrow">TOKEN PARK PLAYER</span>
+            <h2 id="park-name-title">{{ profileError ? '暂时无法读取玩家资料' : !profileLoaded ? '正在读取玩家资料…' : renaming ? '修改乐园玩家名称' : '给你的 TOKEN 乐园起个名字' }}</h2>
+            <p>{{ profileError ? '确认连接后重试。玩家名称会显示在乐园和游戏里。' : '用 2–12 个汉字、字母或数字，也可加入空格、短横线、下划线和句点。名字会显示在排行榜和农场中。' }}</p>
+            <button v-if="profileError" class="play-now park-name-retry" @click="loadParkProfile">重新读取</button>
+            <form v-else-if="profileLoaded" class="park-name-form" @submit.prevent="saveGameName">
+              <label for="park-game-name">玩家名称</label>
+              <input id="park-game-name" v-model="gameNameDraft" autofocus autocomplete="nickname" maxlength="24" placeholder="例如：晨光小满" :disabled="nameSaving" />
+              <span class="park-name-count">{{ Array.from(gameNameDraft.trim()).length }} / 12</span>
+              <p v-if="nameError" class="park-name-error" role="alert">{{ nameError }}</p>
+              <button class="play-now" type="submit" :disabled="nameSaving || Array.from(gameNameDraft.trim()).length < 2">{{ nameSaving ? '正在保存…' : renaming ? '保存新名称' : '进入 TOKEN 乐园' }}<Icon name="arrowRight" size="sm" /></button>
+              <button v-if="renaming" type="button" class="console-toggle" :disabled="nameSaving" @click="renaming = false">保留原名</button>
+            </form>
+          </section>
+        </div>
+
+        <section v-if="canPlay && selected" class="featured-game" :aria-label="t(selected.title)">
           <img
             v-for="item in games"
             v-show="selected.id === item.id"
@@ -48,7 +67,7 @@
           <div class="featured-copy">
             <div class="featured-kicker">
               <span></span>{{ t('park.featured')
-              }}<span class="kicker-separator">/</span>0{{ selectedIndex + 1 }}
+              }}<span class="kicker-separator">/</span>0{{ selectedPosition }}
             </div>
             <div class="featured-genres">
               <span>{{ t(selected.genre) }}</span
@@ -75,13 +94,13 @@
           <div class="featured-position">
             <span>{{ t('park.collection') }}</span
             ><strong
-              >0{{ selectedIndex + 1
+              >0{{ selectedPosition
               }}<small> / 0{{ games.length }}</small></strong
             >
           </div>
         </section>
 
-        <section v-if="parkStatus?.eligible" class="library-collection" :aria-label="t('park.library')">
+        <section v-if="canPlay" class="library-collection" :aria-label="t('park.library')">
           <div class="collection-heading">
             <div>
               <span class="library-eyebrow">PICK YOUR NEXT ADVENTURE</span>
@@ -149,6 +168,11 @@
               <span class="selected-line"></span>
             </button>
           </div>
+          <div v-else-if="!games.length" class="library-empty">
+            <Icon name="gamepad" size="xl" />
+            <h3>{{ t('park.noVisibleGamesTitle') }}</h3>
+            <p>{{ t('park.noVisibleGamesDescription') }}</p>
+          </div>
           <div v-else class="library-empty">
             <Icon name="gamepad" size="xl" />
             <h3>{{ t('park.emptyTitle') }}</h3>
@@ -159,7 +183,7 @@
           </div>
         </section>
 
-        <section v-else class="park-access-gate" aria-live="polite">
+        <section v-else-if="!parkStatus?.eligible" class="park-access-gate" aria-live="polite">
           <Icon name="lock" size="xl" />
           <template v-if="statusLoading">
             <h2>正在加载 TOKEN 乐园</h2>
@@ -175,9 +199,9 @@
           </template>
         </section>
 
-        <TokenParkAdminLeaderboard v-if="auth.isAdmin" class="mt-6" />
+        <TokenParkAdminLeaderboard v-if="auth.isAdmin && (!parkStatus?.eligible || canPlay)" class="mt-6" />
 
-        <section v-else-if="parkStatus?.eligible && leaderboard" class="park-leaderboard" aria-label="TOKEN 乐园排行榜">
+        <section v-else-if="canPlay && leaderboard" class="park-leaderboard" aria-label="TOKEN 乐园排行榜">
           <div class="leaderboard-heading">
             <div>
               <span class="library-eyebrow">TOKEN PARK RANKING</span>
@@ -188,13 +212,13 @@
           <div class="leaderboard-list">
             <div v-for="entry in leaderboard.entries.slice(0, 10)" :key="`${entry.rank}-${entry.display_name}`" class="leaderboard-row" :class="{ mine: entry.is_current_user }">
               <b>#{{ entry.rank }}</b>
-              <span>{{ entry.is_current_user ? '我' : entry.display_name }}</span>
+              <span>{{ entry.display_name + (entry.is_current_user ? '（我）' : '') }}</span>
               <small>{{ entry.games_completed }} 款通关 · ${{ entry.total_reward_usd.toFixed(2) }}</small>
             </div>
           </div>
         </section>
 
-        <section class="session-strip" :aria-label="t('park.session')">
+        <section v-if="canPlay" class="session-strip" :aria-label="t('park.session')">
           <div class="session-intro">
             <span class="session-icon"><Icon name="trophy" size="lg" /></span>
             <div>
@@ -215,11 +239,14 @@
             ><span>{{ t('park.practiceScore') }}</span>
           </div>
           <div class="session-recent">
-            <template v-if="records.recent[0]"
+            <template v-if="visibleRecentRun"
               ><span>{{ t('park.lastPlayed') }}</span
-              ><RouterLink :to="gameById(records.recent[0].game).path"
-                >{{ t(gameById(records.recent[0].game).title)
+              ><RouterLink :to="gameById(visibleRecentRun.game).path"
+                >{{ t(gameById(visibleRecentRun.game).title)
                 }}<Icon name="arrowRight" size="sm" /></RouterLink></template
+            ><template v-else-if="!games.length"
+              ><span>{{ t('park.sessionEmpty') }}</span
+              ><strong>{{ t('park.noVisibleGamesTitle') }}</strong></template
             ><template v-else
               ><span>{{ t('park.sessionEmpty') }}</span
               ><strong>{{ t('park.firstAdventure') }}</strong></template
@@ -227,7 +254,7 @@
           </div>
         </section>
 
-        <footer class="library-footer">
+        <footer v-if="canPlay" class="library-footer">
           <div class="controller-legend">
             <span
               ><kbd class="legend-confirm">A</kbd
@@ -242,27 +269,61 @@
   </component>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, type ComponentPublicInstance } from 'vue'
+import { computed, nextTick, watch, ref, type ComponentPublicInstance } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import TokenParkAdminLeaderboard from '@/components/games/TokenParkAdminLeaderboard.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useAppStore } from '@/stores/app'
 import Icon from '@/components/icons/Icon.vue'
-import { games, type GameId } from '@/games/catalog'
+import { games as gameCatalog, type GameId } from '@/games/catalog'
 import { useArcadeStore } from '@/stores/arcade'
 import { useArcadeGamepad } from '@/composables/useArcadeGamepad'
-import { getTokenParkLeaderboard, getTokenParkStatus, type TokenParkLeaderboard, type TokenParkStatus } from '@/api/tokenPark'
+import { getTokenParkLeaderboard, getTokenParkProfile, getTokenParkStatus, saveTokenParkProfile, type TokenParkLeaderboard, type TokenParkStatus } from '@/api/tokenPark'
 
 const { t } = useI18n()
 const router = useRouter()
 const records = useArcadeStore()
 const auth = useAuthStore()
+const appStore = useAppStore()
 const parkStatus = ref<TokenParkStatus | null>(null)
 const leaderboard = ref<TokenParkLeaderboard | null>(null)
 const statusLoading = ref(true)
+const profileLoaded = ref(false)
+const profileError = ref(false)
+const gameName = ref('')
+const gameNameDraft = ref('')
+const nameSaving = ref(false)
+const nameError = ref('')
+const renaming = ref(false)
+const canPlay = computed(() => parkStatus.value?.eligible && profileLoaded.value && !!gameName.value && !renaming.value)
+function startRename() {
+  gameNameDraft.value = gameName.value
+  nameError.value = ''
+  renaming.value = true
+  void nextTick(() => document.getElementById('park-game-name')?.focus())
+}
+async function refreshRanking() {
+  const epoch = identityEpoch
+  if (!auth.isAdmin) {
+    try { const board = await getTokenParkLeaderboard(); if (identityEpoch === epoch) leaderboard.value = board }
+    catch { if (identityEpoch === epoch) leaderboard.value = null }
+  }
+}
 const selectedIndex = ref(0)
-const selected = computed(() => games[selectedIndex.value]!)
+const games = computed(() =>
+  auth.isAdmin
+    ? gameCatalog
+    : gameCatalog.filter(
+        (game) => appStore.cachedPublicSettings?.token_park_visible_games?.[game.id] !== false,
+      ),
+)
+const selected = computed(() => games.value[selectedIndex.value] ?? games.value[0] ?? null)
+const selectedPosition = computed(() => {
+  if (!selected.value) return 0
+  return games.value.findIndex((game) => game.id === selected.value!.id) + 1
+})
 const immersive = ref(false)
 const library = ref<HTMLElement | null>(null)
 const modeButton = ref<HTMLButtonElement | null>(null)
@@ -272,7 +333,7 @@ const activeFilter = ref<Filter>('all')
 const filterButtons = ref<HTMLButtonElement[]>([])
 const cards = new Map<GameId, HTMLButtonElement>()
 const visibleGames = computed(() =>
-  games.filter(
+  games.value.filter(
     (game) =>
       activeFilter.value === 'all' ||
       activeFilter.value === game.category ||
@@ -280,18 +341,81 @@ const visibleGames = computed(() =>
         records.runs.some((run) => run.game === game.id)),
   ),
 )
-onMounted(async () => {
+const visibleRecentRun = computed(() =>
+  records.recent.find((run) => games.value.some((game) => game.id === run.game)),
+)
+let identityEpoch = 0
+watch(() => auth.user?.id, async () => {
+  const epoch = ++identityEpoch
+  parkStatus.value = null; leaderboard.value = null; profileLoaded.value = false; profileError.value = false
+  statusLoading.value = true; gameName.value = ''; gameNameDraft.value = ''; renaming.value = false
+  nameSaving.value = false; nameError.value = ''
   try {
-    parkStatus.value = await getTokenParkStatus()
-    if (parkStatus.value.eligible && !auth.isAdmin) leaderboard.value = await getTokenParkLeaderboard()
+    if (!appStore.publicSettingsLoaded) await appStore.fetchPublicSettings()
+  } catch (error) {
+    console.warn('TOKEN Park visibility settings failed to load', error)
+  }
+  try {
+    if (identityEpoch !== epoch) return
+    const status = await getTokenParkStatus()
+    if (identityEpoch !== epoch) return
+    parkStatus.value = status
+    if (parkStatus.value.eligible) {
+      await loadParkProfile()
+    }
   } catch (error) {
     console.warn('TOKEN Park access check failed', error)
   } finally {
-    statusLoading.value = false
+    if (identityEpoch === epoch) statusLoading.value = false
   }
-})
+}, { immediate: true, flush: 'sync' })
+async function loadParkProfile() {
+  const epoch = identityEpoch
+  profileError.value = false
+  try {
+    const profile = await getTokenParkProfile()
+    if (identityEpoch !== epoch) return
+    gameName.value = profile.game_name
+    gameNameDraft.value = profile.game_name
+    profileLoaded.value = true
+    if (gameName.value) await refreshRanking()
+  } catch (error) {
+    if (identityEpoch !== epoch) return
+    console.warn('TOKEN Park player profile failed to load', error)
+    profileError.value = true
+  }
+}
+async function saveGameName() {
+  if (nameSaving.value || !profileLoaded.value) return
+  const epoch = identityEpoch
+  const name = gameNameDraft.value.trim().replace(/ +/g, ' ')
+  if (Array.from(name).length < 2 || Array.from(name).length > 12) {
+    nameError.value = '名称需要为 2 到 12 个字符。'
+    return
+  }
+  if (!/^[\p{L}\p{Nd} ._-]+$/u.test(name) || !/[\p{L}\p{Nd}]/u.test(name)) {
+    nameError.value = '请使用汉字、字母或数字，可搭配空格、短横线、下划线和句点。'
+    return
+  }
+  nameSaving.value = true
+  nameError.value = ''
+  try {
+    const profile = await saveTokenParkProfile(name)
+    if (identityEpoch !== epoch) return
+    gameName.value = profile.game_name
+    profileLoaded.value = true
+    renaming.value = false
+    await refreshRanking()
+  } catch (error) {
+    if (identityEpoch !== epoch) return
+    console.warn('TOKEN Park player profile failed to save', error)
+    nameError.value = (error as { status?: number })?.status === 400 ? '这个名称不能使用，请换一个。' : '名称没有保存成功，可以保留输入并重试。'
+  } finally {
+    if (identityEpoch === epoch) nameSaving.value = false
+  }
+}
 function gameById(id: GameId) {
-  return games.find((game) => game.id === id)!
+  return gameCatalog.find((game) => game.id === id)!
 }
 function setCardRef(
   id: GameId,
@@ -301,11 +425,14 @@ function setCardRef(
   else cards.delete(id)
 }
 function selectGame(id: GameId) {
-  selectedIndex.value = games.findIndex((game) => game.id === id)
+  const index = games.value.findIndex((game) => game.id === id)
+  if (index >= 0) selectedIndex.value = index
 }
 function focusCard() {
-  cards.get(selected.value.id)?.focus({ preventScroll: true })
-  cards.get(selected.value.id)?.scrollIntoView?.({
+  const selectedID = selected.value?.id
+  if (!selectedID) return
+  cards.get(selectedID)?.focus({ preventScroll: true })
+  cards.get(selectedID)?.scrollIntoView?.({
     block: 'nearest',
     inline: 'nearest',
     behavior: 'auto',
@@ -314,14 +441,15 @@ function focusCard() {
 function setFilter(filter: Filter) {
   activeFilter.value = filter
   if (
-    !visibleGames.value.some((game) => game.id === selected.value.id) &&
+    (!selected.value || !visibleGames.value.some((game) => game.id === selected.value!.id)) &&
     visibleGames.value[0]
   )
     selectGame(visibleGames.value[0].id)
 }
 function navigate(delta: number) {
+  if (!visibleGames.value.length) return
   const index = visibleGames.value.findIndex(
-    (game) => game.id === selected.value.id,
+    (game) => game.id === selected.value?.id,
   )
   const item =
     visibleGames.value[
@@ -332,14 +460,17 @@ function navigate(delta: number) {
     void nextTick(focusCard)
   }
 }
-function openGame(id = selected.value.id) {
-  void router.push(gameById(id).path)
+function openGame(id?: GameId) {
+  const targetID = id ?? selected.value?.id
+  if (!canPlay.value || !targetID || !games.value.some((game) => game.id === targetID)) return
+  void router.push(gameById(targetID).path)
 }
 function toggleMode() {
   immersive.value = !immersive.value
   void nextTick(focusCard)
 }
 function onKeydown(event: KeyboardEvent) {
+  if (!canPlay.value) return
   if (
     event.altKey ||
     event.ctrlKey ||
@@ -374,6 +505,7 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 const { connected } = useArcadeGamepad((action) => {
+  if (!canPlay.value) return
   if (action === 'left' || action === 'right')
     navigate(action === 'right' ? 1 : -1)
   else if (action === 'down') focusCard()
@@ -495,6 +627,19 @@ const { connected } = useArcadeGamepad((action) => {
   align-items: center;
   gap: 18px;
 }
+.park-player-name { display:inline-flex; align-items:center; gap:6px; color:var(--lib-text); font-size:12px; font-weight:700; }
+.park-name-gate { display:grid; place-items:center; min-height:clamp(380px,62vh,650px); padding:16px; border-radius:18px; background:linear-gradient(105deg,#1b302880,#18201940),url(/games/token-farm/farm-scene.webp) center/cover; }
+.park-name-dialog { position:relative; display:grid; justify-items:start; gap:12px; width:min(440px,100%); padding:32px; border:1px solid #dfe6d4; border-radius:12px; background:#fbfcf5; color:#293c32; box-shadow:0 22px 70px #111c1a55; }
+.park-name-mark { display:grid; place-items:center; width:48px; height:48px; border-radius:10px; background:#e4ecd7; color:#527b4b; }
+.park-name-dialog h2 { font-size:24px; line-height:1.2; font-weight:800; }
+.park-name-dialog>p { color:#687568; font-size:13px; line-height:1.55; }
+.park-name-form { position:relative; display:grid; gap:8px; width:100%; margin-top:4px; }
+.park-name-form label { font-size:12px; font-weight:700; }
+.park-name-form input { width:100%; min-height:48px; padding:10px 62px 10px 12px; border:1px solid #ccd6c6; border-radius:7px; background:#fff; color:#26392f; font:inherit; }
+.park-name-count { position:absolute; right:11px; top:34px; color:#768374; font-size:11px; }
+.park-name-form .play-now,.park-name-retry { margin-top:8px; }
+.park-name-form .play-now:disabled { opacity:.48; cursor:wait; }
+.park-name-error { color:#a24135; font-size:12px; }
 .console-toggle {
   display: inline-flex;
   align-items: center;

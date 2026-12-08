@@ -130,6 +130,8 @@
 
       </div>
 
+      <OpsSchedulingDiagnostics :detail="detail" />
+
       <div v-if="rootCauseMessage" class="rounded-xl bg-amber-50 p-6 dark:bg-amber-900/10">
         <h3 class="text-sm font-black uppercase tracking-wider text-amber-900 dark:text-amber-200">{{ t('admin.ops.errorDetail.rootCause') }}</h3>
         <div class="mt-3 break-words text-sm font-medium text-amber-900 dark:text-amber-100">{{ rootCauseMessage }}</div>
@@ -188,6 +190,8 @@
           </div>
         </div>
       </div>
+
+      <OpsErrorSessionPanel v-if="detail.has_session_snapshot" :key="detail.id" :error-id="detail.id" />
 
       <!-- Upstream errors list (only for request errors) -->
       <div v-if="showUpstreamList" class="rounded-xl bg-gray-50 p-6 dark:bg-dark-900">
@@ -273,8 +277,10 @@
 </template>
 
 <script setup lang="ts">
+import OpsSchedulingDiagnostics from './OpsSchedulingDiagnostics.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import OpsErrorSessionPanel from './OpsErrorSessionPanel.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { useAppStore } from '@/stores'
@@ -446,24 +452,29 @@ function prettyJSON(raw?: string): string {
   }
 }
 
+let detailGeneration = 0
 async function fetchDetail(id: number) {
+  const generation = ++detailGeneration
+  const kind = props.errorType || (detail.value?.phase === 'upstream' ? 'upstream' : 'request')
+  detail.value = null
   loading.value = true
   try {
-    const kind = props.errorType || (detail.value?.phase === 'upstream' ? 'upstream' : 'request')
     const d = kind === 'upstream' ? await opsAPI.getUpstreamErrorDetail(id) : await opsAPI.getRequestErrorDetail(id)
-    detail.value = d
+    if (generation === detailGeneration) detail.value = d
   } catch (err: any) {
+    if (generation !== detailGeneration) return
     detail.value = null
     appStore.showError(err?.message || t('admin.ops.failedToLoadErrorDetail'))
   } finally {
-    loading.value = false
+    if (generation === detailGeneration) loading.value = false
   }
 }
 
 watch(
   () => [props.show, props.errorId] as const,
   ([show, id]) => {
-    if (!show) {
+    if (!show || !id) {
+      detailGeneration++
       detail.value = null
       return
     }

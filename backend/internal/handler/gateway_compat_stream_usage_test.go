@@ -67,16 +67,20 @@ type compatStreamUsageRun struct {
 
 // runCompatStreamUsageHandler 经 GatewayHandler 转发一次流式请求；上游写完 upstreamStream 后，
 // closeUpstream 为 false 时保持连接不再发送数据。
-func runCompatStreamUsageHandler(t *testing.T, endpoint, upstreamStream string, closeUpstream bool) compatStreamUsageRun {
+func runCompatStreamUsageHandler(t *testing.T, endpoint, upstreamStream string, closeUpstream bool, providerManaged ...bool) compatStreamUsageRun {
 	t.Helper()
 	cfg := &config.Config{Gateway: config.GatewayConfig{StreamDataIntervalTimeout: 1}}
 	groupID := int64(9300)
-	group := &service.Group{ID: groupID, Hydrated: true, Platform: service.PlatformAnthropic, Status: service.StatusActive, RateMultiplier: 1}
+	group := &service.Group{ID: groupID, Hydrated: true, Platform: service.PlatformAnthropic, Status: service.StatusActive, RateMultiplier: 1, RequireStream: true}
 	account := &service.Account{
 		ID: 9301, Platform: service.PlatformAnthropic, Type: service.AccountTypeAPIKey,
 		Status: service.StatusActive, Schedulable: true, Concurrency: 1,
 		Credentials:   map[string]any{"api_key": "test-key"},
 		AccountGroups: []service.AccountGroup{{AccountID: 9301, GroupID: groupID}},
+	}
+	if len(providerManaged) > 0 && providerManaged[0] {
+		providerID := int64(18)
+		account.ProviderID = &providerID
 	}
 	snapshot := service.NewSchedulerSnapshotService(&fakeSchedulerCache{accounts: []*service.Account{account}}, nil, nil, nil, nil)
 	run := compatStreamUsageRun{
@@ -126,6 +130,26 @@ func runCompatStreamUsageHandler(t *testing.T, endpoint, upstreamStream string, 
 		h.Responses(c)
 	}
 	return run
+}
+
+func TestProviderCommittedAnthropicFailureSettlesOnceWithoutReplay(t *testing.T) {
+	upstreamError := "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}\n\n"
+	for _, endpoint := range []string{"chat/completions", "responses"} {
+		t.Run(endpoint, func(t *testing.T) {
+			run := runCompatStreamUsageHandler(t, endpoint, compatStreamUsagePartialStream+upstreamError, true, true)
+			success, failure := compatStreamUsageMarkers(endpoint)
+			require.Equal(t, 1, run.upstream.calls, "committed work must not be replayed")
+			require.Contains(t, run.rec.Body.String(), "partial")
+			require.Equal(t, 1, strings.Count(run.rec.Body.String(), failure))
+			require.NotContains(t, run.rec.Body.String(), success)
+			run.billingRepo.mu.Lock()
+			defer run.billingRepo.mu.Unlock()
+			require.Len(t, run.billingRepo.commands, 1)
+			require.Equal(t, 12, run.billingRepo.commands[0].InputTokens)
+			require.Equal(t, 1, run.billingRepo.commands[0].OutputTokens)
+			require.Len(t, run.usageRepo.created, 1)
+		})
+	}
 }
 
 // compatStreamUsageMarkers 返回成功收尾与终止错误的标记。

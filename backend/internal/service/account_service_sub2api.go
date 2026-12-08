@@ -12,6 +12,9 @@ const (
 	Sub2APIProbeGroupsExhaustedExtraKey           = "sub2api_probe_groups_exhausted"
 	Sub2APIProbeGroupsExhaustedMessageExtraKey    = "sub2api_probe_groups_exhausted_message"
 	Sub2APIAdminAccountStateGenerationExtraKey    = "sub2api_admin_account_state_generation"
+	// Provider account identity has its own generation. Rebinding a provider
+	// credential/group must not invalidate administrator/probe ownership fences.
+	Sub2APIProviderAccountBindingGenerationExtraKey = "sub2api_provider_account_binding_generation"
 )
 
 // ProbeManagedAccountStateRepository owns the atomic Account-row transitions
@@ -56,6 +59,14 @@ func sub2APIAdminAccountStateGeneration(account *Account) string {
 	return generation
 }
 
+func sub2APIProviderAccountBindingGeneration(account *Account) string {
+	if account == nil || account.Extra == nil {
+		return ""
+	}
+	generation, _ := account.Extra[Sub2APIProviderAccountBindingGenerationExtraKey].(string)
+	return generation
+}
+
 func newSub2APIAdminAccountStateGeneration() string {
 	return uuid.NewString()
 }
@@ -71,10 +82,9 @@ func adminProbeOwnershipReleaseUpdates() map[string]any {
 }
 
 // shouldReleaseAdminProbeOwnershipOnStatusChange reports the only status edit
-// that is treated as an explicit user stop. Probe-owned error states must stay
-// under Provider control even when an edit form resubmits the old status.
+// that is treated as an explicit user stop, including a probe-owned error.
 func shouldReleaseAdminProbeOwnershipOnStatusChange(account *Account, requestedStatus string) bool {
-	if account == nil || account.Status != StatusActive {
+	if account == nil {
 		return false
 	}
 	if requestedStatus != "inactive" && requestedStatus != StatusDisabled {
@@ -83,10 +93,9 @@ func shouldReleaseAdminProbeOwnershipOnStatusChange(account *Account, requestedS
 	return requestedStatus != account.Status
 }
 
-// shouldReleaseAdminProbeOwnershipOnSchedulableChange treats only a normal,
-// currently schedulable account being explicitly disabled as a user stop.
+// Explicitly disabling scheduling must fence probes even if already in error.
 func shouldReleaseAdminProbeOwnershipOnSchedulableChange(account *Account, schedulable bool) bool {
-	return account != nil && account.Status == StatusActive && account.Schedulable && !schedulable
+	return account != nil && !schedulable
 }
 
 func probeOwnsAbnormalAccountStatus(account *Account) bool {
@@ -149,8 +158,7 @@ func setAdminAccountSchedulableState(ctx context.Context, repo AccountRepository
 }
 
 // AdminAccountStateRepository makes an explicit administrator state change
-// atomically. Scheduling ownership is released only for a normal account that
-// is explicitly stopped; probe-owned error rows remain recoverable.
+// atomically. An explicit stop releases probe ownership and fences in-flight work.
 type AdminAccountStateRepository interface {
 	SetAdminAccountError(ctx context.Context, accountID int64, message string) error
 	ClearAdminAccountError(ctx context.Context, accountID int64) error
@@ -187,4 +195,10 @@ type Sub2APIAccountRepository interface {
 // with existing AccountRepository test doubles and upstream integrations.
 type Sub2APIOptimizeGroupIDsRepository interface {
 	UpdateSub2APIOptimizeSettingsWithGroupIDs(ctx context.Context, providerID, accountID int64, enabled bool, minMultiplier, maxMultiplier *float64, testModel *string, groupIDs []int64) error
+}
+
+// Sub2APIProviderProfitAccountRepository includes soft-deleted linked accounts
+// for historical provider profit. Operational account lists must stay live-only.
+type Sub2APIProviderProfitAccountRepository interface {
+	ListByProviderIDForProfit(ctx context.Context, providerID int64) ([]Account, error)
 }

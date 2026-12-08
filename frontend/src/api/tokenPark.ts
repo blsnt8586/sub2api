@@ -18,6 +18,10 @@ export interface TokenParkStatus {
   rewards: Record<string, TokenParkGameStatus>
 }
 
+export interface TokenParkProfile {
+  game_name: string
+}
+
 export interface TokenParkProgress {
   game_id: string
   campaign_version: string
@@ -42,8 +46,41 @@ export interface TokenParkLeaderboard {
   total_players: number
 }
 
+export type FarmLeaderboardBoard = 'weekly' | 'estate' | 'harvest'
+export interface FarmLeaderboardEntry {
+  rank: number
+  display_name: string
+  score: number
+  level: number
+  plots: number
+  harvested: number
+  upgrades: number
+  is_current_user: boolean
+}
+export interface FarmLeaderboard {
+  entries: FarmLeaderboardEntry[]
+  my_rank: number
+  total_players: number
+  week: number
+}
+
+export async function getFarmLeaderboard(board: FarmLeaderboardBoard): Promise<FarmLeaderboard> {
+  const response = await apiClient.get<FarmLeaderboard>('/token-park/farm/leaderboard', { params: { board } })
+  return response.data
+}
+
 export async function getTokenParkStatus(): Promise<TokenParkStatus> {
   const response = await apiClient.get<TokenParkStatus>('/token-park/status')
+  return response.data
+}
+
+export async function getTokenParkProfile(): Promise<TokenParkProfile> {
+  const response = await apiClient.get<TokenParkProfile>('/token-park/profile')
+  return response.data
+}
+
+export async function saveTokenParkProfile(gameName: string): Promise<TokenParkProfile> {
+  const response = await apiClient.put<TokenParkProfile>('/token-park/profile', { game_name: gameName })
   return response.data
 }
 
@@ -62,8 +99,8 @@ export async function getTokenParkProgress(game: string): Promise<TokenParkProgr
   return response.data
 }
 
-export async function saveTokenParkProgress(game: string, state: string): Promise<TokenParkProgress> {
-  const response = await apiClient.put<TokenParkProgress>(`/token-park/games/${encodeURIComponent(game)}/progress`, { state: JSON.parse(state) })
+export async function saveTokenParkProgress(game: string, state: string, expectedUpdatedAt?: string): Promise<TokenParkProgress> {
+  const response = await apiClient.put<TokenParkProgress>(`/token-park/games/${encodeURIComponent(game)}/progress`, { state: JSON.parse(state), ...(expectedUpdatedAt !== undefined ? { expected_updated_at: expectedUpdatedAt } : {}) })
   return response.data
 }
 

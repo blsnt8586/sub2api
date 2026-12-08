@@ -65,8 +65,10 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 		SettingKeyLoginAgreementUpdatedAt:                   defaultLoginAgreementDate,
 		SettingKeyLoginAgreementDocuments:                   loginAgreementDocumentsJSON,
 		SettingKeyTokenParkRewardEnabled:                    "true",
+		SettingKeyCyberShrineReward:                         `{"min_usd":0.10,"max_usd":0.50,"weekly_cap_usd":3}`,
 		SettingKeyTokenParkMinBalanceUSD:                    "20",
-		SettingKeyTokenParkGameRewardsUSD:                   `{"miner":1,"ocean":1,"tower":1}`,
+		SettingKeyTokenParkGameRewardsUSD:                   `{"miner":1,"ocean":1,"tower":1,"farm":0,"guga":0}`,
+		SettingKeyTokenParkVisibleGames:                     `{"miner":true,"ocean":true,"tower":true,"farm":true,"guga":true}`,
 		SettingKeyAPIKeyACLTrustForwardedIP:                 "true",
 		SettingKeyForwardedClientIPHeaders:                  string(forwardedClientIPHeadersJSON),
 		settingKeyForwardedClientIPModeV2:                   "true",
@@ -296,6 +298,12 @@ func parseForwardedClientIPHeadersSetting(value string) ([]string, error) {
 
 // parseSettings 解析设置到结构体
 func (s *SettingService) parseSettings(settings map[string]string) *SystemSettings {
+	shrineReward, err := parseCyberShrineRewardPolicy(settings[SettingKeyCyberShrineReward])
+	if err != nil {
+		slog.Warn("invalid shrine reward settings; payouts paused", "error", err)
+		shrineReward = defaultCyberShrineRewardPolicy()
+		shrineReward.WeeklyCapUSD = 0
+	}
 	emailVerifyEnabled := settings[SettingKeyEmailVerifyEnabled] == "true"
 	loginAgreementDocuments := parseLoginAgreementDocuments(settings[SettingKeyLoginAgreementDocuments])
 	loginAgreementUpdatedAt := strings.TrimSpace(settings[SettingKeyLoginAgreementUpdatedAt])
@@ -343,6 +351,8 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 		TokenParkRewardEnabled:                 settings[SettingKeyTokenParkRewardEnabled] != "false",
 		TokenParkMinBalanceUSD:                 parseTokenParkMinBalance(settings),
 		TokenParkGameRewardsUSD:                parseTokenParkRewards(settings[SettingKeyTokenParkGameRewardsUSD]),
+		TokenParkVisibleGames:                  parseTokenParkVisibleGames(settings[SettingKeyTokenParkVisibleGames]),
+		CyberShrineReward:                      &shrineReward,
 		SMTPHost:                               settings[SettingKeySMTPHost],
 		SMTPUsername:                           settings[SettingKeySMTPUsername],
 		SMTPFrom:                               settings[SettingKeySMTPFrom],
@@ -1021,7 +1031,7 @@ func parseNonNegativeFloat(raw string, fallback float64) float64 {
 }
 
 func parseTokenParkRewards(raw string) map[string]float64 {
-	result := map[string]float64{"miner": 1, "ocean": 1, "tower": 1}
+	result := map[string]float64{"miner": 1, "ocean": 1, "tower": 1, "farm": 0, "guga": 0}
 	var parsed map[string]float64
 	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
 		return result
@@ -1029,6 +1039,20 @@ func parseTokenParkRewards(raw string) map[string]float64 {
 	for game, amount := range parsed {
 		if _, ok := result[game]; ok && amount >= 0 && !math.IsNaN(amount) && !math.IsInf(amount, 0) {
 			result[game] = amount
+		}
+	}
+	return result
+}
+
+func parseTokenParkVisibleGames(raw string) map[string]bool {
+	result := map[string]bool{"miner": true, "ocean": true, "tower": true, "farm": true, "guga": true}
+	var parsed map[string]bool
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+		return result
+	}
+	for game, visible := range parsed {
+		if _, ok := result[game]; ok {
+			result[game] = visible
 		}
 	}
 	return result

@@ -1,0 +1,11 @@
+{
+  "mesh": "Original character modelling and vertex paint: Ashu",
+  "rig": "KayKit Adventurers CC0, ../kaykit-gardener/LICENSE.txt",
+  "animation_source_sha256": "8cedafe926c163b89852ce1d828dd6efd85f9faf0099b45def52849cf3a3f1b3",
+  "linen": "Existing sage linen from ../kaykit-gardener/look/manifest.json",
+  "hat": "straw-coil from ../../materials/village-lane/manifest.json",
+  "recipe": "python frontend/tools/build-farm-gardener-study.py ashu",
+  "triangles": 24136,
+  "bytes": 1143616,
+  "sha256": "06e0ad40523ea14b56fbe8eb908fe3f8a2a464474905d59678572b2da616dfec"
+}

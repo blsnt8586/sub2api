@@ -7,9 +7,10 @@ import zh from '@/i18n/locales/zh'
 const props = {
   count: 4, activeCount: 3, loaded: true, failed: false,
   metrics: [
-    { key: 'balance' as const, value: 125.5, available: 3, total: 4 },
-    { key: 'todayProfit' as const, value: -2, available: 4, total: 4 },
-    { key: 'totalRecharged' as const, value: null, available: 0, total: 4 },
+    { key: 'balance' as const, value: 125.5, available: 3, total: 4, estimated: 0, stale: 1 },
+    { key: 'todayProfit' as const, value: -2, available: 4, total: 4, estimated: 0, stale: 0 },
+    { key: 'todayConsumed' as const, value: 10, available: 2, total: 4, estimated: 1, stale: 0 },
+    { key: 'totalRecharged' as const, value: null, available: 0, total: 4, estimated: 0, stale: 0 },
   ],
 }
 const render = (overrides = {}) => mount(Sub2APIProviderStatistics, {
@@ -25,6 +26,7 @@ describe('provider statistics overview', () => {
     expect(wrapper.get('[data-test="statistics-todayProfit"] dd').classes()).toContain('text-red-700')
     expect(wrapper.get('[data-test="statistics-totalRecharged"]').text()).toContain('—')
     expect(wrapper.text()).toContain('全部平台（含停用）')
+    expect(wrapper.get('[data-test="statistics-balance"]').text()).toContain('含 1 个平台的上次成功数据')
   })
 
   it('shows initial loading and reports stale statistics after refresh failures', async () => {
@@ -34,5 +36,10 @@ describe('provider statistics overview', () => {
     await wrapper.setProps({ loaded: true, failed: true })
     expect(wrapper.text()).toContain('刷新失败，保留上次统计')
     expect(wrapper.get('[data-test="statistics-balance"]').text()).toContain('125.50')
+  })
+
+  it('labels local cost estimates separately from platform-reported consumption', () => {
+    const wrapper = render()
+    expect(wrapper.get('[data-test="statistics-todayConsumed"]').text()).toContain('平台统计 1 · 本地成本估算 1 · 共 4 个平台')
   })
 })

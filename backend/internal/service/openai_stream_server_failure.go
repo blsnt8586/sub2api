@@ -49,9 +49,19 @@ func isOpenAIStreamServerFailure(payload []byte) bool {
 		switch signal {
 		case "server_error", "internal_error", "internal_server_error", "upstream_error",
 			"service_unavailable", "service_unavailable_error", "upstream_timeout",
-			"stream_timeout", "gateway_timeout", "timeout_error":
+			"stream_timeout", "gateway_timeout", "timeout_error",
+			OpenAIUpstreamStreamReadErrorCode, OpenAIUpstreamHTTP2StreamErrorCode, OpenAIUpstreamStreamTruncatedCode:
 			return true
 		}
 	}
 	return false
+}
+
+func isOpenAIGatewayQueueCapacityError(payload []byte) bool {
+	switch openAIStreamFailedEventErrorCode(payload) {
+	case "gateway_queue_full", "gateway_concurrency_limit":
+		return true
+	default:
+		return false
+	}
 }

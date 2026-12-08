@@ -41,6 +41,7 @@ type OpenAIVideoRequestInfo struct {
 	Model             string
 	Prompt            string
 	Size              string
+	Resolution        string
 	Seconds           int
 	ContentType       string
 	HasInputReference bool
@@ -52,6 +53,7 @@ func ParseOpenAIVideoRequest(contentType string, body []byte) OpenAIVideoRequest
 		info.Model = strings.TrimSpace(gjson.GetBytes(body, "model").String())
 		info.Prompt = strings.TrimSpace(gjson.GetBytes(body, "prompt").String())
 		info.Size = strings.TrimSpace(gjson.GetBytes(body, "size").String())
+		info.Resolution = strings.TrimSpace(gjson.GetBytes(body, "resolution").String())
 		info.Seconds = openAIVideoSeconds(gjson.GetBytes(body, "seconds"))
 		if info.Seconds <= 0 {
 			info.Seconds = openAIVideoSeconds(gjson.GetBytes(body, "duration"))
@@ -86,6 +88,8 @@ func ParseOpenAIVideoRequest(contentType string, body []byte) OpenAIVideoRequest
 			info.Prompt = strings.TrimSpace(string(value))
 		case "size":
 			info.Size = strings.TrimSpace(string(value))
+		case "resolution":
+			info.Resolution = strings.TrimSpace(string(value))
 		case "seconds", "duration":
 			info.Seconds, _ = strconv.Atoi(strings.TrimSpace(string(value)))
 		}
@@ -109,24 +113,65 @@ func normalizeOpenAIVideoCreateBody(body []byte, contentType, model string) ([]b
 	if mediaErr == nil && strings.EqualFold(mediaType, "multipart/form-data") {
 		return normalizeOpenAIVideoMultipartCreateBody(body, contentType, model)
 	}
+	if IsFoxFoxSeedanceVideoModel(model) {
+		out, err := normalizeFoxFoxSeedanceVideoJSON(body, model)
+		return out, contentType, err
+	}
 	out, contentType, err := rewriteOpenAIImagesModel(body, contentType, model)
 	if err != nil || !gjson.ValidBytes(out) {
 		return out, contentType, err
 	}
-	if !gjson.GetBytes(out, "seconds").Exists() && gjson.GetBytes(out, "duration").Exists() {
-		seconds := strings.TrimSpace(gjson.GetBytes(out, "duration").String())
-		out, err = sjson.SetBytes(out, "seconds", seconds)
+	seedance := isDafeiyangSeedanceModel(model)
+	if duration := gjson.GetBytes(out, "duration"); !gjson.GetBytes(out, "seconds").Exists() && duration.Exists() {
+		if seedance {
+			out, err = sjson.SetRawBytes(out, "seconds", []byte(duration.Raw))
+		} else {
+			out, err = sjson.SetBytes(out, "seconds", strings.TrimSpace(duration.String()))
+		}
+		if err != nil {
+			return nil, "", err
+		}
+	}
+	h3 := IsMiniMaxH3Model(model)
+	if h3 {
+		if seconds := gjson.GetBytes(out, "seconds"); seconds.Type == gjson.Number {
+			out, err = sjson.SetBytes(out, "seconds", seconds.Raw)
+			if err != nil {
+				return nil, "", err
+			}
+		}
+		out, err = sjson.DeleteBytes(out, "aspect_ratio")
 		if err != nil {
 			return nil, "", err
 		}
 	}
 	for _, field := range []string{"duration", "resolution", "fps", "generate_audio"} {
+		if (seedance || h3) && field == "resolution" {
+			continue
+		}
 		out, err = sjson.DeleteBytes(out, field)
 		if err != nil {
 			return nil, "", err
 		}
 	}
 	return out, contentType, nil
+}
+
+func IsMiniMaxH3Model(model string) bool {
+	return strings.EqualFold(strings.TrimSpace(model), "MiniMax-H3")
+}
+
+func openAIVideoUsesResolution(model string) bool {
+	return isDafeiyangSeedanceModel(model) || IsMiniMaxH3Model(model) || IsFoxFoxSeedanceVideoModel(model)
+}
+
+func isDafeiyangSeedanceModel(model string) bool {
+	switch strings.ToLower(strings.TrimSpace(model)) {
+	case "seedance2.0-fast-a", "seedance2.0-mini-p":
+		return true
+	default:
+		return false
+	}
 }
 
 func normalizeOpenAIVideoMultipartCreateBody(body []byte, contentType, model string) ([]byte, string, error) {
@@ -140,6 +185,8 @@ func normalizeOpenAIVideoMultipartCreateBody(body []byte, contentType, model str
 	}
 
 	hasSeconds := false
+	foxFox := IsFoxFoxSeedanceVideoModel(model)
+	foxFoxFields := make(map[string]string)
 	scan := multipart.NewReader(bytes.NewReader(body), boundary)
 	for {
 		part, nextErr := scan.NextPart()
@@ -149,7 +196,23 @@ func normalizeOpenAIVideoMultipartCreateBody(body []byte, contentType, model str
 		if nextErr != nil {
 			return nil, "", fmt.Errorf("read multipart body: %w", nextErr)
 		}
-		if part.FileName() == "" && strings.TrimSpace(part.FormName()) == "seconds" {
+		name := strings.TrimSpace(part.FormName())
+		if foxFox && strings.EqualFold(name, "model") && (name != "model" || part.FileName() != "") {
+			return nil, "", foxFoxVideoBadRequest("Use a lowercase text field for model")
+		}
+		if foxFox && isFoxFoxSeedanceBillingField(name) {
+			_, duplicate := foxFoxFields[name]
+			if duplicate || part.FileName() != "" || name != strings.ToLower(name) {
+				return nil, "", foxFoxVideoBadRequest("Use a single text field for each of resolution, seconds and duration")
+			}
+			const maxBillingFieldBytes = 64
+			value, readErr := io.ReadAll(io.LimitReader(part, maxBillingFieldBytes+1))
+			if readErr != nil || len(value) > maxBillingFieldBytes {
+				return nil, "", foxFoxVideoBadRequest("Invalid video resolution or duration field")
+			}
+			foxFoxFields[name] = string(value)
+		}
+		if part.FileName() == "" && name == "seconds" {
 			hasSeconds = true
 		}
 		_, _ = io.Copy(io.Discard, part)
@@ -159,6 +222,22 @@ func normalizeOpenAIVideoMultipartCreateBody(body []byte, contentType, model str
 	reader := multipart.NewReader(bytes.NewReader(body), boundary)
 	var buffer bytes.Buffer
 	writer := multipart.NewWriter(&buffer)
+	if foxFox {
+		seconds, present := foxFoxFields["seconds"]
+		if !present {
+			seconds = foxFoxFields["duration"]
+		}
+		resolution, seconds, err := normalizeFoxFoxSeedanceVideoTerms(foxFoxFields["resolution"], seconds)
+		if err != nil {
+			return nil, "", err
+		}
+		if err := writer.WriteField("resolution", resolution); err != nil {
+			return nil, "", err
+		}
+		if err := writer.WriteField("seconds", seconds); err != nil {
+			return nil, "", err
+		}
+	}
 	modelWritten := false
 	for {
 		part, nextErr := reader.NextPart()
@@ -170,6 +249,10 @@ func normalizeOpenAIVideoMultipartCreateBody(body []byte, contentType, model str
 		}
 		name := strings.TrimSpace(part.FormName())
 		isFile := part.FileName() != ""
+		if foxFox && isFoxFoxSeedanceBillingField(name) {
+			_ = part.Close()
+			continue
+		}
 		switch name {
 		case "duration":
 			if !hasSeconds && !isFile {
@@ -185,7 +268,15 @@ func normalizeOpenAIVideoMultipartCreateBody(body []byte, contentType, model str
 			}
 			_ = part.Close()
 			continue
+		case "aspect_ratio":
+			if IsMiniMaxH3Model(model) {
+				_ = part.Close()
+				continue
+			}
 		case "resolution", "fps", "generate_audio":
+			if name == "resolution" && openAIVideoUsesResolution(model) {
+				break
+			}
 			_ = part.Close()
 			continue
 		}
@@ -314,12 +405,22 @@ func (s *OpenAIGatewayService) ForwardOpenAIVideo(
 		Duration:        time.Since(start),
 		VideoResolution: openAIVideoResolutionFromSize(info.Size), VideoDurationSeconds: info.Seconds,
 	}
+	if openAIVideoUsesResolution(upstreamModel) {
+		if resolution, ok := LookupVideoBillingResolution(info.Resolution); ok {
+			result.VideoResolution = resolution
+		}
+	}
 	if endpoint == OpenAIVideoEndpointStatus {
 		result.Model = strings.TrimSpace(gjson.GetBytes(respBody, "model").String())
 		result.BillingModel = result.Model
 		result.UpstreamModel = result.Model
 		if size := strings.TrimSpace(gjson.GetBytes(respBody, "size").String()); size != "" {
 			result.VideoResolution = openAIVideoResolutionFromSize(size)
+		}
+		if openAIVideoUsesResolution(result.UpstreamModel) {
+			if resolution, ok := LookupVideoBillingResolution(gjson.GetBytes(respBody, "resolution").String()); ok {
+				result.VideoResolution = resolution
+			}
 		}
 		if seconds := openAIVideoSeconds(gjson.GetBytes(respBody, "seconds")); seconds > 0 {
 			result.VideoDurationSeconds = seconds
@@ -398,7 +499,7 @@ func (s *OpenAIGatewayService) buildOpenAIVideoRequest(ctx context.Context, c *g
 	if userAgent := account.GetOpenAIUserAgent(); userAgent != "" {
 		req.Header.Set("User-Agent", userAgent)
 	}
-	account.ApplyHeaderOverrides(req.Header)
+	account.ApplyHeaderOverrides(req.Context(), req.Header)
 	return req, nil
 }
 

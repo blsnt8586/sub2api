@@ -65,7 +65,8 @@ func TestNewAPIAuthenticationCompatibilityAndCache(t *testing.T) {
 				require.Equal(t, 2.0, profile.Balance)
 				require.Equal(t, .5, *profile.TotalConsumed)
 				require.Equal(t, "default", c.newAPI.session.UserGroup)
-				require.Zero(t, profile.TotalRecharged)
+				require.Equal(t, 2.5, profile.TotalRecharged)
+				require.Equal(t, "balance_plus_consumed", profile.FundingSummarySource)
 			}
 			require.EqualValues(t, 1, logins.Load())
 			cache.Evict(1)

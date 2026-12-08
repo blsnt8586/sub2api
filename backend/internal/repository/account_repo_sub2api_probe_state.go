@@ -265,7 +265,7 @@ func (r *accountRepository) SetAdminAccountSchedulable(ctx context.Context, id i
 			UPDATE accounts AS a
 			SET schedulable = $1,
 				extra = COALESCE(a.extra, '{}'::jsonb) || CASE
-					WHEN a.status = $5 AND a.schedulable IS TRUE AND $1 = FALSE THEN $2::jsonb
+					WHEN $1 = FALSE THEN $2::jsonb
 					ELSE '{}'::jsonb
 				END,
 				updated_at = NOW()
@@ -274,7 +274,7 @@ func (r *accountRepository) SetAdminAccountSchedulable(ctx context.Context, id i
 		)
 		INSERT INTO scheduler_outbox (event_type, account_id, group_id, payload)
 		SELECT $4, updated.id, NULL, NULL FROM updated
-	`, schedulable, payload, id, service.SchedulerOutboxEventAccountChanged, service.StatusActive)
+	`, schedulable, payload, id, service.SchedulerOutboxEventAccountChanged)
 	if err != nil {
 		return err
 	}

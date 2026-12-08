@@ -780,6 +780,7 @@ type GatewayFailureScope string
 
 const (
 	GatewayFailureScopeAccount  GatewayFailureScope = "account"
+	GatewayFailureScopeModel    GatewayFailureScope = "model"
 	GatewayFailureScopeProvider GatewayFailureScope = "provider"
 	GatewayFailureScopeRequest  GatewayFailureScope = "request"
 )
@@ -809,6 +810,7 @@ type UpstreamFailoverError struct {
 	UpstreamRetryAfter       time.Duration // 上游原始 Retry-After 建议时长（未截断），用于决策与可观测日志
 	SameAccountRetryDeadline time.Time     // 同账号重试截止时间；零值表示仅受 retryLimit 限制
 	SameAccountRetryMax      int           // 可选的错误级同账号重试上限，低于 handler 默认预算时优先采用
+	MaxAccountSwitches       int           // Positive values cap total account switches for the Responses request.
 	RequestScopedTransient   bool          // 故障因素与账号无关（如上游按客户端身份/模型容量降载）：可同账号重试，但不得据此对账号做临时封禁
 	SafeToFailoverAfterWrite bool          // 仅写出 SSE 注释等非语义字节时，仍可在同一客户端流中切换账号
 	BoundUpstreamPassthrough bool          // 绑定显式缓存的请求在上游网关账号上收到的 429 / 5xx：反映持有缓存的上游账号状态，原样回写不走错误映射
@@ -852,7 +854,7 @@ func (e *UpstreamFailoverError) ShouldReportAccountScheduleFailure() bool {
 	if e == nil || e.Stage == GatewayFailureStageRequestCompatibility {
 		return false
 	}
-	if e.Reason == OpenAIResponsesToolsRequireResponsesReason {
+	if e.Reason == OpenAIResponsesToolsRequireResponsesReason || e.Reason == ProviderAccountTurnReselectReason || e.Reason == UpstreamModelUnavailableReason {
 		return false
 	}
 	return !e.IsCredentialFailure() || e.Scope == GatewayFailureScopeAccount
@@ -1125,12 +1127,18 @@ func (s *GatewayService) bindGatewayStickySessionDuringSelection(ctx context.Con
 // BindStickySessionAfterProfitAdmission records a terminally admitted
 // account. Without a profit gate it preserves the pre-existing eager binding
 // behavior at the handler bind points. With a gate it never replaces a
-// different binding that already exists: a temporarily ineligible sticky
-// account remains bound and automatically becomes eligible again if its
-// account rate recovers.
+// different healthy binding. Pending health rotations may replace the affected
+// account atomically, while preserving bindings written by newer requests.
 func (s *GatewayService) BindStickySessionAfterProfitAdmission(ctx context.Context, groupID *int64, sessionHash string, accountID int64) error {
+	sessionHash = s.providerUserRoutingSession(ctx, groupID, sessionHash)
 	if sessionHash == "" || accountID <= 0 || s.cache == nil {
 		return nil
+	}
+	if s.rateLimitService != nil {
+		if pending := s.rateLimitService.providerHealth.pendingUserRotations(ctx, accountID); len(pending) > 0 {
+			_, err := bindProviderRotationSticky(ctx, s.cache, derefGroupID(groupID), sessionHash, accountID, providerRotationAccountIDs(pending), stickySessionTTL)
+			return err
+		}
 	}
 	if !gatewayProfitControlGateActive(ctx) {
 		return s.BindStickySession(ctx, groupID, sessionHash, accountID)

@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen bg-gray-50 dark:bg-dark-950">
+  <div class="bg-gray-50 dark:bg-dark-950" :class="immersive ? 'h-dvh overflow-hidden' : 'min-h-screen'">
     <!-- Background Decoration -->
     <div class="pointer-events-none fixed inset-0 bg-mesh-gradient"></div>
 
@@ -8,18 +8,18 @@
 
     <!-- Main Content Area -->
     <div
-      class="relative min-h-screen transition-all duration-300"
-      :class="[sidebarCollapsed ? 'lg:ml-[72px]' : 'lg:ml-64']"
+      class="relative transition-all duration-300"
+      :class="[sidebarCollapsed ? 'lg:ml-[72px]' : 'lg:ml-64', immersive ? 'flex h-dvh min-h-0 flex-col overflow-hidden' : 'min-h-screen']"
     >
       <!-- Header -->
       <AppHeader />
 
       <!-- Main Content -->
-      <main class="p-4 md:p-6 lg:p-8">
+      <main :class="immersive ? 'min-h-0 flex-1 overflow-hidden p-2 md:p-3' : 'p-4 md:p-6 lg:p-8'">
         <slot />
       </main>
     </div>
-    <FeedbackLauncher v-if="!isAdmin" />
+    <FeedbackLauncher v-if="!isAdmin && !immersive" />
   </div>
 </template>
 
@@ -33,6 +33,8 @@ import { useOnboardingStore } from '@/stores/onboarding'
 import AppSidebar from './AppSidebar.vue'
 import AppHeader from './AppHeader.vue'
 import FeedbackLauncher from '@/components/feedback/FeedbackLauncher.vue'
+
+withDefaults(defineProps<{ immersive?: boolean }>(), { immersive: false })
 
 const appStore = useAppStore()
 const authStore = useAuthStore()

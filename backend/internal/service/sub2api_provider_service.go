@@ -119,26 +119,32 @@ type ProviderAccountLocalProfitReader interface {
 // ProviderDailySnapshot is the durable provider/account usage projection. It
 // keeps card aggregates independent from the retention window of usage_logs.
 type ProviderDailySnapshot struct {
-	TodayCostAvailable bool
-	MonthCostAvailable bool
-	AccountID          int64
-	HasData            bool
-	CostAvailable      bool
-	BaseCostAvailable  bool
-	TodayTokens        int64
-	TotalTokens        int64
-	TodayRevenue       float64
-	MonthRevenue       float64
-	TotalRevenue       float64
-	TodayProfit        float64
-	MonthProfit        float64
-	CumulativeProfit   float64
+	TodayCostAvailable          bool
+	MonthCostAvailable          bool
+	TodayEstimatedCostAvailable bool
+	AccountID                   int64
+	HasData                     bool
+	CostAvailable               bool
+	BaseCostAvailable           bool
+	TodayTokens                 int64
+	TotalTokens                 int64
+	TodayRevenue                float64
+	TodayEstimatedUpstreamCost  float64
+	MonthRevenue                float64
+	TotalRevenue                float64
+	TodayProfit                 float64
+	MonthProfit                 float64
+	CumulativeProfit            float64
 }
 
 // ProviderDailySnapshotReader is optional so older repository test doubles and
 // preview configurations can continue using the raw usage-log fallback.
 type ProviderDailySnapshotReader interface {
 	GetProviderDailySnapshots(context.Context, int64, []int64, time.Time) (map[int64]ProviderDailySnapshot, error)
+}
+
+type ProviderDailySnapshotBatchReader interface {
+	GetProviderDailySnapshotsBatch(context.Context, map[int64][]int64, time.Time) (map[int64]map[int64]ProviderDailySnapshot, error)
 }
 
 type Sub2APIProviderProxyRepository interface {
@@ -202,6 +208,7 @@ type Sub2APIProviderService struct {
 	usageRepo                  UsageLogRepository
 	operationGate              *Sub2APIProviderOperationGate
 	providerTokenKeyConfigured bool
+	localStatistics            providerLocalStatisticsCache
 }
 
 // NewSub2APIProviderService 创建 Service 实例
@@ -237,7 +244,11 @@ func newAuthedSub2APIProviderClient(
 	if provider == nil {
 		return nil, fmt.Errorf("provider is nil")
 	}
+	if _, err := providerCredentialRefreshAllowed(ctx, repo, provider, time.Now()); err != nil {
+		return nil, err
+	}
 	client := sub2api.NewClient(provider.BaseURL, provider.Email, provider.PasswordEncrypted)
+	configureProviderCredentialRefreshPolicy(client, repo, provider)
 	if err := configureSub2APIProviderProxy(client, provider); err != nil {
 		return nil, err
 	}
@@ -278,7 +289,7 @@ func newAuthedSub2APIProviderClient(
 					if err != nil {
 						return err
 					}
-					return repo.PersistTokenPair(updateCtx, provider.ID, accessEncrypted, cookieEncrypted, expiresAt, time.Now())
+					return persistProviderRefreshedTokenPair(updateCtx, repo, provider, accessEncrypted, cookieEncrypted, expiresAt)
 				})
 			}
 		}
@@ -322,12 +333,18 @@ func newAuthedSub2APIProviderClient(
 			if err != nil {
 				return fmt.Errorf("encrypt refresh token: %w", err)
 			}
-			return repo.PersistTokenPair(updateCtx, provider.ID, accessEncrypted, refreshEncrypted, updated.ExpiresAt, time.Now())
+			return persistProviderRefreshedTokenPair(updateCtx, repo, provider, accessEncrypted, refreshEncrypted, updated.ExpiresAt)
 		})
 	}
 	if err := client.EnsureLoggedIn(ctx, provider.ID, tokenCache); err != nil {
 		errMsg := trimProviderAuthError(err)
-		_ = repo.UpdateAuthError(ctx, provider.ID, &errMsg)
+		var refresh *sub2api.CredentialRefreshError
+		var newAPIRefresh *sub2api.NewAPIRefreshError
+		var deferred *providerCredentialDeferredError
+		refreshPolicyError := errors.As(err, &refresh) || errors.As(err, &newAPIRefresh) || errors.As(err, &deferred)
+		if _, durable := repo.(ProviderCredentialRefreshStateRepository); !durable || !refreshPolicyError {
+			_ = repo.UpdateAuthError(ctx, provider.ID, &errMsg)
+		}
 		return nil, fmt.Errorf("authenticate provider %d failed: %w", provider.ID, err)
 	}
 	// A usable bearer token does not prove that its refresh cookie still
@@ -1102,25 +1119,29 @@ type Sub2APIProviderRemoteGroupRate struct {
 // commercial data, not evidence that an individual model route can serve
 // traffic.
 type Sub2APIProviderRemoteOverview struct {
-	ProviderID             int64                            `json:"provider_id"`
-	Available              bool                             `json:"available"`
-	Balance                float64                          `json:"balance"`
-	Groups                 []Sub2APIProviderRemoteGroupRate `json:"groups"`
-	RateOverridesAvailable bool                             `json:"rate_overrides_available"`
-	SampledAt              time.Time                        `json:"sampled_at"`
-	Source                 string                           `json:"source"`
-	LastAttemptedAt        time.Time                        `json:"last_attempted_at"`
-	LastAttemptSource      string                           `json:"last_attempt_source"`
-	LastError              *string                          `json:"last_error,omitempty"`
-	LastErrorAt            *time.Time                       `json:"last_error_at,omitempty"`
-	Usage                  *Sub2APIProviderRemoteUsageStats `json:"usage,omitempty"`
-	LocalUsage             *Sub2APIProviderRemoteUsageStats `json:"local_usage,omitempty"`
-	Profit                 *Sub2APIProviderProfitSummary    `json:"profit,omitempty"`
+	ProviderID                int64                            `json:"provider_id"`
+	Available                 bool                             `json:"available"`
+	Balance                   float64                          `json:"balance"`
+	Groups                    []Sub2APIProviderRemoteGroupRate `json:"groups"`
+	RateOverridesAvailable    bool                             `json:"rate_overrides_available"`
+	SampledAt                 time.Time                        `json:"sampled_at"`
+	Source                    string                           `json:"source"`
+	LastAttemptedAt           time.Time                        `json:"last_attempted_at"`
+	LastAttemptSource         string                           `json:"last_attempt_source"`
+	LastError                 *string                          `json:"last_error,omitempty"`
+	LastErrorAt               *time.Time                       `json:"last_error_at,omitempty"`
+	Usage                     *Sub2APIProviderRemoteUsageStats `json:"usage,omitempty"`
+	LocalUsage                *Sub2APIProviderRemoteUsageStats `json:"local_usage,omitempty"`
+	Profit                    *Sub2APIProviderProfitSummary    `json:"profit,omitempty"`
+	LocalStatisticsUpdatedAt  *time.Time                       `json:"local_statistics_updated_at,omitempty"`
+	LocalStatisticsRefreshing bool                             `json:"local_statistics_refreshing"`
+	LocalStatisticsError      *string                          `json:"local_statistics_error,omitempty"`
+	RemoteTodayAvailable      bool                             `json:"remote_today_available"`
 }
 
 // Sub2APIProviderProfitSummary reports local request profitability for today,
-// the calendar month and all retained local request records. Cost uses the
-// upstream group multiplier cached on each account; no remote finance data is used.
+// the calendar month and the sum of historical daily request profits. Cost
+// uses request-time cost/multiplier snapshots; no remote finance data is used.
 type Sub2APIProviderProfitSummary struct {
 	Available                 bool                           `json:"available"`
 	CostSource                string                         `json:"cost_source"`
@@ -1149,25 +1170,26 @@ type Sub2APIProviderProfitSummary struct {
 }
 
 type Sub2APIProviderAccountProfit struct {
-	AccountID              int64   `json:"account_id"`
-	AccountName            string  `json:"account_name"`
-	ProviderAPIKeyID       *int64  `json:"provider_api_key_id,omitempty"`
-	Revenue                float64 `json:"revenue"`
-	RemoteCost             float64 `json:"remote_cost"`
-	EstimatedCost          float64 `json:"estimated_cost"`
-	GrossProfit            float64 `json:"gross_profit"`
-	GrossMargin            float64 `json:"gross_margin"`
-	TodayRevenue           float64 `json:"today_revenue"`
-	TodayRemoteCost        float64 `json:"today_remote_cost"`
-	TodayEstimatedCost     float64 `json:"today_estimated_cost"`
-	TodayGrossProfit       float64 `json:"today_gross_profit"`
-	TodayGrossMargin       float64 `json:"today_gross_margin"`
-	MonthGrossProfit       float64 `json:"month_gross_profit"`
-	CumulativeGrossProfit  float64 `json:"cumulative_gross_profit"`
-	RemoteCostAvailable    bool    `json:"remote_cost_available"`
-	EstimatedCostAvailable bool    `json:"estimated_cost_available"`
-	CostSource             string  `json:"cost_source"`
-	Error                  *string `json:"error,omitempty"`
+	AccountID                   int64   `json:"account_id"`
+	AccountName                 string  `json:"account_name"`
+	ProviderAPIKeyID            *int64  `json:"provider_api_key_id,omitempty"`
+	Revenue                     float64 `json:"revenue"`
+	RemoteCost                  float64 `json:"remote_cost"`
+	EstimatedCost               float64 `json:"estimated_cost"`
+	GrossProfit                 float64 `json:"gross_profit"`
+	GrossMargin                 float64 `json:"gross_margin"`
+	TodayRevenue                float64 `json:"today_revenue"`
+	TodayRemoteCost             float64 `json:"today_remote_cost"`
+	TodayEstimatedCost          float64 `json:"today_estimated_cost"`
+	TodayGrossProfit            float64 `json:"today_gross_profit"`
+	TodayGrossMargin            float64 `json:"today_gross_margin"`
+	MonthGrossProfit            float64 `json:"month_gross_profit"`
+	CumulativeGrossProfit       float64 `json:"cumulative_gross_profit"`
+	RemoteCostAvailable         bool    `json:"remote_cost_available"`
+	EstimatedCostAvailable      bool    `json:"estimated_cost_available"`
+	TodayEstimatedCostAvailable bool    `json:"today_estimated_cost_available"`
+	CostSource                  string  `json:"cost_source"`
+	Error                       *string `json:"error,omitempty"`
 }
 
 // Sub2APIProviderRemoteUsageStats is the optional user-dashboard projection
@@ -1178,34 +1200,36 @@ type Sub2APIProviderRemoteUsageStats struct {
 	TotalRecharged  float64 `json:"total_recharged"`
 	OrderRecharged  float64 `json:"order_recharged"`
 	RedeemRecharged float64 `json:"redeem_recharged"`
-	// TotalConsumed is derived from lifetime funding minus the current balance;
-	// it intentionally does not use the retention-limited usage dashboard cost.
-	TotalConsumed            float64 `json:"total_consumed"`
-	TotalRequests            int64   `json:"total_requests"`
-	TotalInputTokens         int64   `json:"total_input_tokens"`
-	TotalOutputTokens        int64   `json:"total_output_tokens"`
-	TotalCacheCreationTokens int64   `json:"total_cache_creation_tokens"`
-	TotalCacheReadTokens     int64   `json:"total_cache_read_tokens"`
-	TotalTokens              int64   `json:"total_tokens"`
-	TotalCost                float64 `json:"total_cost"`
-	TotalActualCost          float64 `json:"total_actual_cost"`
-	TodayRequests            int64   `json:"today_requests"`
-	TodayInputTokens         int64   `json:"today_input_tokens"`
-	TodayOutputTokens        int64   `json:"today_output_tokens"`
-	TodayCacheCreationTokens int64   `json:"today_cache_creation_tokens"`
-	TodayCacheReadTokens     int64   `json:"today_cache_read_tokens"`
-	TodayTokens              int64   `json:"today_tokens"`
-	TodayCost                float64 `json:"today_cost"`
-	TodayActualCost          float64 `json:"today_actual_cost"`
-	AverageDurationMS        float64 `json:"average_duration_ms"`
-	CacheHitRate             float64 `json:"cache_hit_rate"`
-	CacheHitRateAvailable    bool    `json:"cache_hit_rate_available"`
-	CacheHitRateError        *string `json:"cache_hit_rate_error,omitempty"`
-	FundingSummaryAvailable  bool    `json:"funding_summary_available"`
-	FundingSummarySource     string  `json:"funding_summary_source"`
-	FundingSummaryError      *string `json:"funding_summary_error,omitempty"`
-	DashboardAvailable       bool    `json:"dashboard_available"`
-	DashboardError           *string `json:"dashboard_error,omitempty"`
+	// TotalConsumed uses the upstream lifetime counter when available, otherwise
+	// lifetime funding minus balance; never a retention-limited usage dashboard.
+	TotalConsumed               float64 `json:"total_consumed"`
+	TotalRequests               int64   `json:"total_requests"`
+	TotalInputTokens            int64   `json:"total_input_tokens"`
+	TotalOutputTokens           int64   `json:"total_output_tokens"`
+	TotalCacheCreationTokens    int64   `json:"total_cache_creation_tokens"`
+	TotalCacheReadTokens        int64   `json:"total_cache_read_tokens"`
+	TotalTokens                 int64   `json:"total_tokens"`
+	TotalCost                   float64 `json:"total_cost"`
+	TotalActualCost             float64 `json:"total_actual_cost"`
+	TodayRequests               int64   `json:"today_requests"`
+	TodayInputTokens            int64   `json:"today_input_tokens"`
+	TodayOutputTokens           int64   `json:"today_output_tokens"`
+	TodayCacheCreationTokens    int64   `json:"today_cache_creation_tokens"`
+	TodayCacheReadTokens        int64   `json:"today_cache_read_tokens"`
+	TodayTokens                 int64   `json:"today_tokens"`
+	TodayCost                   float64 `json:"today_cost"`
+	TodayActualCost             float64 `json:"today_actual_cost"`
+	TodayEstimatedUpstreamCost  float64 `json:"today_estimated_upstream_cost"`
+	TodayEstimatedCostAvailable bool    `json:"today_estimated_cost_available"`
+	AverageDurationMS           float64 `json:"average_duration_ms"`
+	CacheHitRate                float64 `json:"cache_hit_rate"`
+	CacheHitRateAvailable       bool    `json:"cache_hit_rate_available"`
+	CacheHitRateError           *string `json:"cache_hit_rate_error,omitempty"`
+	FundingSummaryAvailable     bool    `json:"funding_summary_available"`
+	FundingSummarySource        string  `json:"funding_summary_source"`
+	FundingSummaryError         *string `json:"funding_summary_error,omitempty"`
+	DashboardAvailable          bool    `json:"dashboard_available"`
+	DashboardError              *string `json:"dashboard_error,omitempty"`
 }
 
 // ProviderLocalUsageReader is an optional local-only fallback for upstreams
@@ -1215,21 +1239,23 @@ type ProviderLocalUsageReader interface {
 }
 
 type ProviderLocalUsage struct {
-	TotalRequests            int64
-	TotalInputTokens         int64
-	TotalOutputTokens        int64
-	TotalCacheCreationTokens int64
-	TotalCacheReadTokens     int64
-	TotalTokens              int64
-	TotalActualCost          float64
-	TodayRequests            int64
-	TodayInputTokens         int64
-	TodayOutputTokens        int64
-	TodayCacheCreationTokens int64
-	TodayCacheReadTokens     int64
-	TodayTokens              int64
-	TodayActualCost          float64
-	AverageDurationMS        float64
+	TotalRequests               int64
+	TotalInputTokens            int64
+	TotalOutputTokens           int64
+	TotalCacheCreationTokens    int64
+	TotalCacheReadTokens        int64
+	TotalTokens                 int64
+	TotalActualCost             float64
+	TodayRequests               int64
+	TodayInputTokens            int64
+	TodayOutputTokens           int64
+	TodayCacheCreationTokens    int64
+	TodayCacheReadTokens        int64
+	TodayTokens                 int64
+	TodayActualCost             float64
+	TodayEstimatedUpstreamCost  float64
+	TodayEstimatedCostAvailable bool
+	AverageDurationMS           float64
 }
 
 const (
@@ -1281,7 +1307,7 @@ func (s *Sub2APIProviderService) GetRemoteOverview(ctx context.Context, id int64
 		)
 	}
 	if s.accountRepo != nil {
-		accounts, accountsErr := s.accountRepo.ListByProviderID(ctx, id)
+		accounts, accountsErr := listProviderAccountsForProfit(ctx, s.accountRepo, id)
 		if accountsErr == nil {
 			accountIDs := make([]int64, 0, len(accounts))
 			for _, account := range accounts {
@@ -1305,6 +1331,7 @@ func (s *Sub2APIProviderService) GetRemoteOverview(ctx context.Context, id int64
 		}
 	}
 	storeRemoteOverviewSuccess(ctx, s.remoteOverviewCache, overview)
+	applyProviderRemoteFreshness(overview, time.Now())
 	return overview, nil
 }
 
@@ -1318,7 +1345,9 @@ func localUsageSnapshot(local ProviderLocalUsage) *Sub2APIProviderRemoteUsageSta
 		TodayInputTokens: local.TodayInputTokens, TodayOutputTokens: local.TodayOutputTokens,
 		TodayCacheCreationTokens: local.TodayCacheCreationTokens, TodayCacheReadTokens: local.TodayCacheReadTokens,
 		TodayTokens: local.TodayTokens, TodayActualCost: local.TodayActualCost,
-		AverageDurationMS: local.AverageDurationMS, DashboardAvailable: true,
+		TodayEstimatedUpstreamCost:  local.TodayEstimatedUpstreamCost,
+		TodayEstimatedCostAvailable: local.TodayEstimatedCostAvailable,
+		AverageDurationMS:           local.AverageDurationMS, DashboardAvailable: true,
 	}
 }
 
@@ -1343,7 +1372,18 @@ func collectSub2APIProviderRemoteOverview(ctx context.Context, providerID int64,
 	// The dashboard route is optional for older upstreams. Keep the wallet and
 	// group snapshot usable if that route is unavailable, while exposing the
 	// reason so the UI can distinguish "no usage yet" from "not supported".
-	funding, fundingSource, fundingErr := client.GetUserFundingSummaryWithFallback(ctx, profile.TotalRecharged)
+	var funding sub2api.UserFundingSummary
+	var fundingSource string
+	var fundingErr error
+	if profile.FundingSummarySource != "" {
+		// New API supplies balance and lifetime consumption in one wallet
+		// response. Their sum is the credited quota, including gifts/redemptions;
+		// order/redemption subtotals remain unknown rather than fabricated.
+		funding.TotalRecharged = profile.TotalRecharged
+		fundingSource = profile.FundingSummarySource
+	} else {
+		funding, fundingSource, fundingErr = client.GetUserFundingSummaryWithFallback(ctx, profile.TotalRecharged)
+	}
 	stats, statsErr := client.GetUserDashboardStats(ctx)
 	now := attemptedAt.In(time.Local)
 	trendStartDate := now.Add(-24 * time.Hour).Format("2006-01-02")
@@ -1434,9 +1474,9 @@ func collectSub2APIProviderRemoteOverview(ctx context.Context, providerID int64,
 	return result, nil
 }
 
-// GetCachedRemoteOverviews combines cached remote assets with current local
+// GetCachedRemoteOverviews combines cached remote assets with precomputed local
 // request profit and usage. Local statistics remain readable without a remote
-// asset snapshot. This method never triggers upstream traffic.
+// asset snapshot. Reads never wait for aggregation or trigger upstream traffic.
 func (s *Sub2APIProviderService) GetCachedRemoteOverviews(ctx context.Context, providerIDs []int64) ([]*Sub2APIProviderRemoteOverview, error) {
 	if len(providerIDs) == 0 {
 		return []*Sub2APIProviderRemoteOverview{}, nil
@@ -1449,39 +1489,26 @@ func (s *Sub2APIProviderService) GetCachedRemoteOverviews(ctx context.Context, p
 		}
 		byProviderID = cached
 	}
-	now := time.Now().UTC()
+	localEnabled := s.accountRepo != nil && s.usageRepo != nil
+	if localEnabled {
+		// A cold or stale cache starts one background refresh. An administrator
+		// opening this page must never wait for historical aggregation.
+		_ = s.refreshLocalStatistics(ctx, true)
+	}
 	result := make([]*Sub2APIProviderRemoteOverview, 0, len(providerIDs))
 	for _, providerID := range providerIDs {
 		overview := byProviderID[providerID]
 		if overview != nil {
 			copy := *overview
 			overview = &copy
-		}
-		if s.accountRepo != nil && s.usageRepo != nil {
-			accounts, err := s.accountRepo.ListByProviderID(ctx, providerID)
-			if err != nil {
-				return nil, fmt.Errorf("read local provider accounts: %w", err)
-			}
-			if overview == nil {
-				overview = &Sub2APIProviderRemoteOverview{ProviderID: providerID, Groups: []Sub2APIProviderRemoteGroupRate{}}
-			}
-			if snapshots, ok := readProviderDailySnapshots(ctx, providerID, accounts, s.usageRepo, now); ok {
-				overview.LocalUsage = providerDailyUsageSnapshot(snapshots)
-				overview.Profit = providerDailyProfitSnapshot(accounts, snapshots, now)
-			} else if reader, ok := s.usageRepo.(ProviderLocalUsageReader); ok {
-				ids := make([]int64, 0, len(accounts))
-				for _, account := range accounts {
-					ids = append(ids, account.ID)
-				}
-				if usage, err := reader.GetProviderLocalUsage(ctx, ids, time.Time{}, now); err == nil {
-					overview.LocalUsage = localUsageSnapshot(usage)
-				}
-				overview.Profit = collectProviderProfitSnapshot(ctx, accounts, s.usageRepo, now)
-			} else {
-				overview.Profit = collectProviderProfitSnapshot(ctx, accounts, s.usageRepo, now)
-			}
+		} else if localEnabled {
+			overview = &Sub2APIProviderRemoteOverview{ProviderID: providerID, Groups: []Sub2APIProviderRemoteGroupRate{}}
 		}
 		if overview != nil {
+			applyProviderRemoteFreshness(overview, time.Now())
+			if localEnabled {
+				s.applyCachedLocalStatistics(overview)
+			}
 			result = append(result, overview)
 		}
 	}

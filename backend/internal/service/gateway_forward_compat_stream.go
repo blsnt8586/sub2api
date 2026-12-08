@@ -37,8 +37,9 @@ type anthropicCompatStream struct {
 	// clientGone 是请求 ctx 的 Done，客户端断开后为 nil。
 	clientGone <-chan struct{}
 
-	clientDisconnected bool
-	sawMessageStart    bool
+	clientDisconnected    bool
+	sawMessageStart       bool
+	semanticOutputStarted bool
 	// sawTerminal 表示上游已发出 message_stop、带 stop_reason 的 message_delta 或 [DONE]。
 	sawTerminal bool
 	// upstreamErr* 记录上游流内的 error 事件；收到后调用方结束读取。
@@ -47,6 +48,7 @@ type anthropicCompatStream struct {
 	upstreamErrPayload string
 	// readErr 是上游流结束的原因（io.EOF、读错误或 errAnthropicNativeStreamIdle）。
 	readErr error
+	managed bool
 }
 
 // anthropicCompatStreamFailure 描述客户端在线时上游流未正常结束的原因：
@@ -75,6 +77,7 @@ func newAnthropicCompatStream(cfg *config.Config, c *gin.Context, resp *http.Res
 	}
 	if c.Request != nil {
 		stream.clientGone = c.Request.Context().Done()
+		stream.managed = UsesProviderAccountFailover(c.Request.Context(), nil)
 	}
 	return stream
 }
@@ -145,6 +148,9 @@ func (st *anthropicCompatStream) nextLine() (string, bool) {
 // observe 记录决定收尾方式的上游事件。收到上游 error 事件时关闭上游 body，
 // 调用方不再处理该事件并结束读取。
 func (st *anthropicCompatStream) observe(event *apicompat.AnthropicStreamEvent, payload string) {
+	if event.Type != "" && event.Type != "ping" && event.Type != "error" {
+		st.semanticOutputStarted = true
+	}
 	switch event.Type {
 	case "message_start":
 		st.sawMessageStart = true
@@ -186,7 +192,7 @@ func (st *anthropicCompatStream) failure() *anthropicCompatStreamFailure {
 		}
 	case errors.Is(st.readErr, errAnthropicNativeStreamIdle):
 		return &anthropicCompatStreamFailure{
-			err:     errAnthropicNativeStreamIdle,
+			err:     &anthropicStreamError{cause: errAnthropicNativeStreamIdle},
 			errType: "stream_timeout",
 			message: fmt.Sprintf("upstream stream idle for %s", st.pump.interval),
 		}
@@ -198,39 +204,109 @@ func (st *anthropicCompatStream) failure() *anthropicCompatStreamFailure {
 		}
 	case st.readErr != nil && !errors.Is(st.readErr, io.EOF):
 		return &anthropicCompatStreamFailure{
-			err:     fmt.Errorf("stream usage incomplete: %w", st.readErr),
+			err: &anthropicStreamError{
+				cause:            fmt.Errorf("stream usage incomplete: %w", st.readErr),
+				clientDisconnect: st.clientDisconnected || errors.Is(st.readErr, context.Canceled) || errors.Is(st.readErr, context.DeadlineExceeded),
+			},
 			errType: "stream_read_error",
 			message: "upstream stream disconnected: " + sanitizeStreamError(st.readErr),
 		}
-	case st.sawMessageStart:
+	default:
+		if !st.sawMessageStart && errors.Is(st.readErr, io.EOF) && !st.managed {
+			return nil
+		}
 		return &anthropicCompatStreamFailure{
-			err:     errors.New("stream usage incomplete: missing terminal event"),
+			err:     &anthropicStreamError{cause: errAnthropicStreamMissingTerminal},
 			errType: "stream_incomplete",
 			message: "upstream stream ended without a terminal event",
 		}
-	default:
-		return nil
 	}
 }
 
+func bufferedAnthropicFailure(c *gin.Context, st *anthropicCompatStream, failure *anthropicCompatStreamFailure, usage *ClaudeUsage) error {
+	managed := c != nil && c.Request != nil && UsesProviderAccountFailover(c.Request.Context(), nil)
+	var sseErr *sseStreamErrorEventError
+	isSSEError := errors.As(failure.err, &sseErr)
+	modelUnavailable := isSSEError && IsUpstreamModelUnavailableError(&Account{Platform: PlatformAnthropic}, http.StatusBadRequest, []byte(sseErr.RawData))
+	if (!managed && !modelUnavailable) || errors.Is(failure.err, context.Canceled) || errors.Is(failure.err, context.DeadlineExceeded) {
+		return failure.err
+	}
+	if !st.semanticOutputStarted && !usage.hasObservedTokens() && !c.Writer.Written() {
+		if isSSEError {
+			return newAnthropicStreamEventFailover(sseErr.RawData, http.StatusBadGateway)
+		}
+		return &UpstreamFailoverError{StatusCode: http.StatusBadGateway}
+	}
+	if isSSEError {
+		return newAnthropicStreamEventError(sseErr.RawData, anthropicCompatStreamEventStatus(sseErr.RawData, st.semanticOutputStarted))
+	}
+	return failure.err
+}
+
 // finishAnthropicCompatStreamFailure 按失败原因收尾，返回交给调用方的结果与错误。
-// 上游流内 error 事件与 /v1/messages 一致：不计费，返回 sseStreamErrorEventError
-// 由调用方转为 UpstreamFailoverError；尚未向客户端写出内容时不写终止错误，由
-// handler 换号重试。其余失败写出终止错误，并带上已观测到的 usage；未观测到任何
-// usage 时结果为 nil。
-func finishAnthropicCompatStreamFailure(c *gin.Context, writerSizeBeforeStream int, failure *anthropicCompatStreamFailure, result *ForwardResult, writeFailure func()) (*ForwardResult, error) {
+// 已观测到的 usage 始终保留；尚无输出和用量时交由 handler 内部换号。
+// 流内 error 的语义分类由调用方处理，已提交请求不会重放。
+func finishAnthropicCompatStreamFailure(c *gin.Context, writerSizeBeforeStream int, semanticOutputStarted bool, failure *anthropicCompatStreamFailure, result *ForwardResult, writeFailure func()) (*ForwardResult, error) {
+	managed := c != nil && c.Request != nil && UsesProviderAccountFailover(c.Request.Context(), nil)
+	bytesWritten := c.Writer.Size() != writerSizeBeforeStream
+	committed := semanticOutputStarted || (result != nil && result.Usage.hasObservedTokens())
 	var sseErr *sseStreamErrorEventError
 	if errors.As(failure.err, &sseErr) {
-		if c.Writer.Size() != writerSizeBeforeStream {
+		modelUnavailable := IsUpstreamModelUnavailableError(&Account{Platform: PlatformAnthropic}, http.StatusBadRequest, []byte(sseErr.RawData))
+		if (managed || modelUnavailable) && !committed && !bytesWritten {
+			return nil, newAnthropicStreamEventFailover(sseErr.RawData, http.StatusBadGateway)
+		}
+		if bytesWritten {
 			writeFailure()
+		}
+		if managed || modelUnavailable {
+			return committedUsageResult(result), newAnthropicStreamEventError(sseErr.RawData, anthropicCompatStreamEventStatus(sseErr.RawData, semanticOutputStarted))
 		}
 		return nil, failure.err
 	}
-	writeFailure()
-	if !result.Usage.hasObservedTokens() {
-		return nil, failure.err
+	if errors.Is(failure.err, context.Canceled) || errors.Is(failure.err, context.DeadlineExceeded) {
+		writeFailure()
+		return committedUsageResult(result), &anthropicStreamError{cause: failure.err, clientDisconnect: true}
 	}
-	return result, failure.err
+	if managed && !committed && !bytesWritten {
+		return nil, &UpstreamFailoverError{StatusCode: http.StatusBadGateway}
+	}
+	writeFailure()
+	if managed {
+		return committedUsageResult(result), &anthropicStreamError{cause: failure.err, healthFailure: true}
+	}
+	return committedUsageResult(result), failure.err
+}
+
+func committedUsageResult(result *ForwardResult) *ForwardResult {
+	if result == nil || !result.Usage.hasObservedTokens() {
+		return nil
+	}
+	return result
+}
+
+func anthropicCompatStreamEventStatus(raw string, semanticOutputStarted bool) int {
+	if gjson.Get(raw, "error.type").String() == "overloaded_error" {
+		if !semanticOutputStarted {
+			return 529
+		}
+		return http.StatusServiceUnavailable
+	}
+	if anthropicCompatStreamEventIsTransient(raw) {
+		return http.StatusBadGateway
+	}
+	return http.StatusForbidden
+}
+
+func anthropicCompatStreamEventIsTransient(raw string) bool {
+	switch gjson.Get(raw, "error.type").String() {
+	case "overloaded_error", "api_error", "stream_read_error", "stream_timeout",
+		"stream_incomplete", "upstream_disconnected", "upstream_http2_stream_error",
+		"upstream_stream_read_error", "upstream_stream_truncated":
+		return true
+	default:
+		return false
+	}
 }
 
 // writeAnthropicCompatCCStreamFailure 向 Chat Completions 流写出终止错误帧，

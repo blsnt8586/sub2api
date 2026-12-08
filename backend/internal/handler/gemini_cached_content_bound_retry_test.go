@@ -25,16 +25,18 @@ const (
 // boundRetryUpstream 前 failures 次请求返回 failStatus（默认 429），之后返回成功的生成响应。
 type boundRetryUpstream struct {
 	service.HTTPUpstream
-	mu         sync.Mutex
-	failures   int
-	failStatus int
-	bodies     []string
+	mu            sync.Mutex
+	failures      int
+	failStatus    int
+	bodies        []string
+	healthTracked bool
 }
 
 func (u *boundRetryUpstream) Do(req *http.Request, _ string, _ int64, _ int) (*http.Response, error) {
 	raw, _ := io.ReadAll(req.Body)
 	u.mu.Lock()
 	u.bodies = append(u.bodies, string(raw))
+	u.healthTracked = service.WithProviderRequestHealth(req.Context()) == req.Context()
 	n := len(u.bodies)
 	u.mu.Unlock()
 	header := http.Header{"Content-Type": []string{"application/json"}}
@@ -93,6 +95,20 @@ func TestGeminiV1BetaModels_BoundCachePoolModeRetriesUpstream429(t *testing.T) {
 	require.Len(t, bodies, 2, "429 后在持有缓存的账号上重试一次")
 	for _, body := range bodies {
 		require.Contains(t, body, `"cachedContents/up1"`, "每次重试都引用上游缓存名")
+	}
+}
+
+func TestGeminiV1BetaModels_NativeGenerationTracksProviderHealth(t *testing.T) {
+	upstream := &boundRetryUpstream{failures: 1, failStatus: http.StatusBadGateway}
+	env := newBoundRetryEnv(t, upstream, 502)
+	rec := env.generateWithCache()
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	upstream.mu.Lock()
+	tracked := upstream.healthTracked
+	upstream.mu.Unlock()
+	require.True(t, tracked, "native generation must carry health tracking through upstream forwarding")
+	for _, body := range upstream.requestBodies() {
+		require.Contains(t, body, "cachedContents/up1", "explicit cache ownership remains pinned to its account")
 	}
 }
 

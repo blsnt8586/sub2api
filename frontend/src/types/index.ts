@@ -227,6 +227,8 @@ export interface PublicSettings {
   tencent_captcha_app_id?: string
   tencent_captcha_region?: string
   passkey_enabled?: boolean
+  /** Per-game user-facing catalog visibility; missing entries default visible. */
+  token_park_visible_games?: Record<string, boolean>
   turnstile_site_key: string
   aliyun_captcha_enabled?: boolean
   aliyun_captcha_scene_id?: string
@@ -661,11 +663,15 @@ export interface Group {
   updated_at: string
 }
 
+export type AnthropicCacheTTL = '' | '5m' | '1h'
+
 export interface AdminGroup extends Group {
   // 管理端的 name / description 始终是原字段，各语言译文另放在 i18n 里
   i18n?: GroupI18n
   force_openai_fast: boolean
   force_openai_ultrafast: boolean
+  require_stream?: boolean
+  anthropic_cache_ttl?: AnthropicCacheTTL
   free_openai_fast: boolean
   model_pricing: import('@/api/admin/channels').ChannelModelPricing[]
   // 分组利润控制（openai/anthropic/gemini/grok/antigravity 分组可启用；margin/buffer 为小数存储）。
@@ -874,6 +880,8 @@ export interface CreateGroupRequest {
   long_context_pricing_enabled?: boolean
   force_openai_fast?: boolean
   force_openai_ultrafast?: boolean
+  require_stream?: boolean
+  anthropic_cache_ttl?: AnthropicCacheTTL
   free_openai_fast?: boolean
   model_pricing?: import('@/api/admin/channels').ChannelModelPricing[]
   canvas_model_pricing?: ModelPricingConfig | null
@@ -946,6 +954,8 @@ export interface UpdateGroupRequest {
   long_context_pricing_enabled?: boolean
   force_openai_fast?: boolean
   force_openai_ultrafast?: boolean
+  require_stream?: boolean
+  anthropic_cache_ttl?: AnthropicCacheTTL
   free_openai_fast?: boolean
   model_pricing?: import('@/api/admin/channels').ChannelModelPricing[]
   canvas_model_pricing?: ModelPricingConfig | null
@@ -1335,6 +1345,8 @@ export interface GrokModelDiagnostics {
 }
 
 export interface Account {
+  provider_id?: number | null
+  provider_health?: { provider_name: string; state: 'enabled' | 'disabled' | 'unconfigured' | 'unavailable' | 'unknown'; account_failure_users?: number; window_seconds?: number }
   id: number
   name: string
   notes?: string | null
@@ -1901,6 +1913,7 @@ export interface UsageLog {
   api_key_id: number
   account_id: number | null
   request_id: string
+  session_id?: string | null
   model: string
   /** Final response model; only present for user rows when the channel enables expose_response_model. */
   response_model?: string | null

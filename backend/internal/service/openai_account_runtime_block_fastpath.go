@@ -93,15 +93,20 @@ func isOpenAIAccount(account *Account) bool {
 // handleOpenAIAccountUpstreamError expects canonicalModel to be the model used
 // for scheduling after applying account mapping exactly once.
 func (s *OpenAIGatewayService) handleOpenAIAccountUpstreamError(ctx context.Context, account *Account, statusCode int, headers http.Header, responseBody []byte, canonicalModel ...string) bool {
-	// An explicitly selected Account Management custom error code is an
-	// account-level decision. Apply it before protocol-specific shortcuts such
-	// as model-not-found or image capability handling, and carry the match to
-	// API-key smart-group observation even when the rate-limit service is absent.
+	if account != nil && account.IsOpenAICompatible() && IsOpenAICompatibleRouteNotFound(statusCode, responseBody) && !isConfiguredCustomAccountError(account, statusCode) {
+		return false // Ambiguous route evidence must not poison a model or the account.
+	}
+	// Monitored 5xx errors use user isolation before custom account policies.
+	// Other explicit custom codes retain precedence over protocol shortcuts and
+	// carry the match to API-key smart-group observation.
 	if isConfiguredCustomAccountError(account, statusCode) {
-		MarkOpsCustomAccountError(ctx, account.ID, statusCode)
 		if s != nil && s.rateLimitService != nil {
+			if s.rateLimitService.usesProviderUserHealth(ctx, account, statusCode) {
+				return s.rateLimitService.HandleUpstreamError(ctx, account, statusCode, headers, responseBody, canonicalModel...)
+			}
 			return s.rateLimitService.HandleUpstreamError(ctx, account, statusCode, headers, responseBody)
 		}
+		MarkOpsCustomAccountError(ctx, account.ID, statusCode)
 		return true
 	}
 	if account != nil && account.Platform == PlatformGrok && isGrokContentPolicyRejection(statusCode, responseBody) {

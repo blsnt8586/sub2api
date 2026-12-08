@@ -103,6 +103,27 @@ func TestSettingService_GetPublicSettings_ExposesCompactHomeEnabled(t *testing.T
 	require.False(t, missingSettings.CompactHomeEnabled)
 }
 
+func TestSettingService_TokenParkVisibleGamesReachPublicSettingsAndInjection(t *testing.T) {
+	repo := &settingPublicRepoStub{values: map[string]string{
+		SettingKeyTokenParkVisibleGames: `{"farm":false}`,
+	}}
+	svc := NewSettingService(repo, &config.Config{})
+
+	settings, err := svc.GetPublicSettings(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, map[string]bool{"miner": true, "ocean": true, "tower": true, "farm": false, "guga": true}, settings.TokenParkVisibleGames)
+
+	injected, err := svc.GetPublicSettingsForInjection(context.Background())
+	require.NoError(t, err)
+	payload, ok := injected.(*PublicSettingsInjectionPayload)
+	require.True(t, ok)
+	require.Equal(t, settings.TokenParkVisibleGames, payload.TokenParkVisibleGames)
+
+	defaults, err := NewSettingService(&settingPublicRepoStub{values: map[string]string{}}, &config.Config{}).GetPublicSettings(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, map[string]bool{"miner": true, "ocean": true, "tower": true, "farm": true, "guga": true}, defaults.TokenParkVisibleGames)
+}
+
 func TestSettingService_ChannelMonitorHideThroughputDefaultsToPrivate(t *testing.T) {
 	missing := NewSettingService(&settingPublicRepoStub{values: map[string]string{}}, &config.Config{}).GetChannelMonitorRuntime(context.Background())
 	require.True(t, missing.HideThroughput)

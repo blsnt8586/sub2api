@@ -380,6 +380,29 @@ func TestOpenAIGatewayService_GenerateSessionHash_Priority(t *testing.T) {
 	}
 }
 
+func TestOpenAIGatewayService_GenerateResponsesSessionHashUsesPreviousResponseFallback(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	svc := &OpenAIGatewayService{}
+
+	firstTurn := []byte(`{"model":"gpt-6.1-sol","previous_response_id":"resp_chain_a","input":"first retry"}`)
+	secondTurn := []byte(`{"model":"gpt-6.1-sol","previous_response_id":"resp_chain_a","input":"second retry with different content"}`)
+	otherChain := []byte(`{"model":"gpt-6.1-sol","previous_response_id":"resp_chain_b","input":"second retry with different content"}`)
+
+	firstHash := svc.GenerateResponsesSessionHash(c, firstTurn)
+	require.NotEmpty(t, firstHash)
+	require.Equal(t, firstHash, svc.GenerateResponsesSessionHash(c, secondTurn), "the same previous response must retain the health scope as input changes")
+	require.NotEqual(t, firstHash, svc.GenerateResponsesSessionHash(c, otherChain), "different response chains must remain isolated")
+
+	c.Request.Header.Set("session-id", "explicit-client-session")
+	require.Equal(t,
+		svc.GenerateResponsesSessionHash(c, firstTurn),
+		svc.GenerateResponsesSessionHash(c, otherChain),
+		"explicit client session identity must take precedence over previous_response_id",
+	)
+}
+
 func TestOpenAIGatewayService_ClientSessionHeaderPriority(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()
@@ -1121,7 +1144,7 @@ func TestOpenAISelectAccountWithLoadAwareness_StickyOutsideGroupClearsSession(t 
 	}
 }
 
-func TestOpenAISelectAccountForModelWithExclusions_NoModelSupport(t *testing.T) {
+func TestOpenAISelectAccountForModelWithExclusions_MappingMissIsFiltered(t *testing.T) {
 	repo := stubOpenAIAccountRepo{
 		accounts: []Account{
 			{
@@ -1141,15 +1164,8 @@ func TestOpenAISelectAccountForModelWithExclusions_NoModelSupport(t *testing.T) 
 	}
 
 	acc, err := svc.SelectAccountForModelWithExclusions(context.Background(), nil, "", "gpt-4", nil)
-	if err == nil {
-		t.Fatalf("expected error for unsupported model")
-	}
-	if acc != nil {
-		t.Fatalf("expected nil account for unsupported model")
-	}
-	if !strings.Contains(err.Error(), "supporting model") {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	require.Error(t, err)
+	require.Nil(t, acc)
 }
 
 func TestOpenAISelectAccountWithLoadAwareness_LoadBatchErrorFallback(t *testing.T) {

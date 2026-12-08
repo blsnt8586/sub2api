@@ -24,7 +24,7 @@ func TestHybridObserveUsesAccountThresholdsAndFreshEvidence(t *testing.T) {
 	now := time.Now().UTC()
 	p := DefaultProviderAccountHealthPolicy()
 	require.Equal(t, 25000, p.DegradedLatencyMS)
-	require.Equal(t, 2, p.FailureThreshold)
+	require.Equal(t, 1, p.FailureThreshold)
 	require.Equal(t, 3, p.AccountFailureThreshold)
 	require.Equal(t, 2, p.DegradedThreshold)
 	require.Equal(t, 5, p.AccountDegradedThreshold)
@@ -45,12 +45,12 @@ func TestHybridObserveUsesAccountThresholdsAndFreshEvidence(t *testing.T) {
 		{"no traffic", nil, 3, false},
 		{"one failure waits with default", []providerPassiveRequest{failure(1, 1)}, 3, false},
 		{"two failures for one user do not quarantine account", []providerPassiveRequest{failure(1, 1), failure(1, 2)}, 3, false},
-		{"three failures for one user quarantine account", []providerPassiveRequest{failure(1, 1), failure(1, 2), failure(1, 3)}, 3, true},
+		{"three failures for one user only isolate that user", []providerPassiveRequest{failure(1, 1), failure(1, 2), failure(1, 3)}, 3, false},
 		{"three failures for different users quarantine account", []providerPassiveRequest{failure(1, 1), failure(2, 2), failure(3, 3)}, 3, true},
 		{"custom threshold waits", []providerPassiveRequest{failure(1, 1), failure(1, 2), failure(1, 3)}, 4, false},
-		{"success does not erase account failures", []providerPassiveRequest{failure(1, 4), failure(1, 3), {UserID: 1, RequestID: "ok", At: now.Add(-2 * time.Second), Latency: &fast}, failure(1, 1)}, 3, true},
+		{"success does not erase account failures", []providerPassiveRequest{failure(2, 4), failure(3, 3), {UserID: 1, RequestID: "ok", At: now.Add(-2 * time.Second), Latency: &fast}, failure(1, 1)}, 3, true},
 		{"single timeout does not quarantine", []providerPassiveRequest{{UserID: 1, RequestID: "slow", At: now.Add(-time.Second), Latency: &slow}}, 3, false},
-		{"three timeouts quarantine", []providerPassiveRequest{{UserID: 1, RequestID: "slow-1", At: now.Add(-3 * time.Second), Latency: &slow}, {UserID: 1, RequestID: "slow-2", At: now.Add(-2 * time.Second), Latency: &slow}, {UserID: 1, RequestID: "slow-3", At: now.Add(-time.Second), Latency: &slow}}, 3, true},
+		{"three timeouts quarantine", []providerPassiveRequest{{UserID: 1, RequestID: "slow-1", At: now.Add(-3 * time.Second), Latency: &slow}, {UserID: 2, RequestID: "slow-2", At: now.Add(-2 * time.Second), Latency: &slow}, {UserID: 3, RequestID: "slow-3", At: now.Add(-time.Second), Latency: &slow}}, 3, true},
 		{"old failures ignored", []providerPassiveRequest{failure(1, 301), failure(1, 302), failure(1, 303)}, 3, false},
 	}
 	for _, tc := range cases {
@@ -73,6 +73,11 @@ func TestHybridObserveUsesAccountThresholdsAndFreshEvidence(t *testing.T) {
 func TestHybridPolicyValidation(t *testing.T) {
 	p := DefaultProviderAccountHealthPolicy()
 	require.NoError(t, p.Validate())
+	for _, limit := range []int{0, -1, 99, 600001} {
+		invalid := p
+		invalid.FirstOutputTimeoutMS = limit
+		require.Error(t, invalid.Validate())
+	}
 	require.Equal(t, 1, p.TimelineBucketMinutes)
 	for _, minutes := range []int{0, 7, 61} {
 		invalid := p
@@ -95,7 +100,7 @@ func TestHybridPolicyValidation(t *testing.T) {
 func TestHybridDegradedPolicyDefaultsAndRecoveryThreshold(t *testing.T) {
 	p := DefaultProviderAccountHealthPolicy()
 	// Older JSON adds the new controls without replacing a custom latency setting.
-	require.NoError(t, json.Unmarshal([]byte(`{"degraded_latency_ms":35000,"account_failure_threshold":7}`), &p))
+	require.NoError(t, json.Unmarshal([]byte(`{"degraded_latency_ms":35000,"timeout_ms":45000,"account_failure_threshold":7}`), &p))
 	require.Equal(t, 2, p.DegradedThreshold)
 	require.Equal(t, 5, p.AccountDegradedThreshold)
 	require.Equal(t, 7, p.AccountFailureThreshold)
@@ -119,16 +124,16 @@ func TestHybridObserveDegradationDoesNotFabricateFailures(t *testing.T) {
 	now := time.Now()
 	p := DefaultProviderAccountHealthPolicy()
 	h := ProviderAccountHealthState{Policy: p, ObserveSince: now.Add(-time.Hour)}
-	slow := 32000
+	slow := 28000
 	events := make([]providerPassiveRequest, 0, 5)
 	for i := 0; i < 5; i++ {
-		events = append(events, providerPassiveRequest{RequestID: fmt.Sprint(i), At: now.Add(-time.Duration(i+1) * time.Second), Latency: &slow})
+		events = append(events, providerPassiveRequest{UserID: int64(i + 1), RequestID: fmt.Sprint(i), At: now.Add(-time.Duration(i+1) * time.Second), Latency: &slow})
 	}
 	o, reason := hybridObserve(h, events[:4], now)
 	require.Empty(t, reason)
 	require.Equal(t, "degraded", o.Status)
 	o, reason = hybridObserve(h, events, now)
-	require.Contains(t, reason, "5 degraded requests")
+	require.Contains(t, reason, "5 distinct users with degraded requests")
 	require.Zero(t, o.Failures, "successful slow responses stay successful in usage metrics")
 	_, reason = hybridObserve(h, append(events[:4], events[0]), now)
 	require.Empty(t, reason, "duplicate evidence must not count twice")
@@ -147,9 +152,11 @@ type hybridTestAccountRepo struct {
 }
 
 type providerHealthCacheSimulation struct {
-	seen     map[string]struct{}
-	failures int
-	degraded int
+	seen          map[string]struct{}
+	failedUsers   map[int64]struct{}
+	degradedUsers map[int64]struct{}
+	failures      int
+	degraded      int
 }
 
 func (c *providerHealthCacheSimulation) ObserveProviderRequestHealth(_ context.Context, e ProviderRequestHealthEvent) error {
@@ -160,15 +167,23 @@ func (c *providerHealthCacheSimulation) ObserveProviderRequestHealth(_ context.C
 		return nil
 	}
 	c.seen[e.RequestID] = struct{}{}
+	if c.failedUsers == nil {
+		c.failedUsers, c.degradedUsers = map[int64]struct{}{}, map[int64]struct{}{}
+	}
 	if e.Failed {
-		c.failures++
+		c.failedUsers[e.UserID] = struct{}{}
+		c.failures = len(c.failedUsers)
 	} else if e.Degraded {
-		c.degraded++
+		c.degradedUsers[e.UserID] = struct{}{}
+		c.degraded = len(c.degradedUsers)
 	}
 	return nil
 }
 func (*providerHealthCacheSimulation) ProviderSessionAvoidances(context.Context, string, time.Time) ([]ProviderSessionAvoidance, error) {
 	return nil, nil
+}
+func (*providerHealthCacheSimulation) ResolveProviderUserRotations(context.Context, string, []ProviderSessionAvoidance) error {
+	return nil
 }
 func (c *providerHealthCacheSimulation) ProviderRecentFailures(context.Context, int64, string, time.Time, int) (int, error) {
 	return c.failures, nil
@@ -203,9 +218,10 @@ func TestHybridHealthPostgresQuarantineRecoveryAndOwnership(t *testing.T) {
  error_message text DEFAULT '',status text DEFAULT 'active',schedulable boolean DEFAULT true,extra jsonb DEFAULT '{}'::jsonb,deleted_at timestamptz,
  temp_unschedulable_until timestamptz,temp_unschedulable_reason text DEFAULT '',updated_at timestamptz DEFAULT NOW());
  CREATE TEMP TABLE scheduler_outbox(event_type text,account_id bigint);
+ CREATE TEMP TABLE usage_logs(id bigserial,account_id bigint,api_key_id bigint,request_id text,created_at timestamptz,stream boolean,first_token_ms int,duration_ms int);
  CREATE TEMP TABLE provider_account_hybrid_health(account_id bigint primary key,provider_id bigint,policy jsonb,revision bigint default 1,
  phase text default 'observing',observe_since timestamptz default NOW(),quarantine_token text default '',admin_generation text default '',reason text default '',
- recovery_successes int default 0,last_probe_at timestamptz,last_probe_status text default '',last_probe_latency_ms int,next_probe_at timestamptz,updated_at timestamptz default NOW());
+ recovery_successes int default 0,last_probe_at timestamptz,last_probe_status text default '',last_probe_latency_ms int,next_probe_at timestamptz,probe_failures int NOT NULL DEFAULT 0,probe_failure_class text NOT NULL DEFAULT '',updated_at timestamptz default NOW());
  INSERT INTO accounts(id,provider_id) VALUES(1,18),(2,18),(3,18),(4,18);`)
 	require.NoError(t, err)
 	s := &Sub2APIProviderProbeService{db: db, accountRepo: hybridTestAccountRepo{db: db}}
@@ -348,20 +364,25 @@ func TestHybridHealthPostgresQuarantineRecoveryAndOwnership(t *testing.T) {
 	account3 := &Account{ID: 3, ProviderID: &providerID}
 	healthCache := &providerHealthCacheSimulation{}
 	runtime := &ProviderRequestHealthService{db: db, cache: healthCache, policies: cache.New(time.Minute, time.Minute)}
-	makeFailure := func(requestID string) {
-		requestCtx := context.WithValue(ctx, ctxkey.UserID, int64(700))
+	makeFailure := func(userID int64, requestID string) {
+		requestCtx := context.WithValue(ctx, ctxkey.UserID, userID)
 		ginCtx, _ := gin.CreateTestContext(nil)
 		ginCtx.Request = httptest.NewRequest("POST", "/v1/messages", nil).WithContext(requestCtx)
 		ginCtx.Set("provider_health_request_nonce", requestID)
 		started := time.Now().UTC()
 		runtime.Observe(requestCtx, ginCtx, account3, 5, "same-session", started, false, true, nil, &UpstreamFailoverError{StatusCode: 502})
 	}
-	makeFailure("failure-1")
-	makeFailure("failure-1") // duplicate observation of one logical request
+	makeFailure(700, "failure-1")
+	makeFailure(700, "failure-1") // duplicate observation of one logical request
 	require.Equal(t, "observing", states()[3].Phase)
-	makeFailure("failure-2")
+	for i := 0; i < 10; i++ {
+		makeFailure(700, fmt.Sprintf("repeat-%d", i))
+	}
 	require.Equal(t, "observing", states()[3].Phase)
-	makeFailure("failure-3")
+	require.Equal(t, 1, healthCache.failures)
+	makeFailure(701, "failure-2")
+	require.Equal(t, "observing", states()[3].Phase)
+	makeFailure(702, "failure-3")
 	require.Equal(t, "recovering", states()[3].Phase)
 	require.NotEmpty(t, block(3))
 	require.Equal(t, 3, healthCache.failures)
@@ -372,8 +393,8 @@ func TestHybridHealthPostgresQuarantineRecoveryAndOwnership(t *testing.T) {
 	// from the existing error path. No HTTP output or billing is rewritten.
 	slowCache := &providerHealthCacheSimulation{}
 	slowRuntime := &ProviderRequestHealthService{db: db, cache: slowCache, policies: cache.New(time.Minute, time.Minute)}
-	makeSlow := func(requestID string) {
-		requestCtx := context.WithValue(ctx, ctxkey.UserID, int64(700))
+	makeSlow := func(userID int64, requestID string) {
+		requestCtx := context.WithValue(ctx, ctxkey.UserID, userID)
 		writer := httptest.NewRecorder()
 		ginCtx, _ := gin.CreateTestContext(writer)
 		ginCtx.Set("provider_health_request_nonce", requestID)
@@ -382,13 +403,13 @@ func TestHybridHealthPostgresQuarantineRecoveryAndOwnership(t *testing.T) {
 		require.Empty(t, writer.Body.String())
 	}
 	for i := 0; i < 4; i++ {
-		makeSlow(fmt.Sprintf("slow-%d", i))
+		makeSlow(int64(700+i), fmt.Sprintf("slow-%d", i))
 	}
-	makeSlow("slow-0")
+	makeSlow(700, "slow-0")
 	require.Equal(t, "observing", states()[4].Phase)
-	makeSlow("slow-4")
+	makeSlow(704, "slow-4")
 	require.Equal(t, "recovering", states()[4].Phase)
-	require.Contains(t, states()[4].Reason, "5 degraded requests")
+	require.Contains(t, states()[4].Reason, "5 distinct users with degraded requests")
 	require.Zero(t, slowCache.failures)
 	require.Equal(t, 5, slowCache.degraded)
 	require.WithinDuration(t, time.Now().Add(5*time.Minute), *states()[4].NextProbeAt, 2*time.Second)
@@ -493,6 +514,56 @@ func TestHybridHealthPostgresQuarantineRecoveryAndOwnership(t *testing.T) {
 	var count int
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT COUNT(*) FROM scheduler_outbox`).Scan(&count))
 	require.GreaterOrEqual(t, count, 4)
+}
+
+func TestProviderRecoveryPostgresRebindInvalidatesPendingProbe(t *testing.T) {
+	dsn := os.Getenv("PROVIDER_PASSIVE_TEST_DSN")
+	if dsn == "" {
+		t.Skip("requires PROVIDER_PASSIVE_TEST_DSN")
+	}
+	db, err := sql.Open("postgres", dsn)
+	require.NoError(t, err)
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	ctx := context.Background()
+	_, err = db.ExecContext(ctx, `CREATE TEMP TABLE accounts(id bigint PRIMARY KEY,provider_id bigint,provider_api_key_id bigint,remote_group_id bigint,
+ error_message text DEFAULT '',status text DEFAULT 'active',schedulable boolean DEFAULT true,extra jsonb DEFAULT '{}'::jsonb,deleted_at timestamptz,
+ temp_unschedulable_until timestamptz,temp_unschedulable_reason text DEFAULT '',updated_at timestamptz DEFAULT NOW());
+ CREATE TEMP TABLE scheduler_outbox(event_type text,account_id bigint);
+ CREATE TEMP TABLE provider_account_hybrid_health(account_id bigint PRIMARY KEY,provider_id bigint,policy jsonb,revision bigint DEFAULT 1,
+ phase text DEFAULT 'observing',observe_since timestamptz DEFAULT NOW(),quarantine_token text DEFAULT '',admin_generation text DEFAULT '',reason text DEFAULT '',
+ recovery_successes int DEFAULT 0,last_probe_at timestamptz,last_probe_status text DEFAULT '',last_probe_latency_ms int,next_probe_at timestamptz,probe_failures int NOT NULL DEFAULT 0,probe_failure_class text NOT NULL DEFAULT '',updated_at timestamptz DEFAULT NOW());
+ INSERT INTO accounts(id,provider_id,provider_api_key_id,remote_group_id,extra) VALUES(1,18,42,7,'{"sub2api_provider_account_binding_generation":"old"}');`)
+	require.NoError(t, err)
+	svc := &Sub2APIProviderProbeService{db: db}
+	require.NoError(t, svc.initializeAccountHealth(ctx, 18))
+	read := func() ProviderAccountHealthState {
+		t.Helper()
+		states, err := svc.accountHealthStates(ctx, 18)
+		require.NoError(t, err)
+		return states[1]
+	}
+	now, latency := time.Now().UTC(), 100
+	require.NoError(t, svc.enterHybridRecovery(ctx, read(), "incident", now))
+	pending := read()
+	require.Equal(t, "recovering", pending.Phase)
+	// A detach/rebind can return to exactly the same provider/key/group IDs.
+	_, err = db.ExecContext(ctx, `UPDATE accounts SET extra=jsonb_set(extra,'{sub2api_provider_account_binding_generation}','"new"') WHERE id=1`)
+	require.NoError(t, err)
+	require.NoError(t, svc.finishHybridRecoveryProbe(ctx, pending, true, &latency, "", now.Add(time.Minute)))
+	require.Zero(t, read().RecoverySuccesses, "old-binding probe success must not advance new-binding recovery")
+	require.NoError(t, svc.refreshHybridRecoveryIdentity(ctx, read()))
+	current := read()
+	require.Greater(t, current.Revision, pending.Revision)
+	require.NotEqual(t, pending.AdminGeneration, current.AdminGeneration)
+	require.Zero(t, current.RecoverySuccesses)
+	for i := 1; i <= current.Policy.RecoverySuccesses; i++ {
+		require.NoError(t, svc.finishHybridRecoveryProbe(ctx, read(), true, &latency, "", now.Add(time.Duration(i+1)*time.Minute)))
+	}
+	require.Equal(t, "observing", read().Phase)
+	var status string
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT status FROM accounts WHERE id=1`).Scan(&status))
+	require.Equal(t, StatusActive, status)
 }
 
 type hybridProbeRunnerStub struct {

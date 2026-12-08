@@ -246,6 +246,21 @@ func (s *OpenAIGatewayService) openAIFirstOutputTimeout(reasoningEffort string) 
 	return time.Duration(seconds) * time.Second
 }
 
+// Managed HTTP requests are guarded before exposing their response to adapters.
+func (s *OpenAIGatewayService) openAIHTTPFirstOutputTimeout(ctx context.Context, account *Account, effort string) time.Duration {
+	if s.rateLimitService.providerFirstOutputTimeout(ctx, account) > 0 {
+		return 0
+	}
+	return s.openAIFirstOutputTimeout(effort)
+}
+
+func (s *OpenAIGatewayService) openAIAccountFirstOutputTimeout(ctx context.Context, account *Account, effort string) time.Duration {
+	if timeout := s.rateLimitService.providerFirstOutputTimeout(ctx, account); timeout > 0 {
+		return timeout
+	}
+	return s.openAIFirstOutputTimeout(effort)
+}
+
 // newOpenAIFirstOutputTimeoutError records the timeout as an upstream attempt
 // and returns the failover error. proxyID/proxyName are supplied by the caller
 // because the same deadline is enforced over HTTP and WebSocket transports,

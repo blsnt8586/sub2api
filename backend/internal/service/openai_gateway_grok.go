@@ -115,7 +115,7 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 			return nil, buildErr
 		}
 
-		resp, err = s.doOpenAIUpstream(upstreamReq, proxyURL, account)
+		resp, err = s.doOpenAIUpstream(upstreamReq, proxyURL, account, c)
 		SetOpsLatencyMs(c, OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
 		if err != nil {
 			return nil, s.handleOpenAIUpstreamTransportError(ctx, c, account, err, false)
@@ -130,6 +130,9 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 		respBody := s.readUpstreamErrorBody(resp)
 		if resp.Body != nil {
 			_ = resp.Body.Close()
+		}
+		if failoverErr := grokModelUnavailableFailover(c, account, resp.StatusCode, resp.Header, respBody); failoverErr != nil {
+			return nil, failoverErr
 		}
 		invalidEncryptedContent := isGrokInvalidEncryptedContentResponse(resp.StatusCode, respBody)
 		if !invalidEncryptedContent && !isGrokCompactionReplayDecodeError(resp.StatusCode, respBody) {
@@ -160,6 +163,9 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 
 	if resp.StatusCode >= 400 {
 		respBody := s.readUpstreamErrorBody(resp)
+		if failoverErr := grokModelUnavailableFailover(c, account, resp.StatusCode, resp.Header, respBody); failoverErr != nil {
+			return nil, failoverErr
+		}
 		resp.Body = io.NopCloser(bytes.NewReader(respBody))
 		upstreamMsg := sanitizeUpstreamErrorMessage(extractUpstreamErrorMessage(respBody))
 		if upstreamMsg == "" {
@@ -2014,14 +2020,18 @@ func (s *OpenAIGatewayService) handleGrokAccountUpstreamError(ctx context.Contex
 	if s == nil || account == nil {
 		return
 	}
+	if IsUpstreamModelUnavailableError(account, statusCode, normalizeGrokModelUnavailableBody(responseBody)) {
+		return
+	}
 	// An explicitly configured custom error code is an administrator-defined
 	// account-level failure. Apply it before Grok's request-scoped content,
 	// billing, and model-capacity shortcuts so the real account state and the
 	// API-key smart-group failure counter stay consistent.
 	if isConfiguredCustomAccountError(account, statusCode) {
-		MarkOpsCustomAccountError(ctx, account.ID, statusCode)
 		if s.rateLimitService != nil {
 			s.rateLimitService.HandleUpstreamError(ctx, account, statusCode, headers, responseBody)
+		} else {
+			MarkOpsCustomAccountError(ctx, account.ID, statusCode)
 		}
 		return
 	}

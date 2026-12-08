@@ -404,6 +404,9 @@ func SanitizeOpsErrorBodyForQueue(raw string) (string, bool) {
 // SanitizeOpsUpstreamErrorsForQueue bounds and serializes attempt-level data
 // before the entry can consume asynchronous queue capacity.
 func SanitizeOpsUpstreamErrorsForQueue(entry *OpsInsertErrorLogInput) error {
+	if entry != nil {
+		captureOpsProviderErrorIdentifiers(entry)
+	}
 	return sanitizeOpsUpstreamErrors(entry)
 }
 
@@ -469,6 +472,11 @@ func (s *OpsService) prepareErrorLogInput(ctx context.Context, entry *OpsInsertE
 		return nil, false, nil
 	}
 
+	// Recheck the capture switch after the asynchronous queue delay.
+	if entry.SessionSnapshot != "" && !s.SessionCaptureEnabled(ctx) {
+		entry.SessionSnapshot = ""
+	}
+
 	// Ensure timestamps are always populated.
 	if entry.CreatedAt.IsZero() {
 		entry.CreatedAt = time.Now()
@@ -510,6 +518,8 @@ func (s *OpsService) prepareErrorLogInput(ctx context.Context, entry *OpsInsertE
 		}
 		break
 	}
+
+	captureOpsProviderErrorIdentifiers(entry)
 
 	// Sanitize + truncate error_body to avoid storing sensitive data.
 	if strings.TrimSpace(entry.ErrorBody) != "" {

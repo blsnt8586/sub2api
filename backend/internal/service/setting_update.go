@@ -99,6 +99,11 @@ func (s *SettingService) refreshCachedSettingsAfterWrite(ctx context.Context, se
 }
 
 func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, settings *SystemSettings) (map[string]string, error) {
+	if settings.CyberShrineReward != nil {
+		if err := settings.CyberShrineReward.validate(); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.validateDefaultSubscriptionGroups(ctx, settings.DefaultSubscriptions); err != nil {
 		return nil, err
 	}
@@ -160,6 +165,13 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 	}
 
 	updates := make(map[string]string)
+	if settings.CyberShrineReward != nil {
+		policy, err := json.Marshal(settings.CyberShrineReward)
+		if err != nil {
+			return nil, err
+		}
+		updates[SettingKeyCyberShrineReward] = string(policy)
+	}
 
 	// 注册设置
 	updates[SettingKeyRegistrationEnabled] = strconv.FormatBool(settings.RegistrationEnabled)
@@ -514,6 +526,11 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 		return nil, fmt.Errorf("marshal token park rewards: %w", err)
 	}
 	updates[SettingKeyTokenParkGameRewardsUSD] = string(tokenParkRewards)
+	tokenParkVisibleGames, err := json.Marshal(settings.TokenParkVisibleGames)
+	if err != nil {
+		return nil, fmt.Errorf("marshal token park visible games: %w", err)
+	}
+	updates[SettingKeyTokenParkVisibleGames] = string(tokenParkVisibleGames)
 	updates[SettingKeyOpenAILowUpstreamRatePriorityEnabled] = strconv.FormatBool(settings.OpenAILowUpstreamRatePriorityEnabled)
 	updates[SettingKeyOpenAIOAuthSchedulingRateMultiplier] = ""
 	if rate := settings.OpenAIOAuthSchedulingRateMultiplier; rate != nil {

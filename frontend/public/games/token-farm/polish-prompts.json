@@ -1,0 +1,28 @@
+{
+  "mode": "imagegen skill CLI fallback",
+  "model": "gpt-image-2.6",
+  "generated": "2026-11-12",
+  "prompts": [
+    {
+      "out": "meadow-source.png",
+      "prompt": "Use case: stylized-concept. Asset type: a seamless albedo ground texture for a premium cozy three-dimensional farming game. Entire square is a flat top-down painted meadow, no perspective and absolutely no directional light or baked shadows. Quiet low contrast sage green grass, small elegant tufts of individual narrow blades, subtle clover leaves, a few tiny pale flecks. Broad softly blended color masses with sparse delicate brush detail, matte gouache painted game texture, lush but restful. Palette muted warm sage, olive and moss green, average color approximately #8ca56b; exclude yellow-green and neon hues. Uniform detail scale across whole image, no large identifiable shapes, no dark patches, no photographic noise, no grain filter, no objects, no flowers, no borders, no typography. Opposite edges must tile seamlessly.",
+      "model": "gpt-image-2.6",
+      "size": "1024x1024",
+      "quality": "high"
+    },
+    {
+      "out": "cottage-materials-source.png",
+      "prompt": "Use case: stylized-concept. Asset type: high-quality original hand-painted material texture atlas for a cozy three-dimensional countryside farming game. Exactly 2 columns and 2 rows of equal square tiles with no border and no gutter. All four surfaces are perfectly flat orthographic top-down albedo, no perspective, no objects, no cast shadows, no words. Top left: overlapping rows of aged muted terracotta roof tiles, individually rounded edges, subtle peach highlights and warm reddish-brown clay variation, artisanal but orderly. Top right: honey-brown oak boards, refined flowing wood grain, a few natural small knots, low contrast. Bottom left: pale warm ivory lime plaster, fine handmade surface softly mottled, very restrained texture. Bottom right: rich cultivated loamy garden earth, small crumbled clods and fine organic soil, matte warm umber without rows or large stones. Each tile should be seamless. Consistent sophisticated softly painted stylized game art across all four materials, detailed enough to feel crafted, low visual noise, not photorealistic, no glossy plastic, no outlines, no watermark.",
+      "model": "gpt-image-2.6",
+      "size": "1024x1024",
+      "quality": "high"
+    },
+    {
+      "out": "flower-icons-source.png",
+      "prompt": "Use case: stylized-concept. Asset type: four premium inventory illustrations for a cozy farming game in one square atlas, exact 2 columns by 2 rows, equal size cells, no borders and no text. All objects fully contained inside their own cell with wide clear margin. Warm pale cream background #fffaf0 everywhere with subtle contact shadows. Top left: three freshly cut yellow sunflowers, rich seeded centers and gently overlapping golden petals, green leaves tied with twine. Top right: a small bouquet of four pink and cream tulips with sculpted silky petals and long green leaves. Bottom left: three deep pink garden roses with many layered petals and natural serrated leaves. Bottom right: a generous tied bunch of violet lavender spikes with individual tiny florets and silvery green foliage. Polished hand-painted three-dimensional illustration, visible botanical details, soft warm light from upper left, gentle saturated accents, beautiful refined game-item art, not vector clipart, no pots, no labels, no typography, no watermark.",
+      "model": "gpt-image-2.6",
+      "size": "1024x1024",
+      "quality": "high"
+    }
+  ]
+}

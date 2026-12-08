@@ -42,6 +42,21 @@ const provider: Sub2APIProvider = {
 }
 
 describe('New API renewal status', () => {
+  it('requires re-import for a durably revoked browser session', () => {
+    const wrapper = mount(Sub2APIProviderCard, { props: { provider: {
+      ...provider, auth_mode: 'browser_session', last_auth_error: 'Management session revoked or invalid; re-import dedicated session credentials (AUTH_SESSION_REVOKED)'
+    } } })
+    expect(wrapper.text()).toContain('admin.sub2apiProviders.auth.reimportRequired')
+    wrapper.unmount()
+  })
+  it.each(['browser_session', 'token_pair'] as const)('shows temporary backoff without asking to re-import %s credentials', (authMode) => {
+    const wrapper = mount(Sub2APIProviderCard, { props: { provider: {
+      ...provider, auth_mode: authMode, last_auth_error: 'Management credential refresh delayed; automatic retry is scheduled'
+    } } })
+    expect(wrapper.text()).toContain('admin.sub2apiProviders.auth.renewalDeferred')
+    expect(wrapper.text()).not.toContain('admin.sub2apiProviders.auth.reimportRequired')
+    wrapper.unmount()
+  })
   it('shows a renewal failure without incorrectly requiring re-import for every upstream error', () => {
     const wrapper = mount(Sub2APIProviderCard, {
       props: {
@@ -150,6 +165,7 @@ const overview: Sub2APIProviderHealthOverview = {
 const remoteOverview: Sub2APIProviderRemoteOverview = {
   provider_id: provider.id,
   available: true,
+  remote_today_available: true,
   balance: 128.5,
   rate_overrides_available: true,
   sampled_at: '2026-08-14T05:30:00Z',
@@ -367,7 +383,10 @@ describe('Sub2APIProviderCard', () => {
       available: false,
       balance: 999999,
       usage: null,
-      local_usage: { ...remoteOverview.usage!, usage_source: 'local', funding_summary_available: false },
+      local_usage: {
+        ...remoteOverview.usage!, usage_source: 'local', funding_summary_available: false,
+        today_estimated_upstream_cost: 0.8, today_estimated_cost_available: true,
+      },
       profit: {
         available: true, cost_source: 'local_request_logs', range_start: '', range_end: '', sampled_at: '',
         total_revenue: 30, total_remote_cost: 0, total_estimated_cost: 15,
@@ -389,11 +408,13 @@ describe('Sub2APIProviderCard', () => {
       'remote-metric-today-profit', 'remote-metric-month-profit', 'remote-metric-cumulative-profit',
     ])
     expect(metrics.get('[data-test="remote-metric-balance"]').text()).not.toContain('999,999')
+    expect(metrics.get('[data-test="remote-metric-today-consumed"]').text()).toContain('$0.80')
+    expect(metrics.get('[data-test="remote-metric-detail"]').text()).toContain('admin.sub2apiProviders.remoteOverview.costSourceLocalRequests')
     expect(metrics.get('[data-test="remote-metric-total-recharged"]').text()).toContain('-')
     expect(metrics.get('[data-test="remote-metric-today-profit"]').text()).toContain('$1.00')
     expect(metrics.get('[data-test="remote-metric-month-profit"]').text()).toContain('$-2.50')
     expect(metrics.get('[data-test="remote-metric-cumulative-profit"]').text()).toContain('$15.00')
-    expect(metrics.text()).not.toContain('admin.sub2apiProviders.remoteOverview.localUsageSource')
+    expect(metrics.get('[data-test="remote-metric-today-tokens"]').text()).toContain('admin.sub2apiProviders.remoteOverview.localUsageSource')
     await wrapper.setProps({ remoteOverview: {
       ...localOverview,
       profit: { ...localOverview.profit!, month_profit_available: false, cumulative_profit_available: false },
@@ -423,6 +444,22 @@ describe('Sub2APIProviderCard', () => {
     expect(summary.text()).not.toContain('admin.sub2apiProviders.remoteOverview.rateRange')
     expect(wrapper.find('[data-test="provider-remote-overview-status"]').exists()).toBe(false)
     expect(summary.text()).not.toContain('wallet unavailable')
+  })
+
+  it('replaces old remote today fields with current local estimates and dates the retained assets', () => {
+    const wrapper = mount(Sub2APIProviderCard, { props: { provider, remoteOverview: {
+      ...remoteOverview,
+      remote_today_available: false,
+      local_usage: {
+        ...remoteOverview.usage!, usage_source: 'provider_daily_snapshots',
+        today_tokens: 7082101, today_estimated_upstream_cost: 4.01394846, today_estimated_cost_available: true,
+      },
+    } } })
+    expect(wrapper.get('[data-test="remote-metric-today-consumed"]').text()).toContain('$4.01')
+    expect(wrapper.get('[data-test="remote-metric-today-tokens"]').text()).toContain('7.1M')
+    expect(wrapper.get('[data-test="remote-metric-total-tokens"]').text()).toContain('14.0K')
+    expect(wrapper.get('[data-test="remote-metric-balance"]').text()).toContain('128.50')
+    expect(wrapper.get('[data-test="remote-snapshot-updated"]').text()).toContain('admin.sub2apiProviders.remoteOverview.historicalSnapshot')
   })
 
   it('shows refresh progress without replacing an existing asset snapshot', () => {
@@ -514,4 +551,58 @@ it('shows New API identity and leaves unknown funding unavailable', () => {
   expect(wrapper.text()).toContain('admin.sub2apiProviders.form.authManagementToken')
   expect(wrapper.get('[data-test="remote-metric-total-recharged"]').text()).toContain('-')
   expect(wrapper.find('[data-test="remote-metric-total-consumed"]').exists()).toBe(false)
+})
+
+it('shows New API credited quota from its wallet even without remote request statistics', () => {
+  const wrapper = mount(Sub2APIProviderCard, {
+    props: {
+      provider: { ...provider, provider_type: 'newapi', auth_mode: 'browser_session' },
+      remoteOverview: {
+        ...remoteOverview, balance: 20.04,
+        usage: {
+          ...remoteOverview.usage!, total_recharged: 160, total_consumed: 139.96,
+          funding_summary_available: true, funding_summary_source: 'balance_plus_consumed',
+          dashboard_available: false,
+        },
+      },
+    },
+  })
+  expect(wrapper.get('[data-test="remote-metric-total-recharged"]').text()).toContain('$160.00')
+  expect(wrapper.get('[data-test="remote-metric-balance"]').text()).toContain('$20.04')
+  expect(wrapper.find('[data-test="remote-metric-total-consumed"]').exists()).toBe(false)
+})
+
+
+describe('provider local statistics snapshots', () => {
+  it('shows an initial refresh failure as unavailable instead of zero profit', () => {
+    const wrapper = mount(Sub2APIProviderCard, { props: { provider, remoteOverview: {
+      provider_id: provider.id, available: false, local_statistics_error: 'local statistics refresh failed',
+    } as Sub2APIProviderRemoteOverview } })
+    expect(wrapper.text()).toContain('localStatisticsFailed')
+    expect(wrapper.get('[data-test="remote-metric-cumulative-profit"]').text()).not.toContain('$0.00')
+    wrapper.unmount()
+  })
+
+  it('displays the update time and stale notice while retaining the last snapshot', () => {
+    const wrapper = mount(Sub2APIProviderCard, { props: { provider, remoteOverview: {
+      provider_id: provider.id, available: true, balance: 20,
+      local_statistics_updated_at: '2026-12-04T04:00:00Z',
+      local_statistics_error: 'local statistics refresh failed',
+      profit: { available: true, cumulative_profit_available: true, cumulative_gross_profit: -10, cumulative_gross_margin: -0.1 },
+    } as Sub2APIProviderRemoteOverview } })
+    expect(wrapper.get('[data-test="local-statistics-updated"]').text()).toContain('localStatisticsUpdated')
+    expect(wrapper.text()).toContain('localStatisticsStale')
+    expect(wrapper.get('[data-test="remote-metric-cumulative-profit"]').text()).toContain('$-10.00')
+    expect(wrapper.get('[data-test="remote-metric-cumulative-profit"] [title="admin.sub2apiProviders.remoteOverview.cumulativeProfitFormula"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('shows pending local statistics without requiring an upstream wallet snapshot', () => {
+    const wrapper = mount(Sub2APIProviderCard, { props: { provider, remoteOverview: {
+      provider_id: provider.id, available: false, local_statistics_refreshing: true,
+    } as Sub2APIProviderRemoteOverview } })
+    expect(wrapper.text()).toContain('localStatisticsLoading')
+    expect(wrapper.get('[data-test="remote-metric-cumulative-profit"]').text()).not.toContain('$0.00')
+    wrapper.unmount()
+  })
 })

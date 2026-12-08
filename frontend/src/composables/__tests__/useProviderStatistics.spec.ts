@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Sub2APIProvider, Sub2APIProviderRemoteOverview } from '@/api/admin/sub2apiProviders'
 import { useProviderStatistics } from '../useProviderStatistics'
-import { providerStatistics, providerMetricColor } from '@/utils/sub2apiProviderStatistics'
+import { providerStatistics, providerMetricColor, providerTodayConsumed, providerTodayUsage, providerUsage } from '@/utils/sub2apiProviderStatistics'
 
 const { listAll, getCachedRemoteOverviews } = vi.hoisted(() => ({ listAll: vi.fn(), getCachedRemoteOverviews: vi.fn() }))
 vi.mock('@/api/admin/sub2apiProviders', () => ({ listAll, getCachedRemoteOverviews }))
 
 const provider = (id: number, status = 'active') => ({ id, status }) as Sub2APIProvider
 const overview = (id: number, fields: Partial<Sub2APIProviderRemoteOverview> = {}) => ({
-  provider_id: id, available: true, balance: 20, ...fields,
+  provider_id: id, available: true, remote_today_available: true, balance: 20, ...fields,
 }) as Sub2APIProviderRemoteOverview
 const usage = (fields = {}) => ({
-  dashboard_available: true, today_actual_cost: 3, today_tokens: 1000, total_recharged: 50,
+  dashboard_available: true, today_actual_cost: 3, today_estimated_upstream_cost: 2, today_estimated_cost_available: true, today_tokens: 1000, total_recharged: 50,
   funding_summary_available: true, ...fields,
 }) as NonNullable<Sub2APIProviderRemoteOverview['usage']>
 const profit = (fields = {}) => ({
@@ -21,6 +21,7 @@ const profit = (fields = {}) => ({
 
 describe('provider statistics', () => {
   beforeEach(() => {
+    vi.restoreAllMocks()
     listAll.mockReset()
     getCachedRemoteOverviews.mockReset()
   })
@@ -31,15 +32,17 @@ describe('provider statistics', () => {
       2: overview(2, {
         balance: -1,
         usage: usage({ dashboard_available: false, funding_summary_available: false, today_actual_cost: 999 }),
-        local_usage: usage({ today_actual_cost: 7, today_tokens: 3000 }),
+        local_usage: usage({ today_actual_cost: 99, today_estimated_upstream_cost: 4, today_estimated_cost_available: true, today_tokens: 3000 }),
         profit: profit({ today_gross_profit: -5, month_gross_profit: -3, cumulative_gross_profit: 4 }),
       }),
     })
     expect(Object.fromEntries(metrics.map(metric => [metric.key, metric.value]))).toEqual({
-      todayConsumed: 10, todayTokens: 4000, totalRecharged: 50, balance: 19,
+      todayConsumed: 7, todayTokens: 4000, totalRecharged: 50, balance: 19,
       todayProfit: -3, monthProfit: 7, cumulativeProfit: 34,
     })
     expect(metrics.find(metric => metric.key === 'totalRecharged')).toMatchObject({ available: 1, total: 2 })
+    expect(metrics.find(metric => metric.key === 'todayConsumed')).toMatchObject({ value: 7, estimated: 1, available: 2, total: 2 })
+    expect(providerTodayConsumed(overview(2, { usage: usage({ dashboard_available: false }), local_usage: usage({ today_actual_cost: 999, today_estimated_upstream_cost: 4, today_estimated_cost_available: true }) }))).toEqual({ value: 4, estimated: true })
   })
 
   it('keeps unavailable totals distinct from zero and checks each profit period independently', () => {
@@ -59,6 +62,42 @@ describe('provider statistics', () => {
     expect(providerMetricColor('balance', -1)).toContain('text-red-700')
     expect(providerMetricColor('todayProfit', 0)).toContain('text-emerald-700')
     expect(providerMetricColor('todayProfit', null)).toContain('text-gray-400')
+  })
+
+  it('uses current local usage for today while retaining dated remote lifetime assets', () => {
+    const stale = overview(27, {
+      remote_today_available: false,
+      sampled_at: '2026-11-14T04:09:12Z',
+      usage: usage({ today_actual_cost: 0.016731394, today_tokens: 119163, total_tokens: 9104831 }),
+      local_usage: usage({ today_estimated_upstream_cost: 4.01394846, today_tokens: 7082101 }),
+    })
+    expect(providerTodayConsumed(stale)).toEqual({ value: 4.01394846, estimated: true })
+    expect(providerTodayUsage(stale)?.today_tokens).toBe(7082101)
+    expect(providerUsage(stale)?.total_tokens).toBe(9104831)
+    const metrics = providerStatistics([provider(27)], { 27: stale })
+    expect(metrics.find(item => item.key === 'todayConsumed')).toMatchObject({ value: 4.01394846, estimated: 1 })
+    expect(metrics.find(item => item.key === 'todayTokens')?.value).toBe(7082101)
+    expect(metrics.find(item => item.key === 'balance')).toMatchObject({ value: 20, stale: 1 })
+    expect(metrics.find(item => item.key === 'todayConsumed')).toMatchObject({ stale: 0 })
+    const noLocal = { ...stale, local_usage: null }
+    expect(providerTodayConsumed(noLocal)).toBeNull()
+    expect(providerTodayUsage(noLocal)).toBeNull()
+    expect(providerStatistics([provider(27)], { 27: noLocal }).find(item => item.key === 'todayTokens')).toMatchObject({ value: null, available: 0 })
+  })
+
+  it('includes New API wallet funding in the total independently of request statistics', () => {
+    const metrics = providerStatistics([provider(1), { ...provider(2), provider_type: 'newapi' }], {
+      1: overview(1, { usage: usage() }),
+      2: overview(2, {
+        balance: 20.04,
+        usage: usage({
+          total_recharged: 160, total_consumed: 139.96,
+          funding_summary_available: true, funding_summary_source: 'balance_plus_consumed',
+          dashboard_available: false,
+        }),
+      }),
+    })
+    expect(metrics.find(metric => metric.key === 'totalRecharged')).toMatchObject({ value: 210, available: 2, total: 2 })
   })
 
   it('loads all platforms with an explicit empty status and batches more than 100 IDs', async () => {
@@ -82,6 +121,7 @@ describe('provider statistics', () => {
     getCachedRemoteOverviews.mockResolvedValueOnce([overview(1)])
     const state = useProviderStatistics(vi.fn())
     await state.refresh()
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31_000)
     listAll.mockResolvedValueOnce(Array.from({ length: 101 }, (_, i) => provider(i + 1)))
     getCachedRemoteOverviews.mockResolvedValueOnce([overview(1, { balance: 100 })]).mockRejectedValueOnce(new Error('offline'))
     await state.refresh()
@@ -95,6 +135,23 @@ describe('provider statistics', () => {
     expect(state.failed.value).toBe(false)
     expect(state.count.value).toBe(0)
     expect(state.metrics.value.every(metric => metric.value === 0)).toBe(true)
+  })
+
+  it('reuses a complete response for 30 seconds and retries pending cold statistics on the next poll', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
+    listAll.mockResolvedValue([provider(1)])
+    getCachedRemoteOverviews.mockResolvedValue([overview(1)])
+    const state = useProviderStatistics(vi.fn())
+    await state.refresh()
+    clock.mockReturnValue(1_800_000_015_000)
+    await state.refresh()
+    expect(listAll).toHaveBeenCalledTimes(1)
+    clock.mockReturnValue(1_800_000_031_000)
+    getCachedRemoteOverviews.mockResolvedValue([overview(1, { local_statistics_refreshing: true })])
+    await state.refresh()
+    expect(listAll).toHaveBeenCalledTimes(2)
+    await state.refresh()
+    expect(listAll).toHaveBeenCalledTimes(3)
   })
 
   it('coalesces overlapping polling and manual refreshes and retries initial failures', async () => {

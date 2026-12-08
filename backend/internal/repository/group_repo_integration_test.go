@@ -121,6 +121,58 @@ func (s *GroupRepoSuite) TestCreate() {
 	s.Require().Equal("test-create", got.Name)
 }
 
+func (s *GroupRepoSuite) TestAnthropicCacheTTLRoundtrip() {
+	group := &service.Group{
+		Name: "anthropic-cache-ttl", Platform: service.PlatformAnthropic, RateMultiplier: 1,
+		Status: service.StatusActive, SubscriptionType: service.SubscriptionTypeStandard, AnthropicCacheTTL: "1h",
+	}
+	s.Require().NoError(s.repo.Create(s.ctx, group))
+	stored, err := s.repo.GetByID(s.ctx, group.ID)
+	s.Require().NoError(err)
+	s.Require().Equal("1h", stored.AnthropicCacheTTL)
+
+	client := s.tx.Client()
+	keys := newAPIKeyRepositoryWithSQL(client, s.tx)
+	user := mustCreateUser(s.T(), client, &service.User{Email: "ttl-group@test.invalid", Status: service.StatusActive, Role: service.RoleUser})
+	key := &service.APIKey{UserID: user.ID, Key: "ttl-group-test-key", Name: "ttl-group", GroupID: &group.ID, Status: service.StatusActive}
+	s.Require().NoError(keys.Create(s.ctx, key))
+	forAuth, err := keys.GetByKeyForAuth(s.ctx, key.Key)
+	s.Require().NoError(err)
+	s.Require().Equal("1h", forAuth.Group.AnthropicCacheTTL)
+
+	stored.AnthropicCacheTTL = ""
+	s.Require().NoError(s.repo.Update(s.ctx, stored))
+	forAuth, err = keys.GetByKeyForAuth(s.ctx, key.Key)
+	s.Require().NoError(err)
+	s.Require().Empty(forAuth.Group.AnthropicCacheTTL)
+}
+
+func (s *GroupRepoSuite) TestRequireStreamRoundtrip() {
+	group := &service.Group{
+		Name: "streaming-only", Platform: service.PlatformAnthropic, RateMultiplier: 1,
+		Status: service.StatusActive, SubscriptionType: service.SubscriptionTypeStandard, RequireStream: true,
+	}
+	s.Require().NoError(s.repo.Create(s.ctx, group))
+	stored, err := s.repo.GetByID(s.ctx, group.ID)
+	s.Require().NoError(err)
+	s.Require().True(stored.RequireStream)
+
+	client := s.tx.Client()
+	keys := newAPIKeyRepositoryWithSQL(client, s.tx)
+	user := mustCreateUser(s.T(), client, &service.User{Email: "stream-group@test.invalid", Status: service.StatusActive, Role: service.RoleUser})
+	key := &service.APIKey{UserID: user.ID, Key: "stream-group-test-key", Name: "stream-group", GroupID: &group.ID, Status: service.StatusActive}
+	s.Require().NoError(keys.Create(s.ctx, key))
+	forAuth, err := keys.GetByKeyForAuth(s.ctx, key.Key)
+	s.Require().NoError(err)
+	s.Require().True(forAuth.Group.RequireStream)
+
+	stored.RequireStream = false
+	s.Require().NoError(s.repo.Update(s.ctx, stored))
+	stored, err = s.repo.GetByID(s.ctx, group.ID)
+	s.Require().NoError(err)
+	s.Require().False(stored.RequireStream)
+}
+
 func (s *GroupRepoSuite) TestCreateFromSourcePreservesPriorityAndFiltersIneligibleAccounts() {
 	source := &service.Group{
 		Name:             "duplicate-source",

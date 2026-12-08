@@ -20,9 +20,11 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	middleware2 "github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 const (
@@ -136,7 +138,6 @@ func startOpsErrorLogWorkers() {
 					return
 				}
 				opsErrorLogQueueLen.Add(-1)
-				opsErrorLogQueueBytes.Add(-job.queuedBytes)
 				batch := make([]opsErrorLogJob, 0, opsErrorLogBatchSize)
 				batch = append(batch, job)
 
@@ -156,7 +157,6 @@ func startOpsErrorLogWorkers() {
 							return
 						}
 						opsErrorLogQueueLen.Add(-1)
-						opsErrorLogQueueBytes.Add(-nextJob.queuedBytes)
 						batch = append(batch, nextJob)
 					case <-timer.C:
 						break batchLoop
@@ -178,6 +178,13 @@ func flushOpsErrorLogBatch(batch []opsErrorLogJob) {
 	if len(batch) == 0 {
 		return
 	}
+	// Keep queued AND in-flight batches within the byte budget. Releasing on
+	// dequeue lets every worker accumulate large snapshots outside that bound.
+	defer func() {
+		for _, job := range batch {
+			opsErrorLogQueueBytes.Add(-job.queuedBytes)
+		}
+	}()
 	defer func() {
 		if r := recover(); r != nil {
 			log.Printf("[OpsErrorLogger] worker panic: %v\n%s", r, debug.Stack())
@@ -247,7 +254,14 @@ func enqueueOpsErrorLog(ops *service.OpsService, entry *service.OpsInsertErrorLo
 		return
 	}
 	queuedBytes := estimateOpsErrorLogJobBytes(entry)
-	if !reserveOpsErrorLogQueueBytes(queuedBytes) {
+	reserved := reserveOpsErrorLogQueueBytes(queuedBytes)
+	if !reserved && entry.SessionSnapshot != "" {
+		// Under byte pressure keep the small error record ahead of the optional context.
+		entry.SessionSnapshot = opsSessionQueueFallback(entry)
+		queuedBytes = estimateOpsErrorLogJobBytes(entry)
+		reserved = reserveOpsErrorLogQueueBytes(queuedBytes)
+	}
+	if !reserved {
 		opsErrorLogDropped.Add(1)
 		maybeLogOpsErrorLogDrop()
 		return
@@ -405,8 +419,11 @@ func estimateOpsErrorLogJobBytes(entry *service.OpsInsertErrorLogInput) int64 {
 		len(entry.InboundEndpoint) + len(entry.UpstreamEndpoint) +
 		len(entry.RequestedModel) + len(entry.UpstreamModel) + len(entry.UserAgent) +
 		len(entry.ErrorPhase) + len(entry.ErrorType) + len(entry.Severity) +
-		len(entry.ErrorMessage) + len(entry.ErrorBody) + len(entry.ErrorSource) +
-		len(entry.ErrorOwner) + len(entry.APIKeyPrefix)
+		len(entry.ErrorMessage) + len(entry.ErrorBody) + len(entry.SessionSnapshot) + len(entry.ErrorSource) +
+		len(entry.ErrorOwner) + len(entry.APIKeyPrefix) + len(entry.ProviderErrorCode) + len(entry.ProviderErrorType)
+	if diagnostics := service.MarshalOpsSchedulingSnapshot(entry.SchedulingDiagnostics); diagnostics != nil {
+		size += len(*diagnostics)
+	}
 	if entry.UpstreamErrorMessage != nil {
 		size += len(*entry.UpstreamErrorMessage)
 	}
@@ -547,6 +564,9 @@ type opsCaptureWriterState struct {
 	terminalError  parsedOpsError
 	terminalFound  bool
 	ctx            *gin.Context
+	firstWriteAt   time.Time
+	bytesWritten   int64
+	firstWriteErr  string
 }
 
 const (
@@ -595,6 +615,9 @@ func acquireOpsCaptureWriterFromPool(pool opsCaptureWriterStatePool, rw gin.Resp
 	state.terminalError = parsedOpsError{}
 	state.terminalFound = false
 	state.ctx = nil
+	state.firstWriteAt = time.Time{}
+	state.bytesWritten = 0
+	state.firstWriteErr = ""
 	generation := state.generation
 	state.mu.Unlock()
 	return &opsCaptureWriter{state: state, generation: generation, pool: pool}
@@ -629,6 +652,9 @@ func releaseOpsCaptureWriter(w *opsCaptureWriter) {
 	state.sseCapturing = false
 	state.terminalError = parsedOpsError{}
 	state.terminalFound = false
+	state.firstWriteAt = time.Time{}
+	state.bytesWritten = 0
+	state.firstWriteErr = ""
 	poolable := shouldPoolOpsCaptureWriterState(state)
 	state.buf.Reset()
 	state.mu.Unlock()
@@ -812,6 +838,50 @@ func (w *opsCaptureWriter) Pusher() http.Pusher {
 	return rw.Pusher()
 }
 
+type opsDownstreamWriteDiagnostics struct {
+	FirstWriteAt  time.Time
+	BytesWritten  int64
+	FirstWriteErr string
+}
+
+func (w *opsCaptureWriter) markDownstreamWriteStart() {
+	state, _ := w.lockActiveWrite()
+	if state == nil {
+		return
+	}
+	if state.firstWriteAt.IsZero() {
+		state.firstWriteAt = time.Now()
+	}
+	state.mu.Unlock()
+}
+
+func (w *opsCaptureWriter) recordDownstreamWrite(n int, err error) {
+	state, _ := w.lockActiveWrite()
+	if state == nil {
+		return
+	}
+	if n > 0 {
+		state.bytesWritten += int64(n)
+	}
+	if err != nil && state.firstWriteErr == "" {
+		state.firstWriteErr = err.Error()
+	}
+	state.mu.Unlock()
+}
+
+func (w *opsCaptureWriter) downstreamWriteDiagnostics() opsDownstreamWriteDiagnostics {
+	state, _ := w.lockActive()
+	if state == nil {
+		return opsDownstreamWriteDiagnostics{}
+	}
+	defer state.mu.RUnlock()
+	return opsDownstreamWriteDiagnostics{
+		FirstWriteAt:  state.firstWriteAt,
+		BytesWritten:  state.bytesWritten,
+		FirstWriteErr: state.firstWriteErr,
+	}
+}
+
 func (w *opsCaptureWriter) Write(b []byte) (int, error) {
 	state, rw := w.beginDelegatedCall()
 	if state == nil {
@@ -822,7 +892,10 @@ func (w *opsCaptureWriter) Write(b []byte) (int, error) {
 	}
 	state.mu.Unlock()
 	defer finishDelegatedCall(state)
-	return rw.Write(b)
+	w.markDownstreamWriteStart()
+	n, err := rw.Write(b)
+	w.recordDownstreamWrite(n, err)
+	return n, err
 }
 
 func (w *opsCaptureWriter) WriteString(s string) (int, error) {
@@ -835,7 +908,10 @@ func (w *opsCaptureWriter) WriteString(s string) (int, error) {
 	}
 	state.mu.Unlock()
 	defer finishDelegatedCall(state)
-	return rw.WriteString(s)
+	w.markDownstreamWriteStart()
+	n, err := rw.WriteString(s)
+	w.recordDownstreamWrite(n, err)
+	return n, err
 }
 
 var _ gin.ResponseWriter = (*opsCaptureWriter)(nil)
@@ -1073,6 +1149,61 @@ func (state *opsCaptureWriterState) shouldCapture() bool {
 	return !rejected
 }
 
+func logOpsDisconnectDiagnostics(c *gin.Context, w *opsCaptureWriter, write opsDownstreamWriteDiagnostics, startedAt time.Time) {
+	if c == nil || c.Request == nil {
+		return
+	}
+	outcome, outcomeTracked := service.GetOpsForwardOutcome(c)
+	ctxErr := c.Request.Context().Err()
+	if outcome != service.OpsForwardCancelled && ctxErr == nil && write.FirstWriteErr == "" {
+		return
+	}
+
+	requestID, _ := c.Request.Context().Value(ctxkey.RequestID).(string)
+	clientRequestID, _ := c.Request.Context().Value(ctxkey.ClientRequestID).(string)
+	model, _ := c.Get(opsModelKey)
+	accountID, _ := c.Get(opsAccountIDKey)
+	status := c.Writer.Status()
+	firstWriteMS := int64(-1)
+	if !write.FirstWriteAt.IsZero() {
+		firstWriteMS = write.FirstWriteAt.Sub(startedAt).Milliseconds()
+	}
+	fields := []zap.Field{
+		zap.String("request_id", requestID),
+		zap.String("client_request_id", clientRequestID),
+		zap.String("method", c.Request.Method),
+		zap.String("path", c.Request.URL.Path),
+		zap.Int64("request_content_length", c.Request.ContentLength),
+		zap.Int("response_status", status),
+		zap.Int64("response_bytes_written", write.BytesWritten),
+		zap.Int64("first_downstream_write_attempt_ms", firstWriteMS),
+		zap.Int64("handler_duration_ms", time.Since(startedAt).Milliseconds()),
+		zap.Bool("forward_outcome_tracked", outcomeTracked),
+		zap.String("forward_outcome", string(outcome)),
+		zap.String("context_error", errorString(ctxErr)),
+	}
+	if v, ok := model.(string); ok && v != "" {
+		fields = append(fields, zap.String("model", v))
+	}
+	switch v := accountID.(type) {
+	case int64:
+		fields = append(fields, zap.Int64("account_id", v))
+	case int:
+		fields = append(fields, zap.Int("account_id", v))
+	}
+	if write.FirstWriteErr != "" {
+		fields = append(fields, zap.String("first_downstream_write_error", write.FirstWriteErr))
+	}
+	logger.FromContext(c.Request.Context()).Warn("gateway.request_termination_diagnostic", fields...)
+}
+
+func errorString(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
 // OpsErrorLoggerMiddleware records error responses (status >= 400) into ops_error_logs.
 //
 // Notes:
@@ -1080,6 +1211,7 @@ func (state *opsCaptureWriterState) shouldCapture() bool {
 // - Streaming errors after the response has started (SSE) may still need explicit logging.
 func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		service.BeginOpsRequestDiagnostics(c)
 		originalWriter := c.Writer
 		w := acquireOpsCaptureWriter(originalWriter)
 		w.setContext(c)
@@ -1092,8 +1224,21 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 			releaseOpsCaptureWriter(w)
 		}()
 		c.Writer = w
+		beginOpsSessionCapture(c, ops)
+		defer func() {
+			if value, ok := c.Get(opsPendingSessionKey); ok {
+				p := value.(*pendingOpsSession)
+				p.mu.Lock()
+				p.releaseBody()
+				p.releaseSnapshots()
+				p.mu.Unlock()
+			}
+		}()
+		startedAt := time.Now()
 		c.Next()
+		diagnostics := w.downstreamWriteDiagnostics()
 		w.finalizeCapture()
+		logOpsDisconnectDiagnostics(c, w, diagnostics, startedAt)
 
 		if _, rejected := middleware2.GetIngressRejectReason(c); rejected {
 			return
@@ -1114,6 +1259,7 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 		}
 
 		status := c.Writer.Status()
+		clientCancelled := false
 		body := w.capturedBytes()
 		parsed := parseOpsErrorResponse(body)
 		if !parsed.StreamFailure {
@@ -1122,8 +1268,20 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 			}
 		}
 		if status < 400 {
+			if outcome, tracked := service.GetOpsForwardOutcome(c); tracked && outcome != service.OpsForwardCompleted && !parsed.StreamFailure {
+				parsed.StreamFailure = true
+				parsed.ErrorType = "upstream_error"
+				parsed.Message = "Upstream request did not complete"
+				if outcome == service.OpsForwardCancelled {
+					status = statusClientClosedRequest
+					clientCancelled = true
+					parsed.Message = "Request canceled before completion; cancellation source is not identified"
+				}
+			}
 			if parsed.StreamFailure {
-				status = inferStreamFailureStatus(c, parsed)
+				if status < 400 {
+					status = inferStreamFailureStatus(c, parsed)
+				}
 			} else {
 				// A marked in-band error is a visible request failure even though its
 				// wire status is already 200. Otherwise retain recovered attempts as a
@@ -1141,16 +1299,17 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 			}
 		}
 
-		// Skip logging if a passthrough rule with skip_monitoring=true matched.
-		if shouldSkipFinalOpsFailure(c) {
+		// All-error session capture takes priority over optional error filters.
+		// Recovered attempts still follow their own telemetry filtering rules.
+		if !hasOpsSessionCapture(c) && shouldSkipFinalOpsFailure(c) {
 			return
 		}
 
 		// Skip logging if the error should be filtered based on settings
-		if shouldSkipOpsErrorLog(c.Request.Context(), ops, parsed.Message, string(body), c.Request.URL.Path) {
+		if !hasOpsSessionCapture(c) && shouldSkipOpsErrorLog(c.Request.Context(), ops, parsed.Message, string(body), c.Request.URL.Path) {
 			return
 		}
-		if shouldSkipOpsClientClosed(c, ops, status) {
+		if !hasOpsSessionCapture(c) && shouldSkipOpsClientClosed(c, ops, status) {
 			return
 		}
 
@@ -1255,7 +1414,7 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 		}
 		applyOpsLatencyFieldsFromContext(c, entry)
 		applyOpsUpstreamFieldsFromContext(c, entry)
-		if parsed.StreamFailure {
+		if parsed.StreamFailure && !clientCancelled {
 			if message := strings.TrimSpace(parsed.Message); message != "" {
 				entry.UpstreamErrorMessage = &message
 			}
@@ -1288,12 +1447,16 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 			entry.ClientIP = &clientIP
 		}
 
+		captureOpsErrorSession(c, entry, parsed.Code)
 		enqueueOpsErrorLog(ops, entry)
 	}
 }
 
 func logOpsRecoveredUpstream(c *gin.Context, ops *service.OpsService, finalStatus int) {
 	if c == nil || ops == nil || finalStatus >= 400 {
+		return
+	}
+	if outcome, tracked := service.GetOpsForwardOutcome(c); tracked && outcome != service.OpsForwardCompleted {
 		return
 	}
 
@@ -1447,13 +1610,13 @@ func opsStreamErrorsAllRequestScoped(streamErrs []service.OpsStreamError) bool {
 }
 
 func logOpsStreamErrorValue(c *gin.Context, ops *service.OpsService, wireStatus int, streamErr service.OpsStreamError) {
-	// 命中 skip_monitoring=true 透传规则的请求跳过落库，与其它分支一致。
-	if streamErr.SkipMonitoring || (streamErr.Turn == 0 && !streamErr.RequestScoped && shouldSkipFinalOpsFailure(c)) {
+	// Full error capture must also retain failures hidden by optional rules.
+	if !hasOpsSessionCapture(c) && (streamErr.SkipMonitoring || (streamErr.Turn == 0 && !streamErr.RequestScoped && shouldSkipFinalOpsFailure(c))) {
 		return
 	}
 
 	// 复用与 status>=400 分支相同的设置过滤（context canceled / 无可用账号等）。
-	if shouldSkipOpsErrorLog(c.Request.Context(), ops, streamErr.Message, streamErr.Message, c.Request.URL.Path) {
+	if !hasOpsSessionCapture(c) && shouldSkipOpsErrorLog(c.Request.Context(), ops, streamErr.Message, streamErr.Message, c.Request.URL.Path) {
 		return
 	}
 
@@ -1567,9 +1730,16 @@ func logOpsStreamErrorValue(c *gin.Context, ops *service.OpsService, wireStatus 
 
 		CreatedAt: time.Now(),
 	}
+	if !streamErr.CreatedAt.IsZero() {
+		entry.CreatedAt = streamErr.CreatedAt
+	}
 	applyOpsLatencyFieldsFromContext(c, entry)
 	if !streamErr.RequestScoped {
 		applyOpsUpstreamFieldsFromContext(c, entry)
+	}
+	if streamErr.Turn > 0 {
+		entry.DurationMs = streamErr.DurationMs
+		entry.SchedulingDiagnostics = streamErr.SchedulingDiagnostics
 	}
 	if streamErr.Turn > 0 && !streamErr.RequestScoped {
 		applyOpsStreamErrorSnapshot(entry, streamErr)
@@ -1593,6 +1763,11 @@ func logOpsStreamErrorValue(c *gin.Context, ops *service.OpsService, wireStatus 
 		entry.ClientIP = &clientIP
 	}
 
+	if streamErr.SessionSnapshot != "" {
+		entry.SessionSnapshot = streamErr.SessionSnapshot
+	} else if streamErr.Turn == 0 {
+		captureOpsErrorSession(c, entry, streamErr.Code)
+	}
 	enqueueOpsErrorLog(ops, entry)
 }
 
@@ -1604,6 +1779,8 @@ func applyOpsStreamErrorSnapshot(entry *service.OpsInsertErrorLogInput, streamEr
 		accountID := streamErr.AccountID
 		entry.AccountID = &accountID
 	}
+	entry.DurationMs = streamErr.DurationMs
+	entry.SchedulingDiagnostics = streamErr.SchedulingDiagnostics
 	entry.UpstreamModel = strings.TrimSpace(streamErr.UpstreamModel)
 	entry.UpstreamStatusCode = nil
 	if streamErr.UpstreamStatus > 0 {
@@ -1676,6 +1853,7 @@ func applyOpsLatencyFieldsFromContext(c *gin.Context, entry *service.OpsInsertEr
 	if c == nil || entry == nil {
 		return
 	}
+	service.CaptureOpsRequestDiagnostics(c, entry)
 	entry.AuthLatencyMs = getContextLatencyMs(c, service.OpsAuthLatencyMsKey)
 	entry.RoutingLatencyMs = getContextLatencyMs(c, service.OpsRoutingLatencyMsKey)
 	entry.UpstreamLatencyMs = getContextLatencyMs(c, service.OpsUpstreamLatencyMsKey)

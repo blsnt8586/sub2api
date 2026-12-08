@@ -1,0 +1,1518 @@
+.guga-page {
+  --guga-ink:#102c3a;
+  --guga-cream:#fff2d4;
+  --guga-gold:#f5cd85;
+  --guga-mint:#8fe9d2;
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  height:100%;
+  min-height:0;
+  border-radius:16px;
+  overflow:hidden;
+  background:#0c202c;
+  color:var(--guga-cream);
+  padding:0 28px 14px;
+  font-family:Inter,"PingFang SC","Microsoft YaHei",sans-serif;
+  color-scheme:dark;
+}
+.guga-page * {
+  box-sizing:border-box;
+}
+.guga-page button,.guga-page a {
+  -webkit-tap-highlight-color:transparent;
+}
+.guga-page button {
+  font:inherit;
+  cursor:pointer;
+  touch-action:manipulation;
+}
+.guga-page button:disabled {
+  cursor:default;
+}
+.guga-page button:focus-visible,.guga-page a:focus-visible,.guga-world:focus-visible {
+  outline:3px solid #ffe2a3;
+  outline-offset:4px;
+}
+.guga-header {
+  height:70px;
+  flex-shrink:0;
+  width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  max-width:1720px;
+  margin:auto;
+  gap:16px;
+}
+.guga-back {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  color:#c8d5d5;
+  font-size:12px;
+  min-height:44px;
+  text-decoration:none;
+}
+.guga-back:hover {
+  color:#ffe2aa;
+}
+.guga-brand {
+  display:flex;
+  gap:12px;
+  align-items:center;
+  margin-right:70px;
+}
+.guga-brand h1 {
+  font-size:19px;
+  letter-spacing:3px;
+  font-weight:850;
+  margin:0 0 3px;
+}
+.guga-brand small {
+  font-size:8px;
+  letter-spacing:2.5px;
+  color:#8eaaac;
+}
+.guga-brand-symbol {
+  width:38px;
+  height:40px;
+  background:var(--guga-gold);
+  color:#143343;
+  border-radius:10px 13px 10px 13px;
+  transform:rotate(-9deg);
+  font-weight:950;
+  font-size:21px;
+  padding:1px 6px;
+  line-height:23px;
+  box-shadow:3px 4px #1c3e48;
+}
+.guga-brand-symbol span {
+  display:block;
+  font-size:15px;
+  text-align:right;
+  line-height:11px;
+}
+.guga-header-actions {
+  display:flex;
+  gap:8px;
+}
+.guga-header-actions button,.guga-icon-button {
+  display:grid;
+  place-items:center;
+  width:44px;
+  height:44px;
+  border:1px solid #d1e4d321;
+  border-radius:12px;
+  background:#132c39;
+  color:#d5e7de;
+  transition:background .18s,transform .18s;
+}
+.guga-header-actions button:hover,.guga-icon-button:hover {
+  background:#254653;
+}
+.guga-arena {
+  position:relative;
+  width:100%;
+  flex:1;
+  min-height:0;
+  max-width:1720px;
+  margin:auto;
+  overflow:hidden;
+  border:1px solid #a9c6c755;
+  border-radius:22px;
+  box-shadow:0 25px 85px #0004;
+  background:#175363;
+  isolation:isolate;
+}
+.guga-world {
+  position:absolute;
+  width:100%;
+  height:100%;
+  display:block;
+  touch-action:none;
+  outline:none;
+}
+.guga-vignette {
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  z-index:1;
+  background:linear-gradient(180deg,#102b3f21,transparent 35%,transparent 70%,#0c2d3b66),radial-gradient(ellipse at 50% 42%,transparent 40%,#0b263e32);
+}
+.guga-hud {
+  position:absolute;
+  inset:0;
+  z-index:2;
+  pointer-events:none;
+  transition:opacity .3s;
+}
+.guga-hud button {
+  pointer-events:auto;
+}
+.hud-dim {
+  opacity:.3;
+}
+.guga-hud-top {
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-start;
+  position:absolute;
+  top:22px;
+  left:24px;
+  right:24px;
+  gap:16px;
+}
+.guga-stage-card {
+  min-width:164px;
+  padding:14px 18px;
+  background:#102c3bca;
+  border:1px solid #a8ddd72b;
+  border-radius:14px;
+  box-shadow:0 5px 22px #05232c1a;
+  backdrop-filter:blur(12px);
+}
+.guga-stage-card>span {
+  font-size:10px;
+  letter-spacing:2px;
+  color:#b1ded7;
+}
+.guga-stage-card>strong {
+  display:block;
+  font-size:33px;
+  line-height:1.4;
+  letter-spacing:1px;
+  font-variant-numeric:tabular-nums;
+  font-weight:800;
+}
+.guga-stage-card strong small {
+  font-size:12px;
+  color:#a1b7bd;
+  margin-left:8px;
+  font-weight:500;
+}
+.guga-page progress {
+  display:block;
+  appearance:none;
+  -webkit-appearance:none;
+  border:0;
+  height:4px;
+  overflow:hidden;
+  border-radius:10px;
+  background:#d1f0e024;
+  accent-color:#94e6d0;
+}
+.guga-page progress::-webkit-progress-bar {
+  background:#d1f0e024;
+  border-radius:10px;
+}
+.guga-page progress::-webkit-progress-value {
+  background:#93e5d0;
+  border-radius:10px;
+}
+.guga-page progress::-moz-progress-bar {
+  background:#93e5d0;
+  border-radius:10px;
+}
+.guga-stage-card progress {
+  width:100%;
+  margin-top:6px;
+}
+.guga-hud-tools {
+  display:flex;
+  gap:9px;
+  align-items:flex-start;
+}
+.guga-life-card {
+  padding:11px 16px;
+  border-radius:13px;
+  background:#102c3bce;
+  border:1px solid #a8ddd72b;
+  backdrop-filter:blur(12px);
+}
+.guga-hearts {
+  display:flex;
+  gap:5px;
+  color:#ffac9f;
+}
+.guga-hearts>span {
+  display:block;
+  filter:drop-shadow(0 0 4px #ef988040);
+}
+.guga-hearts svg {
+  fill:currentColor;
+  width:19px;
+  height:19px;
+}
+.guga-hearts .lost {
+  color:#687d83;
+  filter:none;
+}
+.guga-life-card>strong {
+  display:block;
+  font-size:12px;
+  letter-spacing:1.5px;
+  margin-top:7px;
+  text-align:right;
+  font-variant-numeric:tabular-nums;
+  font-weight:600;
+}
+.guga-life-card strong small {
+  font-size:8px;
+  color:#c4d5d1;
+}
+.guga-shield-light {
+  color:#f5d583;
+  display:flex;
+  margin-left:4px;
+}
+.guga-shield-light svg {
+  fill:none;
+}
+.guga-hud-tools .guga-icon-button {
+  background:#102c3bce;
+  backdrop-filter:blur(12px);
+}
+.guga-hud-tools button:disabled {
+  opacity:.45;
+}
+.guga-loadout {
+  position:absolute;
+  right:24px;
+  top:127px;
+  display:flex;
+  align-items:center;
+  gap:9px;
+  padding:9px 14px 9px 7px;
+  max-width:260px;
+  background:linear-gradient(90deg,#102c3b80,#102c3bce);
+  border:1px solid #a8ddd71c;
+  border-radius:12px;
+}
+.guga-loadout img {
+  object-fit:cover;
+  border-radius:10px;
+  width:54px;
+  height:54px;
+}
+.guga-loadout span {
+  display:block;
+  color:#a2c9c5;
+  font-size:9px;
+  letter-spacing:1.5px;
+}
+.guga-loadout strong {
+  display:block;
+  font-size:13px;
+  margin:4px 0;
+  font-weight:750;
+}
+.guga-loadout small {
+  font-size:10px;
+  color:#c0d4cf;
+  white-space:nowrap;
+}
+.guga-boss {
+  position:absolute;
+  top:30px;
+  left:50%;
+  transform:translateX(-50%);
+  width:min(30%,350px);
+  text-align:center;
+}
+.guga-boss span {
+  font-size:12px;
+  font-weight:700;
+  letter-spacing:4px;
+  text-shadow:0 2px 4px #102c3b;
+}
+.guga-boss progress {
+  margin-top:8px;
+  width:100%;
+  height:7px;
+  background:#142a3b9e;
+}
+.guga-boss progress::-webkit-progress-value {
+  background:#f59b89;
+}
+.guga-boss-warning {
+  position:absolute;
+  top:113px;
+  left:50%;
+  transform:translateX(-50%);
+  padding:9px 15px;
+  max-width:80%;
+  text-align:center;
+  background:#703c37dc;
+  border:1px solid #ffb29d66;
+  border-radius:8px;
+  font-size:12px;
+}
+.guga-combo {
+  position:absolute;
+  left:28px;
+  top:170px;
+  opacity:0;
+  transform:rotate(-5deg);
+  text-align:center;
+  color:#ffdf99;
+  text-shadow:0 3px #102e43;
+}
+.guga-combo.active {
+  opacity:1;
+}
+.guga-combo strong {
+  display:block;
+  font-size:44px;
+  line-height:1;
+  font-weight:900;
+}
+.guga-combo span {
+  font-size:9px;
+  letter-spacing:3px;
+}
+.guga-gate-label {
+  position:absolute;
+  transform:translate(-50%,-100%);
+  text-align:center;
+  min-width:102px;
+  max-width:145px;
+  padding:8px 10px 6px;
+  background:#4d3534ed;
+  border:1px solid #ffd1b980;
+  border-radius:8px;
+  box-shadow:0 4px 15px #16334240;
+  color:#ffdfca;
+}
+.guga-gate-label.positive {
+  background:#163f3aed;
+  color:#c5ffe9;
+  border-color:#9ff7db99;
+}
+.guga-gate-label strong {
+  font-size:12px;
+  white-space:nowrap;
+}
+.guga-gate-label small {
+  display:block;
+  font-size:9px;
+  margin-top:4px;
+  white-space:nowrap;
+  line-height:1.5;
+}
+.guga-gate-label progress {
+  margin:5px auto 0;
+  width:100%;
+  height:3px;
+}
+.guga-gate-label:after {
+  content:"";
+  position:absolute;
+  left:calc(50% - 4px);
+  bottom:-4px;
+  width:7px;
+  height:7px;
+  transform:rotate(45deg);
+  background:inherit;
+  border-right:1px solid #ffd1b980;
+  border-bottom:1px solid #ffd1b980;
+}
+.guga-hud-bottom {
+  position:absolute;
+  bottom:25px;
+  left:26px;
+  right:26px;
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-end;
+}
+.guga-squad {
+  padding:11px 15px;
+  background:#102c3bc9;
+  border:1px solid #afd8ca30;
+  border-radius:12px;
+}
+.guga-squad>span {
+  font-size:9px;
+  letter-spacing:2px;
+  color:#b3d5cd;
+}
+.guga-squad>div {
+  display:flex;
+  align-items:center;
+  gap:5px;
+  margin-top:7px;
+}
+.guga-squad i {
+  width:7px;
+  height:16px;
+  background:#45646a;
+  border-radius:5px;
+}
+.guga-squad i.active {
+  background:#b6f3d6;
+  box-shadow:0 0 8px #91ecbd30;
+}
+.guga-squad strong {
+  font-size:19px;
+  margin-left:8px;
+  font-variant-numeric:tabular-nums;
+}
+.guga-squad strong small {
+  font-size:11px;
+  color:#91b2b5;
+  margin-left:3px;
+}
+.guga-bomb {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:7px 17px 7px 5px;
+  border-radius:15px;
+  border:1px solid #f0d99d66;
+  background:#183842eb;
+  color:#ffdf9a;
+  box-shadow:0 5px 22px #082f3f26;
+  transition:opacity .2s,transform .2s;
+}
+.guga-bomb:disabled {
+  opacity:.55;
+}
+.guga-bomb:not(:disabled):active {
+  transform:scale(.96);
+}
+.guga-bomb img {
+  border-radius:11px;
+  width:52px;
+  height:52px;
+}
+.guga-bomb strong {
+  font-size:13px;
+}
+.guga-bomb b {
+  font-size:18px;
+  margin-left:5px;
+}
+.guga-bomb small {
+  display:block;
+  letter-spacing:2px;
+  font-size:8px;
+  text-align:left;
+  margin-top:4px;
+  color:#c3cfbd;
+}
+.guga-touch-controls {
+  display:none;
+  position:absolute;
+  bottom:125px;
+  left:22px;
+  gap:10px;
+}
+.guga-touch-controls button {
+  width:52px;
+  height:52px;
+  display:grid;
+  place-items:center;
+  border:1px solid #d2ede970;
+  border-radius:14px;
+  background:#153c4f99;
+  backdrop-filter:blur(8px);
+  color:#e9f8e6;
+  touch-action:none;
+}
+.guga-touch-controls button:active {
+  background:#37646de6;
+}
+.guga-notice {
+  position:absolute;
+  z-index:3;
+  top:27%;
+  left:50%;
+  transform:translateX(-50%);
+  text-align:center;
+  font-size:clamp(17px,2vw,28px);
+  font-weight:800;
+  text-shadow:0 2px 8px #173d45;
+  background:#173b3d80;
+  border:1px solid #c0f2da40;
+  padding:12px 20px;
+  border-radius:12px;
+  pointer-events:none;
+}
+.guga-loading,.guga-blocking {
+  position:absolute;
+  inset:0;
+  z-index:7;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:#0c2434e8;
+  text-align:center;
+  flex-direction:column;
+  padding:28px;
+}
+.guga-loading>span {
+  width:36px;
+  height:36px;
+  border:2px solid #d4e6dd30;
+  border-top-color:#f2d293;
+  border-radius:50%;
+  animation:guga-spin .9s linear infinite;
+  margin-bottom:22px;
+}
+.guga-loading strong {
+  font-size:17px;
+}
+.guga-loading small {
+  font-size:12px;
+  margin-top:9px;
+  color:#a2bbb9;
+}
+.guga-blocking>img {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  opacity:.12;
+}
+.guga-blocking>div {
+  position:relative;
+  max-width:450px;
+}
+.guga-blocking h2 {
+  font-size:25px;
+  line-height:1.5;
+}
+.guga-blocking p {
+  font-size:14px;
+  line-height:1.9;
+  color:#bfd0cc;
+  margin:16px 0 24px;
+}
+.guga-blocking a {
+  display:block;
+  color:#e9d09c;
+  margin-top:20px;
+  font-size:13px;
+}
+.guga-blocking svg {
+  margin:auto;
+  color:#b1e4d5;
+}
+.guga-menu {
+  position:absolute;
+  inset:0;
+  z-index:4;
+  overflow:auto;
+  display:flex;
+  align-items:safe center;
+}
+.guga-key-art {
+  position:absolute;
+  inset:0 0 0 32%;
+  overflow:hidden;
+  pointer-events:none;
+}
+.guga-key-art img {
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  object-position:58% 57%;
+}
+.guga-menu-shade {
+  position:absolute;
+  inset:0;
+  background:linear-gradient(90deg,#102d3df5 0%,#102c3de8 30%,#102d3d70 51%,#102d3d0a 75%),linear-gradient(0deg,#102c3d88,transparent 24%);
+  pointer-events:none;
+}
+.guga-menu:not(.fresh-menu) .guga-menu-shade {
+  background:linear-gradient(90deg,#102d3df2,#102c3dc9 42%,#102c3d44 70%,#102c3d22);
+}
+.guga-menu-content {
+  position:relative;
+  padding:38px 0 36px 6%;
+  width:51%;
+  max-width:660px;
+}
+.guga-eyebrow {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  color:#a7e3d5;
+  font-size:9px;
+  letter-spacing:2.7px;
+  font-weight:700;
+}
+.guga-eyebrow i {
+  width:5px;
+  height:5px;
+  border-radius:50%;
+  background:#a7e3d5;
+  box-shadow:0 0 12px #c4ffc16b;
+}
+.guga-menu h2 {
+  font-size:clamp(36px,4.2vw,72px);
+  font-weight:900;
+  letter-spacing:1px;
+  line-height:1.25;
+  margin:22px 0 18px;
+  text-shadow:0 3px 16px #0c263a30;
+}
+.guga-menu h2 em {
+  font-style:normal;
+  color:var(--guga-gold);
+}
+.guga-menu h2.guga-return-title {
+  font-size:clamp(32px,3.8vw,58px);
+  max-width:540px;
+}
+.guga-menu-content>p {
+  color:#c4d7d2;
+  font-size:13px;
+  line-height:2;
+  max-width:325px;
+  margin:0 0 22px;
+}
+.guga-feature-tags {
+  display:flex;
+  gap:8px;
+  margin:20px 0 27px;
+}
+.guga-feature-tags span {
+  border:1px solid #b6d8c83b;
+  border-radius:5px;
+  padding:6px 10px;
+  color:#d0e6da;
+  font-size:10px;
+  letter-spacing:.5px;
+  background:#a1dbce08;
+}
+.guga-menu-actions {
+  display:flex;
+  gap:12px;
+  align-items:center;
+}
+.guga-primary {
+  display:inline-flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:24px;
+  min-height:52px;
+  padding:15px 23px;
+  border:1px solid #ffe4a9;
+  border-radius:11px;
+  background:var(--guga-gold);
+  color:#193945;
+  box-shadow:0 4px #b88f55,0 8px 25px #0b263d26;
+  font-size:14px;
+  font-weight:800;
+  transition:transform .18s,background .18s;
+}
+.guga-primary:hover {
+  background:#ffdda0;
+  transform:translateY(-1px);
+}
+.guga-primary:active {
+  transform:translateY(2px);
+  box-shadow:0 1px #b88f55;
+}
+.guga-help-button {
+  display:grid;
+  place-items:center;
+  width:50px;
+  height:50px;
+  border:1px solid #e4ebd738;
+  border-radius:11px;
+  background:#8aa8aa0a;
+  color:#d8e4d8;
+}
+.guga-menu-controls {
+  display:flex;
+  gap:17px;
+  align-items:center;
+  margin-top:28px;
+  color:#96b5b5;
+  font-size:10px;
+}
+.guga-menu-controls>span {
+  display:flex;
+  gap:4px;
+  align-items:center;
+}
+.guga-menu-controls kbd {
+  font-family:inherit;
+  font-size:9px;
+  border:1px solid #b3ccba4a;
+  border-bottom-width:2px;
+  border-radius:3px;
+  padding:3px 4px;
+  color:#bed4cc;
+}
+.guga-menu-controls .guga-drag-hint {
+  display:none;
+}
+.guga-route {
+  display:flex;
+  margin-top:35px;
+  gap:0;
+  max-width:410px;
+}
+.guga-route>div {
+  position:relative;
+  flex:1;
+  color:#6b9499;
+}
+.guga-route>div:not(:last-child):after {
+  content:"";
+  position:absolute;
+  left:31px;
+  right:8px;
+  height:1px;
+  top:13px;
+  background:#8cc1b02e;
+}
+.guga-route i {
+  font-size:9px;
+  font-style:normal;
+  display:grid;
+  place-items:center;
+  width:27px;
+  height:27px;
+  border:1px solid #8cc1b04a;
+  border-radius:50%;
+  background:#173a47;
+}
+.guga-route .current i {
+  border-color:#f5cf8b;
+  color:#f5cf8b;
+  box-shadow:0 0 0 4px #f0cf7e08;
+}
+.guga-route .complete i {
+  border-color:#93e6c6;
+  color:#93e6c6;
+}
+.guga-route small {
+  display:block;
+  font-size:8px;
+  margin-top:9px;
+  white-space:nowrap;
+}
+.guga-route .current small {
+  color:#e2d3b0;
+}
+.guga-art-caption {
+  position:absolute;
+  right:5%;
+  bottom:7%;
+  text-align:right;
+  text-shadow:0 2px 18px #0b223d;
+}
+.guga-art-caption>span {
+  font-size:9px;
+  letter-spacing:4px;
+  color:#fff1c8;
+}
+.guga-art-caption strong {
+  display:block;
+  font-size:clamp(20px,2.2vw,36px);
+  line-height:1.2;
+  font-weight:850;
+  margin:9px 0;
+  color:#fff2d8;
+  letter-spacing:-.5px;
+}
+.guga-art-caption small {
+  font-size:10px;
+  letter-spacing:4px;
+  color:#ffe8b7;
+}
+.guga-result {
+  display:flex;
+  gap:40px;
+  margin:25px 0 30px;
+}
+.guga-result span {
+  display:block;
+  font-size:10px;
+  color:#9cbfb8;
+  letter-spacing:1px;
+}
+.guga-result strong {
+  display:block;
+  font-size:29px;
+  font-weight:750;
+  letter-spacing:1px;
+  margin-top:6px;
+}
+.guga-restart {
+  border:0;
+  background:none;
+  color:#b6ccc2;
+  text-decoration:underline;
+  text-underline-offset:4px;
+  font-size:11px;
+  margin-top:20px;
+  padding:8px 0;
+  min-height:40px;
+}
+.guga-footer {
+  width:100%;
+  flex-shrink:0;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:20px;
+  max-width:1720px;
+  margin:12px auto 0;
+  min-height:24px;
+  font-size:10px;
+  color:#99b2b3;
+}
+.guga-footer>div {
+  display:flex;
+  gap:9px;
+  align-items:center;
+}
+.guga-footer>div>i {
+  width:4px;
+  height:4px;
+  border-radius:50%;
+  background:#a4d1b9;
+}
+.guga-footer b {
+  font-weight:400;
+  color:#547c82;
+}
+.guga-save-status {
+  display:flex;
+  gap:6px;
+  align-items:center;
+  white-space:nowrap;
+  background:none;
+  border:0;
+  color:#9ccbb6;
+  font-size:10px!important;
+  padding:5px 0;
+}
+.guga-save-status span {
+  width:4px;
+  height:4px;
+  border-radius:50%;
+  background:currentColor;
+}
+.guga-save-status.pending,.guga-save-status.saving,.guga-save-status.offline {
+  color:#d8c092;
+}
+.guga-save-status.conflict,.guga-save-status.unsupported {
+  color:#f2ad95;
+}
+.guga-save-status:enabled {
+  text-decoration:underline;
+  text-underline-offset:4px;
+}
+.guga-offline-note {
+  font-size:11px;
+  color:#d3c294;
+  text-align:right;
+  margin:6px 0;
+}
+.guga-dialog-backdrop {
+  position:absolute;
+  inset:0;
+  z-index:200;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:#041724ba;
+  padding:24px;
+  backdrop-filter:blur(10px);
+}
+.guga-dialog {
+  position:relative;
+  width:100%;
+  max-width:600px;
+  max-height:100%;
+  overflow:auto;
+  border-radius:22px;
+  border:1px solid #93bfb155;
+  padding:36px;
+  background:#153340;
+  box-shadow:0 30px 100px #041c3655;
+  outline:none;
+}
+.guga-dialog-close {
+  position:absolute;
+  right:16px;
+  top:16px;
+}
+.guga-dialog h2 {
+  font-size:25px;
+  line-height:1.5;
+  margin:22px 0 14px;
+}
+.guga-dialog p,.guga-dialog li {
+  font-size:13px;
+  line-height:1.9;
+  color:#c2d7cf;
+}
+.guga-dialog ol {
+  padding-left:20px;
+  margin-bottom:0;
+}
+.guga-dialog li {
+  padding-left:4px;
+  margin-top:12px;
+}
+.guga-dialog a {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  color:#f2d399;
+  font-size:13px;
+  margin-top:24px;
+}
+.guga-equipment-grid {
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:10px;
+  margin:24px 0;
+}
+.guga-equipment-grid>div {
+  background:#0d2636;
+  border:1px solid #98c8b324;
+  border-radius:12px;
+  overflow:hidden;
+  text-align:center;
+}
+.guga-equipment-grid img {
+  width:100%;
+  height:auto;
+  aspect-ratio:1;
+  object-fit:cover;
+}
+.guga-equipment-grid strong {
+  font-size:10px;
+  display:block;
+  margin:0 0 12px;
+  color:#e8dfc8;
+}
+.guga-dialog-actions {
+  display:flex;
+  gap:12px;
+  flex-wrap:wrap;
+  margin-top:25px;
+}
+.guga-secondary {
+  border:1px solid #b3d8c440;
+  padding:12px 16px;
+  border-radius:10px;
+  background:none;
+  color:#d8e7d5;
+  font-size:12px;
+  min-height:48px;
+}
+.guga-page:fullscreen {
+  border-radius:0;
+}
+@keyframes guga-spin {
+  to {
+    transform:rotate(360deg);
+  }
+}
+@keyframes guga-danger {
+  to {
+    opacity:.35;
+  }
+}
+@media(pointer:coarse),(max-width:700px) {
+  .guga-touch-controls {
+    display:flex;
+  }
+}
+@media(min-width:1800px) {
+  .guga-menu-content {
+    padding-left:7%;
+  }
+  .guga-menu h2 {
+    font-size:74px;
+  }
+}
+@media(max-width:1050px) {
+  .guga-page {
+    padding:0 18px 10px;
+  }
+  .guga-menu-content {
+    padding-left:5%;
+    width:54%;
+  }
+  .guga-menu h2 {
+    font-size:48px;
+  }
+  .guga-menu-content>p {
+    max-width:290px;
+  }
+  .guga-route small {
+    font-size:7px;
+  }
+  .guga-hud-top {
+    left:18px;
+    right:18px;
+    top:18px;
+  }
+  .guga-key-art {
+    left:29%;
+  }
+  .guga-art-caption {
+    right:4%;
+  }
+  .guga-brand {
+    margin-right:40px;
+  }
+}
+@media(max-width:700px) {
+  .guga-page {
+    padding:0 9px 8px;
+  }
+  .guga-header {
+    height:65px;
+    gap:8px;
+  }
+  .guga-back {
+    width:36px;
+    min-width:36px;
+  }
+  .guga-back span {
+    display:none;
+  }
+  .guga-brand {
+    gap:9px;
+    margin-right:0;
+  }
+  .guga-brand-symbol {
+    width:30px;
+    height:33px;
+    font-size:18px;
+    line-height:19px;
+    border-radius:8px;
+    padding:1px 4px;
+  }
+  .guga-brand-symbol span {
+    font-size:12px;
+    line-height:10px;
+  }
+  .guga-brand h1 {
+    font-size:15px;
+    letter-spacing:2px;
+  }
+  .guga-brand small {
+    font-size:6px;
+    letter-spacing:1.3px;
+  }
+  .guga-header-actions {
+    gap:3px;
+  }
+  .guga-header-actions button {
+    width:36px;
+    min-height:44px;
+    border:0;
+    background:none;
+  }
+  .guga-arena {
+    border-radius:16px;
+  }
+  .guga-hud-top {
+    left:12px;
+    right:12px;
+    top:13px;
+    gap:8px;
+  }
+  .guga-stage-card {
+    min-width:106px;
+    padding:9px 12px;
+    border-radius:11px;
+  }
+  .guga-stage-card>span {
+    font-size:8px;
+    letter-spacing:1px;
+  }
+  .guga-stage-card>strong {
+    font-size:25px;
+    line-height:1.4;
+  }
+  .guga-stage-card strong small {
+    font-size:10px;
+    margin-left:5px;
+  }
+  .guga-hud-tools {
+    gap:6px;
+  }
+  .guga-life-card {
+    padding:9px 10px;
+    border-radius:10px;
+  }
+  .guga-hearts {
+    gap:3px;
+  }
+  .guga-hearts svg {
+    width:14px;
+    height:14px;
+  }
+  .guga-life-card>strong {
+    font-size:10px;
+    margin-top:6px;
+  }
+  .guga-hud-tools .guga-icon-button {
+    width:38px;
+    height:44px;
+    border-radius:10px;
+  }
+  .guga-loadout {
+    top:107px;
+    right:12px;
+    padding:5px 8px 5px 3px;
+    max-width:190px;
+    gap:5px;
+  }
+  .guga-loadout img {
+    width:38px;
+    height:38px;
+    border-radius:7px;
+  }
+  .guga-loadout span {
+    font-size:7px;
+    letter-spacing:1px;
+  }
+  .guga-loadout strong {
+    font-size:11px;
+    margin:3px 0;
+  }
+  .guga-loadout small {
+    font-size:8px;
+  }
+  .guga-boss {
+    top:91px;
+    width:48%;
+    left:29%;
+  }
+  .guga-boss span {
+    font-size:9px;
+    letter-spacing:2px;
+  }
+  .guga-boss-warning {
+    top:165px;
+    min-width:80%;
+    font-size:11px;
+    padding:8px;
+  }
+  .guga-combo {
+    left:17px;
+    top:135px;
+  }
+  .guga-combo strong {
+    font-size:32px;
+  }
+  .guga-hud-bottom {
+    bottom:18px;
+    left:14px;
+    right:14px;
+  }
+  .guga-squad {
+    padding:9px 11px;
+    border-radius:10px;
+  }
+  .guga-squad>span {
+    font-size:8px;
+  }
+  .guga-squad>div {
+    gap:4px;
+    margin-top:5px;
+  }
+  .guga-squad i {
+    width:6px;
+    height:13px;
+  }
+  .guga-squad strong {
+    font-size:16px;
+  }
+  .guga-bomb {
+    padding:5px 12px 5px 3px;
+    gap:4px;
+    border-radius:12px;
+  }
+  .guga-bomb img {
+    width:43px;
+    height:43px;
+    border-radius:9px;
+  }
+  .guga-bomb strong {
+    font-size:11px;
+  }
+  .guga-bomb b {
+    font-size:15px;
+  }
+  .guga-bomb small {
+    font-size:7px;
+  }
+  .guga-touch-controls {
+    bottom:99px;
+    left:14px;
+    gap:9px;
+  }
+  .guga-touch-controls button {
+    width:48px;
+    height:48px;
+    border-radius:12px;
+  }
+  .guga-gate-label {
+    min-width:86px;
+    max-width:115px;
+    padding:6px 7px 5px;
+    border-radius:6px;
+  }
+  .guga-gate-label strong {
+    font-size:10px;
+  }
+  .guga-gate-label small {
+    font-size:8px;
+  }
+  .guga-menu {
+    align-items:flex-start;
+  }
+  .guga-key-art {
+    inset:0;
+  }
+  .guga-key-art img {
+    object-position:58% 45%;
+    opacity:.8;
+  }
+  .guga-menu-shade {
+    background:linear-gradient(180deg,#102c3df0 0%,#102d3dcc 35%,#102d3d1a 70%,#102d3d9e 100%);
+  }
+  .guga-menu:not(.fresh-menu) .guga-menu-shade {
+    background:linear-gradient(180deg,#102d3de8 0%,#102d3dbd 52%,#102d3d22);
+  }
+  .guga-menu-content {
+    width:100%;
+    max-width:none;
+    padding:37px 24px 28px;
+  }
+  .guga-eyebrow {
+    font-size:8px;
+    letter-spacing:2px;
+  }
+  .guga-menu h2 {
+    font-size:43px;
+    line-height:1.25;
+    margin:18px 0 14px;
+  }
+  .guga-menu h2.guga-return-title {
+    font-size:37px;
+  }
+  .guga-menu-content>p {
+    font-size:12px;
+    line-height:1.9;
+    max-width:275px;
+    margin-bottom:15px;
+  }
+  .guga-feature-tags {
+    margin:15px 0 22px;
+    gap:7px;
+  }
+  .guga-feature-tags span {
+    font-size:9px;
+    padding:5px 8px;
+  }
+  .guga-primary {
+    min-height:49px;
+    padding:13px 18px;
+    font-size:13px;
+    gap:26px;
+  }
+  .guga-help-button {
+    width:48px;
+    height:48px;
+  }
+  .guga-menu-controls {
+    margin-top:20px;
+    font-size:9px;
+    gap:9px;
+  }
+  .guga-menu-controls>span:not(.guga-drag-hint) {
+    display:none;
+  }
+  .guga-menu-controls .guga-drag-hint {
+    display:block;
+    letter-spacing:1px;
+    color:#b1c9bf;
+  }
+  .guga-route {
+    margin-top:23px;
+    max-width:330px;
+  }
+  .guga-route small {
+    font-size:7px;
+  }
+  .guga-route i {
+    width:24px;
+    height:24px;
+    font-size:8px;
+  }
+  .guga-route>div:not(:last-child):after {
+    left:29px;
+    right:6px;
+    top:12px;
+  }
+  .guga-art-caption {
+    bottom:5%;
+    right:7%;
+    pointer-events:none;
+  }
+  .guga-art-caption strong {
+    font-size:21px;
+  }
+  .guga-art-caption>span {
+    font-size:8px;
+  }
+  .guga-art-caption small {
+    font-size:9px;
+  }
+  .guga-footer {
+    margin-top:8px;
+    gap:8px;
+    font-size:8px;
+    align-items:flex-start;
+  }
+  .guga-footer>div {
+    gap:4px;
+    line-height:1.7;
+    max-width:60%;
+  }
+  .guga-footer>div>span:first-of-type,.guga-footer b {
+    display:none;
+  }
+  .guga-save-status {
+    font-size:8px!important;
+    padding:1px 0;
+  }
+  .guga-result {
+    gap:30px;
+    margin:24px 0;
+  }
+  .guga-result strong {
+    font-size:26px;
+  }
+  .guga-dialog-backdrop {
+    padding:14px;
+  }
+  .guga-dialog {
+    padding:31px 23px;
+    border-radius:17px;
+  }
+  .guga-dialog h2 {
+    font-size:22px;
+    max-width:90%;
+    margin-top:21px;
+  }
+  .guga-equipment-grid {
+    grid-template-columns:repeat(2,1fr);
+    gap:10px;
+  }
+  .guga-dialog li {
+    font-size:12px;
+  }
+  .guga-dialog-close {
+    right:12px;
+    top:12px;
+  }
+  .guga-notice {
+    font-size:17px;
+    min-width:60%;
+    padding:10px;
+    top:29%;
+  }
+  .guga-blocking h2 {
+    font-size:22px;
+  }
+  .guga-blocking p {
+    font-size:13px;
+  }
+}
+@media(max-height:690px) and (min-width:701px) {
+  .guga-header {
+    height:63px;
+  }
+  .guga-menu-content {
+    padding-top:25px;
+    padding-bottom:25px;
+  }
+  .guga-menu h2 {
+    font-size:42px;
+    margin:14px 0;
+  }
+  .guga-menu-content>p {
+    font-size:12px;
+    margin-bottom:12px;
+  }
+  .guga-feature-tags {
+    margin:12px 0 18px;
+  }
+  .guga-route {
+    margin-top:20px;
+  }
+  .guga-menu-controls {
+    margin-top:19px;
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  .guga-page * {
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+/* Naval chart instruments. The playfield centre is reserved for contact cues. */
+.guga-stage-card,.guga-life-card,.guga-loadout,.guga-squad {
+  border-color:#b1d4cb60;border-radius:4px 14px 5px 12px;
+  background:linear-gradient(120deg,#142c38f7,#214951ee);
+  box-shadow:inset 0 1px #e5f4d51a,0 3px 14px #05253632;
+}
+.guga-stage-meta {display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #adcec83b;padding-bottom:5px;margin-bottom:5px;font:700 9px/1.1 ui-monospace,monospace;letter-spacing:.14em;color:#d7cba5}
+.guga-stage-meta small {font:inherit;color:#b0e4d7}
+.guga-life-card.critical {border-color:#ffae94;background:#532f35f0}
+.guga-squad {position:relative;padding-left:69px;min-height:65px}
+.guga-squad>img {position:absolute;left:2px;bottom:4px;width:66px;height:58px;object-fit:contain}
+.guga-squad i {border-radius:1px;width:6px;transform:skew(-10deg)}
+.guga-gate-label:not(.positive) progress::-webkit-progress-value {background:#ffba85}
+.guga-page .guga-manual-switch {display:flex;gap:4px;padding:4px;border:1px solid #98cbbb3b;background:#102936;border-radius:9px;margin:12px 0 18px}
+.guga-manual-switch button {flex:1;min-height:38px;color:#c1d3d1;font-size:13px;font-weight:650;border-radius:6px}
+.guga-manual-switch button[aria-pressed=true] {background:#e5d5af;color:#18313c}
+.guga-dossier {--hull:#ec9471;--under:#583f38;display:grid;grid-template-columns:1.1fr 1fr;border:1px solid #97aca644;background:#102a35;border-radius:10px;overflow:hidden}
+.guga-dossier[data-species=tank] {--hull:#bfce95;--under:#414d42}
+.guga-dossier[data-species=sprinter] {--hull:#8ee6e5;--under:#29525d}
+.guga-dossier[data-species=flyer] {--hull:#dcb4e9;--under:#4a405b}
+.guga-specimen {display:grid;place-items:center;position:relative;isolation:isolate;min-height:202px;background:repeating-linear-gradient(0deg,transparent 0 19px,#cde3e510 19px 20px),repeating-linear-gradient(90deg,transparent 0 19px,#cde3e510 19px 20px),radial-gradient(ellipse at 50% 70%,var(--under),#112e39 86%)}
+.guga-specimen:before {content:'';position:absolute;width:70%;aspect-ratio:1;border:1px dashed #d5ddd73b;border-radius:50%;z-index:-1}
+.guga-specimen img {width:96%;height:auto;filter:drop-shadow(0 9px 7px #05151f75)}
+.guga-specimen span,.guga-specimen small,.guga-species-copy>small {font:700 9px/1.2 ui-monospace,monospace;letter-spacing:.13em;color:var(--hull)}
+.guga-specimen span,.guga-specimen small {position:absolute;left:12px;top:11px}.guga-specimen small {top:auto;bottom:10px}
+.guga-species-copy {padding:18px;align-self:center}.guga-species-copy h3 {font-weight:800;font-size:22px;color:#fff2d7;margin:8px 0}
+.guga-dialog .guga-species-copy p {font-size:12px;line-height:1.75;margin:0}
+.guga-species-grid {grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:8px;border-top:1px solid #bad1c830}
+.guga-species-grid button {min-width:0;display:grid;justify-items:center;border:1px solid transparent;border-radius:6px;color:#c3d1ce;background:#203944;padding:3px 0 6px;font-size:11px}
+.guga-species-grid button[aria-pressed=true] {border-color:var(--hull);color:white;background:var(--under)}
+.guga-species-grid img {width:67px;height:53px;object-fit:contain}
+.guga-page button:focus-visible {outline:2px solid #ffe0a4;outline-offset:2px}
+@media(max-width:700px) {
+  .guga-stage-meta {font-size:8px;margin-bottom:2px;padding-bottom:3px;letter-spacing:.06em}
+  .guga-squad {padding-left:40px;min-height:38px}.guga-squad>img {width:41px;height:37px;left:0;bottom:2px}
+  .guga-specimen {min-height:142px}.guga-species-copy {padding:10px}.guga-species-copy h3 {font-size:17px}.guga-dialog .guga-species-copy p {font-size:11px}.guga-species-grid {gap:2px;padding:5px}.guga-species-grid button {font-size:10px}.guga-species-grid img {width:49px;height:43px}
+}
+.guga-notice {top:auto;bottom:29px;min-width:0;max-width:40%;font-size:14px;line-height:1.35;padding:8px 14px;border-radius:3px 10px;background:#163740eb;color:#fff1cd;box-shadow:0 2px 10px #17384636}
+@media(max-width:700px){.guga-notice {bottom:85px;left:auto;right:14px;transform:none;max-width:54%;font-size:12px;padding:7px 10px;text-align:left}.guga-bomb small{display:none}}
+.guga-atlas-link {min-height:44px;color:#e5d7b4;font-weight:650;font-size:13px;text-align:left;white-space:nowrap}
+.guga-atlas-link span {color:#94c7c2;padding-left:2px}.guga-boss-warning {display:flex;gap:10px;align-items:center;justify-content:center}
+.guga-lane-map {display:flex;gap:2px;flex:none}.guga-lane-map i {font:700 12px/20px monospace;width:12px;text-align:center;background:#263c42;border-bottom:2px solid #c0ddd5;color:#d8eee7}
+.guga-lane-map .hot {background:#ffad85;color:#442d2c;border-color:#fff1bf}
+@media(max-width:400px){.guga-menu-actions{gap:8px;flex-wrap:wrap}.guga-atlas-link{font-size:11px}}

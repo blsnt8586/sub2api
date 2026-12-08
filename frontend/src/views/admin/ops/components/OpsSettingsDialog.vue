@@ -542,6 +542,14 @@ async function saveAllSettings() {
             <p class="text-xs text-gray-500">{{ t('admin.ops.settings.openaiQuotaAutoPauseThresholdHint') }}</p>
           </div>
 
+          <div class="flex items-center justify-between gap-4">
+            <div>
+              <label class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.ops.settings.captureErrorSessions') }}</label>
+              <p class="mt-1 text-xs text-gray-500">{{ t('admin.ops.settings.captureErrorSessionsHint') }}</p>
+            </div>
+            <Toggle v-model="advancedSettings.capture_error_sessions" />
+          </div>
+
           <!-- Error Filtering -->
           <div class="space-y-3">
             <h5 class="text-xs font-semibold text-gray-700 dark:text-gray-300">{{ t('admin.ops.settings.errorFiltering') }}</h5>

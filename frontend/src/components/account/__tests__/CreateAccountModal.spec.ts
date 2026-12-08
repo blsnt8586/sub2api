@@ -225,6 +225,31 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
 
   afterEach(() => vi.useRealTimers())
 
+  it('explains automatic user isolation without an error policy selector', async () => {
+    const wrapper = mountModal()
+    await selectButtonByText(wrapper, 'OpenAI')
+    await selectButtonByText(wrapper, 'API Key')
+    await wrapper.get('form#create-account-form input[type="text"]').setValue('health policy account')
+    await wrapper.get('form#create-account-form input[type="password"]').setValue('test-api-key')
+    await wrapper.get('[data-testid="custom-error-codes-toggle"]').trigger('click')
+    expect(wrapper.find('[data-testid="custom-error-policy"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="user-health-isolation-hint"]').text()).toContain('admin.accounts.userHealthIsolationHint')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(createAccountMock.mock.calls[0]?.[0]?.credentials).toMatchObject({
+      custom_error_codes_enabled: true
+    })
+    expect(createAccountMock.mock.calls[0]?.[0]?.credentials).not.toHaveProperty('custom_error_policy')
+    wrapper.unmount()
+  })
+
+  it('does not offer Canvas or AVI2API when creating an account', () => {
+    const wrapper = mountModal()
+
+    expect(wrapper.text()).not.toContain('admin.accounts.canvas.name')
+    expect(wrapper.findAll('button').some((button) => button.text().trim() === 'AVI2API')).toBe(false)
+  })
+
   it('fills the name and notes from the unsaved API key and its adaptive Chat URL', async () => {
     const wrapper = mountModal()
     await selectButtonByText(wrapper, 'Kimi')

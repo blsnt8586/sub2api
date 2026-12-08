@@ -1,0 +1,408 @@
+{
+  "retrieved": "2026-11-12",
+  "license": "CC0-1.0",
+  "sources": {
+    "quaternius": "https://quaternius.com/packs/ultimatestylizednature.html",
+    "kenney-food": "https://kenney.nl/assets/food-kit",
+    "kenney-nature": "https://kenney.nl/assets/nature-kit",
+    "kaykit": "https://kaylousberg.itch.io/kaykit-medieval-builder-pack",
+    "nature-megakit": "https://quaternius.com/packs/stylizednaturemegakit.html",
+    "village-megakit": "https://quaternius.com/packs/medievalvillagemegakit.html",
+    "avramania-props": "https://avramania.itch.io/free-collection",
+    "kaykit-gardener": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0"
+  },
+  "files": [
+    {
+      "path": "kaykit/LICENSE.txt",
+      "bytes": 639,
+      "sha256": "2f6f21a2abfaa1aa53ab2633b7d9383d213b42098043ac084137ea77c17ce96c"
+    },
+    {
+      "path": "kaykit/house.glb",
+      "bytes": 73308,
+      "sha256": "2b067cc2661fb6682ec9a1691e21a927d0b018cacaef645e4bb46e2497b15dfc"
+    },
+    {
+      "path": "kenney/Textures/colormap.png",
+      "bytes": 10715,
+      "sha256": "75baf74d9483a0fc56ac21ceba346fbe16fc24a2a1bf0524c53e6bbe802e1153"
+    },
+    {
+      "path": "kenney/carrot.glb",
+      "bytes": 16364,
+      "sha256": "621949f7fb7947a810a3f6adca7d6166c8f7ef5a1016737cd0d245d12d60ab4e"
+    },
+    {
+      "path": "kenney/flower_purpleA.glb",
+      "bytes": 7112,
+      "sha256": "f6fc34c96a03420a74fe36d4c2d0ec88f15204fcad99cd1416c3c4ecb22e48c4"
+    },
+    {
+      "path": "kenney/flower_redA.glb",
+      "bytes": 7104,
+      "sha256": "171930b7789ddbf735af3745576b5393750beb9133b9ff4a444bb6bb2986c020"
+    },
+    {
+      "path": "kenney/flower_yellowA.glb",
+      "bytes": 7120,
+      "sha256": "8a3b08cd2ca411c21f9c581d5bda651d78b13c50cba45ad8fa0389398ead6d1d"
+    },
+    {
+      "path": "kenney/food-kit-LICENSE.txt",
+      "bytes": 711,
+      "sha256": "32a081c2035dd4db47d850c83244da048165f0e53d71c076b76c1afc0590bc7f"
+    },
+    {
+      "path": "kenney/nature-kit-LICENSE.txt",
+      "bytes": 611,
+      "sha256": "cb96b75e3560ac78d7a53ce6f083f4cdb5c53faea6141b62d63458dcfe1e4b9d"
+    },
+    {
+      "path": "kenney/pumpkin.glb",
+      "bytes": 20436,
+      "sha256": "57f1667bfd266afd5eb650e81a7d207078f5d76cbd1a17351bf7503794f69592"
+    },
+    {
+      "path": "kenney/strawberry.glb",
+      "bytes": 16620,
+      "sha256": "685828642a92681b474c29abbd9cabe98c7bcade62cc50da57ec6658a5b7e8f7"
+    },
+    {
+      "path": "kenney/tomato.glb",
+      "bytes": 14084,
+      "sha256": "c2179712b2fd4f5832f79f09f7188c4bc92f05798229d0e58264e1ca2558f4cc"
+    },
+    {
+      "path": "kenney/watermelon.glb",
+      "bytes": 93884,
+      "sha256": "5992fa8ea001949b01a5e2b035693b885146c575f740e5c4505532c4e7e6f1ba"
+    },
+    {
+      "path": "nature-megakit/Bark_NormalTree.webp",
+      "bytes": 14592,
+      "sha256": "23116c4b527f36f301d48f4e0809ceb4b7d069024b7e52cac8f01553af391a3a"
+    },
+    {
+      "path": "nature-megakit/Bark_NormalTree_Normal.webp",
+      "bytes": 18360,
+      "sha256": "a94b640e4ae4a925996e15c4e11ccefd2ad1c010bd911ac0337306e9eb9883c6"
+    },
+    {
+      "path": "nature-megakit/Bush_Common_Flowers.bin",
+      "bytes": 128928,
+      "sha256": "15f56a013afe0eecaded0eb97fd8f323305af11e1f0f7bb9b68472ec4cdc20d5"
+    },
+    {
+      "path": "nature-megakit/Bush_Common_Flowers.gltf",
+      "bytes": 2700,
+      "sha256": "5868337dae2d6266b71880a4e2912617ef1624f034650616fc1674e243ab2dd1"
+    },
+    {
+      "path": "nature-megakit/CommonTree_1.bin",
+      "bytes": 491576,
+      "sha256": "9dd689e84e1aa2f5b08db8def591254d582783c73737af54ba0d89b3e549c3ae"
+    },
+    {
+      "path": "nature-megakit/CommonTree_1.gltf",
+      "bytes": 2872,
+      "sha256": "be44c206b702816ba75ff6d2c7e46d4cb73487cfd754a8430613eadcb5b4455d"
+    },
+    {
+      "path": "nature-megakit/CommonTree_3.bin",
+      "bytes": 296984,
+      "sha256": "24541f46fd9553e2389aba15575f2697009226e82118ed76868284114fd12b49"
+    },
+    {
+      "path": "nature-megakit/CommonTree_3.gltf",
+      "bytes": 2867,
+      "sha256": "59c8dbc00967e00f730e0936cc47aaebcc72f430d09876ea5bf7ec8f18083621"
+    },
+    {
+      "path": "nature-megakit/CommonTree_5.bin",
+      "bytes": 252996,
+      "sha256": "0e617612d50e6bb2ca3c64338383f8938ce9e04d55b548ff11cec7a7b7d8f072"
+    },
+    {
+      "path": "nature-megakit/CommonTree_5.gltf",
+      "bytes": 2863,
+      "sha256": "74a52781ef403af153d148a44e5472019e11a2df21a3983d564a4518e4998065"
+    },
+    {
+      "path": "nature-megakit/Fern_1.bin",
+      "bytes": 11448,
+      "sha256": "5e92b87a27f81a69fe15347a533df3c77d567b48298dceeef43168ccb7c22853"
+    },
+    {
+      "path": "nature-megakit/Fern_1.gltf",
+      "bytes": 1509,
+      "sha256": "05c1cdef79892b516cc9e969289e6bbd80c4b3efda85e3f5bdf266ca8dc768b9"
+    },
+    {
+      "path": "nature-megakit/Flower_3_Group.bin",
+      "bytes": 27772,
+      "sha256": "5ab387dd3d6fe181df3af4eeac4df85533e4c27e77545ae39a61e0c2aaaab248"
+    },
+    {
+      "path": "nature-megakit/Flower_3_Group.gltf",
+      "bytes": 2667,
+      "sha256": "5fe5cc268ee5fa19514e0e25f7b8ac6e8bd566567eac518570edc7d3afe7210f"
+    },
+    {
+      "path": "nature-megakit/Flower_4_Group.bin",
+      "bytes": 62220,
+      "sha256": "3ac30b4c9eaa5078a17c061aa29e2e9618cc9eb58cb6d5d2ab0c07fa0b851ae1"
+    },
+    {
+      "path": "nature-megakit/Flower_4_Group.gltf",
+      "bytes": 2683,
+      "sha256": "89416c7317235d30c8c37f35644af131487f3d7c2fbf0267aa9615b12af3e37a"
+    },
+    {
+      "path": "nature-megakit/Flowers.webp",
+      "bytes": 48494,
+      "sha256": "073262f075cc3997ee6b37e4f62af72314316857ef6c7ff5bced1d963faa1bab"
+    },
+    {
+      "path": "nature-megakit/LICENSE.txt",
+      "bytes": 852,
+      "sha256": "120710e542c3ebaf83856c4eb55b4a1e680593b39302eba7fdc5d942dfe78c58"
+    },
+    {
+      "path": "nature-megakit/Leaves.webp",
+      "bytes": 59214,
+      "sha256": "0b3a9d7a8da1c49b000c7317ba65726adbb2c9237cfac66a1657301e903b34b8"
+    },
+    {
+      "path": "nature-megakit/Leaves_NormalTree_C.webp",
+      "bytes": 28214,
+      "sha256": "ad1ac2b763db91e9d7de47069f91ee98426a586d6799ca4bf85c213a92595c46"
+    },
+    {
+      "path": "nature-megakit/Rock_Medium_1.bin",
+      "bytes": 13284,
+      "sha256": "ea79527d4c2b3bdb7a28bf589bf0c1fd96d192a4d0738636753911dd58681e99"
+    },
+    {
+      "path": "nature-megakit/Rock_Medium_1.gltf",
+      "bytes": 1345,
+      "sha256": "d2eea1baca05783ba8dbb0de9f33b531a6935660820909cd75e4b31481b2c5c7"
+    },
+    {
+      "path": "nature-megakit/Rocks_Diffuse.webp",
+      "bytes": 32438,
+      "sha256": "056cdd794d260850d1534b595cd2e0505f0bb129ae6dade58d9d3fcc0bbe4610"
+    },
+    {
+      "path": "quaternius/BirchTree_1.bin",
+      "bytes": 201976,
+      "sha256": "a1b14d1c82ebb8153991de4156b77ceaa1143d64469679147c0ee249c8b90b83"
+    },
+    {
+      "path": "quaternius/BirchTree_1.gltf",
+      "bytes": 2509,
+      "sha256": "f85c82ed6c1a751fd77edaa4b6c49b7c1e6f1ef06cd1a8828b56db3da99bd96c"
+    },
+    {
+      "path": "quaternius/BirchTree_4.bin",
+      "bytes": 139836,
+      "sha256": "daa5ab88ec334e2f0ff0d85f774126858a7ec23e1cf524eb1a901d14b0441f1f"
+    },
+    {
+      "path": "quaternius/BirchTree_4.gltf",
+      "bytes": 2508,
+      "sha256": "a3e9ae4cec916396177a198a96e4ea94bfbf6239b1124f0c4bb07efe2c2238a0"
+    },
+    {
+      "path": "quaternius/BirchTree_Bark.webp",
+      "bytes": 32886,
+      "sha256": "968c79069373b6ee5f496c2379b53db62dd4da24c49fbb44afe32b662c1c4bb1"
+    },
+    {
+      "path": "quaternius/BirchTree_Leaves.webp",
+      "bytes": 22466,
+      "sha256": "0d385b0283d185e777f00f56c86faca74aeb74c3fce84280e63dfd7e000860f9"
+    },
+    {
+      "path": "quaternius/LICENSE.txt",
+      "bytes": 374,
+      "sha256": "de990ef6fc68cffd7fd1ae342c4d0c823b541b8848d8f76bca5d3339f4de6f6e"
+    },
+    {
+      "path": "village-megakit/Door_1_Round.bin",
+      "bytes": 33700,
+      "sha256": "783db477a76115724668f8846695651725b955af6b5b23a503f834b206ebc958"
+    },
+    {
+      "path": "village-megakit/Door_1_Round.gltf",
+      "bytes": 2801,
+      "sha256": "20002649b8989e95f8bea632916ee635573aa3694de389a519d4546746dc943e"
+    },
+    {
+      "path": "village-megakit/LICENSE.txt",
+      "bytes": 840,
+      "sha256": "ec6fd5004514cb0515a7dc1065f474644d31698861597b32e1745945ffec71de"
+    },
+    {
+      "path": "village-megakit/Prop_Chimney.bin",
+      "bytes": 20476,
+      "sha256": "d8fb86bae7360511b362240c22431c6a463a38a3519059e0abf7fc343ef920f9"
+    },
+    {
+      "path": "village-megakit/Prop_Chimney.gltf",
+      "bytes": 2853,
+      "sha256": "13908958452ac0e0f890dcbf3d593340b1fc3116435ef256866ab952c3658062"
+    },
+    {
+      "path": "village-megakit/Prop_Vine1.bin",
+      "bytes": 5580,
+      "sha256": "43970bd08ae75708cfa440706e1b4b6ec2164280ec804da6d92bf9e8ac854ece"
+    },
+    {
+      "path": "village-megakit/Prop_Vine1.gltf",
+      "bytes": 1446,
+      "sha256": "4dddd5995654a203c483fe0d3241b3552068b18b04cbeb072e1b6fec051cc7a4"
+    },
+    {
+      "path": "village-megakit/Prop_Wagon.bin",
+      "bytes": 103272,
+      "sha256": "2b5e35c01572b1447bdd3dcf4246fefe5aa5415d4685451b4747b80048d8f544"
+    },
+    {
+      "path": "village-megakit/Prop_Wagon.gltf",
+      "bytes": 1796,
+      "sha256": "7f4d4976eccb2438550953f5c0c62d4138f9be98894897aad4b7c64444c9ee0c"
+    },
+    {
+      "path": "village-megakit/Roof_RoundTiles_4x4.bin",
+      "bytes": 107176,
+      "sha256": "414067398f08e15e7c5c2c56b648770d3d49427489f073b0078ffde81673af67"
+    },
+    {
+      "path": "village-megakit/Roof_RoundTiles_4x4.gltf",
+      "bytes": 3221,
+      "sha256": "e130ad1a869e8f149ecc7a84e3888f3041321f94219bb34113f213f31cf178fb"
+    },
+    {
+      "path": "village-megakit/T_Brick_BaseColor.webp",
+      "bytes": 20464,
+      "sha256": "24aa0c4b868b096f9def1402892515ab275c421d584c918ac9b9dc81a4d919d9"
+    },
+    {
+      "path": "village-megakit/T_Brick_Normal.webp",
+      "bytes": 46424,
+      "sha256": "b2b1a37bcdf5766766408862eb2fdd0a3b238a4e8b96c8dd47b6656fbccd4b82"
+    },
+    {
+      "path": "village-megakit/T_Brick_Roughness.webp",
+      "bytes": 6526,
+      "sha256": "24ff8c62dcdf99d6731b5d96dfd4f5857288b2347913fa4ebbebd5ca003cacf2"
+    },
+    {
+      "path": "village-megakit/T_RockTrim_BaseColor.webp",
+      "bytes": 19486,
+      "sha256": "b399f04a39adb2e8bc717b87fcbe8c61e58c7f5117c929ee095da37bcd0066ab"
+    },
+    {
+      "path": "village-megakit/T_RockTrim_Normal.webp",
+      "bytes": 36788,
+      "sha256": "81625b1a87d16be75ed6bd9f0206265db305fd4ebf7062d7a7bb070f76dda947"
+    },
+    {
+      "path": "village-megakit/T_RockTrim_ORM.webp",
+      "bytes": 11888,
+      "sha256": "e2e13eb0a1fdbb48e929e77091057667afdfc40dc94ad661be11e22a81da9314"
+    },
+    {
+      "path": "village-megakit/T_RoundTiles_BaseColor.webp",
+      "bytes": 17132,
+      "sha256": "3c119c6da68aa74e3daf20392bb655123df754156c0a32f94f66a8754862c37a"
+    },
+    {
+      "path": "village-megakit/T_RoundTiles_Normal.webp",
+      "bytes": 21484,
+      "sha256": "9d2fcb8e5434a23e57f2233fcb64897a6ce631bd5a7431c3fe8da7be2f237c38"
+    },
+    {
+      "path": "village-megakit/T_RoundTiles_Roughness.webp",
+      "bytes": 9352,
+      "sha256": "902b8c4585ff0ab1d73af9db3c2919808686c4f2ae49d8c5cecc9717b7d07df1"
+    },
+    {
+      "path": "village-megakit/T_VineLeaf_png.webp",
+      "bytes": 13082,
+      "sha256": "fcf851cc0fcf7ff679d84abf001e0214984fc271be18887e3a8b0f3814398b16"
+    },
+    {
+      "path": "village-megakit/T_WoodTrim_BaseColor.webp",
+      "bytes": 27644,
+      "sha256": "ff282e94eb90589fd20d586232fe1032ac977e56b6cb6129cddea8d77269aca5"
+    },
+    {
+      "path": "village-megakit/T_WoodTrim_Normal.webp",
+      "bytes": 44270,
+      "sha256": "1c73cc3205b1042732521617f5ad0e309cab86fde72e417b8b36bd62b0e86ba9"
+    },
+    {
+      "path": "village-megakit/T_WoodTrim_Roughness.webp",
+      "bytes": 34150,
+      "sha256": "c0004628d89e2af93cc56300f0b759cb5e29343e8ab93213804ad788b5750583"
+    },
+    {
+      "path": "village-megakit/WindowShutters_Wide_Round_Open.bin",
+      "bytes": 11536,
+      "sha256": "e71bfabdac9ff7dae642a9c0835b3f0d0644e78a49b85226273a1da05f1ff10e"
+    },
+    {
+      "path": "village-megakit/WindowShutters_Wide_Round_Open.gltf",
+      "bytes": 1816,
+      "sha256": "57845bf4b9f44640256f38d65af4109332d14c3d1642e90ac689258f24e3bd55"
+    },
+    {
+      "path": "village-megakit/Window_Wide_Round1.bin",
+      "bytes": 21804,
+      "sha256": "6b595d00be1c585ba1d4656617cfbf8834b6ce63f44b644e688438268a46b309"
+    },
+    {
+      "path": "village-megakit/Window_Wide_Round1.gltf",
+      "bytes": 2819,
+      "sha256": "a6bfebd7589f37bdc05ec621e3b3cf1e6180672d4f773bc77ddd6f7fb6deca15"
+    },
+    {
+      "path": "avramania/mdvl_props_wheelbarrow_01.glb",
+      "bytes": 127032,
+      "sha256": "1bb6034a4aac594c0fdf87d55367a12cc44279cd2d7a5e56d1eaf1f86a8166dc"
+    },
+    {
+      "path": "avramania/License.txt",
+      "bytes": 767,
+      "sha256": "1c578e19378ceb4c3ad2c2da1880bcb9421636afb94af65bcd8291db34b809d7"
+    },
+    {
+      "path": "avramania/ReadMe.txt",
+      "bytes": 3364,
+      "sha256": "536ff0c10eab48c15ba9b2b8c70a2a5055a45e7b9b9fd476003c364fba1b655e"
+    },
+    {
+      "path": "kaykit-gardener/gardener.glb",
+      "bytes": 511292,
+      "sha256": "8cedafe926c163b89852ce1d828dd6efd85f9faf0099b45def52849cf3a3f1b3"
+    },
+    {
+      "path": "kaykit-gardener/LICENSE.txt",
+      "bytes": 891,
+      "sha256": "ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629"
+    }
+  ],
+  "active_sources": [
+    "nature-megakit",
+    "village-megakit",
+    "kenney-food",
+    "avramania-props",
+    "kaykit-gardener"
+  ],
+  "project_models": {
+    "ashu/ashu.glb": "ashu/manifest.json",
+    "ahe/ahe.glb": "ahe/manifest.json",
+    "xiaoman/xiaoman.glb": "xiaoman/manifest.json"
+  }
+}

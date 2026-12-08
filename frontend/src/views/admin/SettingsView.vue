@@ -8443,6 +8443,7 @@
                   </div>
                 </div>
               </template>
+              <CyberShrineRewardSettings v-model="form.cyber_shrine_reward" />
               <div class="mt-6 border-t border-gray-100 pt-5 dark:border-dark-700">
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <h3 class="font-medium text-gray-900 dark:text-white">TOKEN 乐园</h3>
@@ -8450,6 +8451,27 @@
                     <input v-model="form.token_park_reward_enabled" type="checkbox" class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-dark-600" />
                     开启通关奖励
                   </label>
+                </div>
+                <div class="mt-6">
+                  <h4 class="text-sm font-medium text-gray-900 dark:text-gray-100">{{ t('admin.settings.payment.tokenPark.visibilityTitle') }}</h4>
+                  <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('admin.settings.payment.tokenPark.visibilityHint') }}</p>
+                  <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <label
+                      v-for="game in tokenParkVisibilityGames"
+                      :key="game.id"
+                      class="flex min-h-16 cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-4 transition-colors duration-200 hover:border-primary-300 dark:border-dark-600 dark:hover:border-primary-700"
+                    >
+                      <input
+                        v-model="form.token_park_visible_games[game.id]"
+                        type="checkbox"
+                        class="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-dark-600"
+                      />
+                      <span class="min-w-0">
+                        <span class="block text-sm font-medium text-gray-800 dark:text-gray-100">{{ t(`admin.settings.payment.tokenPark.games.${game.id}`) }}</span>
+                        <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">{{ t(form.token_park_visible_games[game.id] ? 'admin.settings.payment.tokenPark.visible' : 'admin.settings.payment.tokenPark.hidden') }}</span>
+                      </span>
+                    </label>
+                  </div>
                 </div>
                 <div class="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-dark-600 dark:bg-dark-800">
                   <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
@@ -8462,14 +8484,16 @@
                 </div>
                 <div class="mt-6">
                   <h4 class="text-sm font-medium text-gray-900 dark:text-gray-100">各游戏通关奖励</h4>
-                  <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">通关后发放至账户余额，每款游戏限领一次。</p>
-                  <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div v-for="game in [{ id: 'miner', name: 'TOKEN 矿工' }, { id: 'ocean', name: 'TOKEN 海洋' }, { id: 'tower', name: 'TOKEN 魔塔' }]" :key="game.id" class="rounded-xl border border-gray-200 p-4 dark:border-dark-600">
-                      <label :for="`token-park-reward-${game.id}`" class="text-sm font-medium text-gray-700 dark:text-gray-200">{{ game.name }}</label>
-                      <div class="relative mt-3">
+                  <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">通关后发放至账户余额，每款游戏限领一次；设为 0 则不发放奖励。</p>
+                  <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <div v-for="game in tokenParkVisibilityGames" :key="game.id" class="rounded-xl border border-gray-200 p-4 dark:border-dark-600">
+                      <label v-if="game.id !== 'farm' && game.id !== 'guga'" :for="`token-park-reward-${game.id}`" class="text-sm font-medium text-gray-700 dark:text-gray-200">{{ t(`admin.settings.payment.tokenPark.games.${game.id}`) }}</label>
+                      <h5 v-else class="text-sm font-medium text-gray-700 dark:text-gray-200">{{ t(`admin.settings.payment.tokenPark.games.${game.id}`) }}</h5>
+                      <div v-if="game.id !== 'farm' && game.id !== 'guga'" class="relative mt-3">
                         <input :id="`token-park-reward-${game.id}`" v-model.number="form.token_park_game_rewards_usd[game.id]" type="number" min="0" step="0.01" class="input pr-16" />
                         <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-gray-500 dark:text-gray-400">美元</span>
                       </div>
+                      <p v-else class="mt-3 text-sm leading-6 text-gray-500 dark:text-gray-400">{{ t(game.id === 'guga' ? 'admin.settings.payment.tokenPark.gugaRewardHint' : 'admin.settings.payment.tokenPark.farmRewardHint') }}</p>
                     </div>
                   </div>
                 </div>
@@ -9053,6 +9077,7 @@ import {
 } from "@/utils/siteBillingMode";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 import PaymentProviderList from "@/components/payment/PaymentProviderList.vue";
+import CyberShrineRewardSettings from "@/components/admin/CyberShrineRewardSettings.vue";
 import PaymentProviderDialog from "@/components/payment/PaymentProviderDialog.vue";
 import GroupBadge from "@/components/common/GroupBadge.vue";
 import GroupOptionItem from "@/components/common/GroupOptionItem.vue";
@@ -9749,6 +9774,7 @@ type SettingsForm = Omit<
   | "wechat_connect_mobile_enabled"
   | "openai_oauth_scheduling_rate_multiplier"
 > & {
+  cyber_shrine_reward: NonNullable<SystemSettings["cyber_shrine_reward"]>;
   /** Form always binds a concrete boolean (SystemSettings marks this optional). */
   channel_monitor_hide_throughput: boolean;
   channel_monitor_show_quota: boolean;
@@ -9799,6 +9825,13 @@ type SettingsForm = Omit<
 
 const schedulingThresholdPlatforms = SCHEDULING_THRESHOLD_PLATFORMS;
 const platformQuotaPlatforms = PLATFORM_QUOTA_PLATFORMS;
+const tokenParkVisibilityGames = [
+  { id: 'miner' },
+  { id: 'ocean' },
+  { id: 'tower' },
+  { id: 'farm' },
+  { id: 'guga' },
+] as const;
 
 const form = reactive<SettingsForm>({
   registration_enabled: true,
@@ -9822,8 +9855,10 @@ const form = reactive<SettingsForm>({
   login_agreement_updated_at: "2026-03-31",
   login_agreement_documents: defaultLoginAgreementDocuments(),
   token_park_reward_enabled: true,
+  cyber_shrine_reward: { min_usd: 0.10, max_usd: 0.50, weekly_cap_usd: 3 },
   token_park_min_balance_usd: 20,
-  token_park_game_rewards_usd: { miner: 1, ocean: 1, tower: 1 },
+  token_park_game_rewards_usd: { miner: 1, ocean: 1, tower: 1, farm: 0 },
+  token_park_visible_games: { miner: true, ocean: true, tower: true, farm: true, guga: true },
   default_balance: 0,
   default_platform_quotas: normalizePlatformQuotasMap() as DefaultPlatformQuotasMap,
   account_scheduling_thresholds: normalizeAccountSchedulingThresholdsMap(),
@@ -11086,6 +11121,17 @@ async function loadSettings() {
         (form as Record<string, unknown>)[key] = value;
       }
     }
+    form.token_park_visible_games = Object.fromEntries(
+      tokenParkVisibilityGames.map(({ id }) => [id, settings.token_park_visible_games?.[id] !== false]),
+    );
+    form.cyber_shrine_reward = {
+      min_usd: 0.10, max_usd: 0.50, weekly_cap_usd: 3,
+      ...settings.cyber_shrine_reward,
+    };
+    form.token_park_game_rewards_usd = {
+      miner: 1, ocean: 1, tower: 1, farm: 0,
+      ...settings.token_park_game_rewards_usd,
+    };
     // For this optional override, null explicitly selects per-account rates.
     if (settings.openai_oauth_scheduling_rate_multiplier === null) {
       form.openai_oauth_scheduling_rate_multiplier = null;
@@ -11470,6 +11516,15 @@ async function saveSettings() {
       return;
     }
     // Validate URL fields — novalidate disables browser-native checks, so we validate here
+    const shrine = form.cyber_shrine_reward;
+    const isShrineCents = (value: number): boolean =>
+      Number.isFinite(value) && value >= 0 && value <= 3 &&
+      Math.abs(value * 100 - Math.round(value * 100)) < 1e-8;
+    if (![shrine.min_usd, shrine.max_usd, shrine.weekly_cap_usd].every(isShrineCents) ||
+        shrine.min_usd < 0.01 || shrine.min_usd > shrine.max_usd) {
+      appStore.showError(t('admin.settings.payment.shrine.invalid'));
+      return;
+    }
     const isValidHttpUrl = (url: string): boolean => {
       if (!url) return true;
       try {
@@ -11532,9 +11587,13 @@ async function saveSettings() {
       login_agreement_updated_at: form.login_agreement_updated_at,
       login_agreement_documents: form.login_agreement_documents,
       token_park_reward_enabled: form.token_park_reward_enabled,
+      cyber_shrine_reward: { ...form.cyber_shrine_reward },
       token_park_min_balance_usd: Math.max(0, Number(form.token_park_min_balance_usd) || 0),
       token_park_game_rewards_usd: Object.fromEntries(
-        ['miner', 'ocean', 'tower'].map((game) => [game, Math.max(0, Number(form.token_park_game_rewards_usd[game]) || 0)]),
+        tokenParkVisibilityGames.map(({ id }) => [id, Math.max(0, Number(form.token_park_game_rewards_usd[id]) || 0)]),
+      ),
+      token_park_visible_games: Object.fromEntries(
+        tokenParkVisibilityGames.map(({ id }) => [id, form.token_park_visible_games[id] !== false]),
       ),
       default_balance: form.default_balance,
       affiliate_rebate_rate: Math.min(

@@ -20,7 +20,9 @@ import (
 // v28: include image_count_billing while retaining fork media and dynamic pricing fields.
 // v29: include group require_privacy_set (OpenAI scheduling reads it from ctx).
 // v30: include group force_openai_ultrafast (OpenAI gateway reads it from ctx).
-const apiKeyAuthSnapshotVersion = 30
+// v31: include group require_stream for gateway request admission.
+// v32: include group anthropic_cache_ttl for Messages egress.
+const apiKeyAuthSnapshotVersion = 32
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -440,6 +442,8 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 			AllowMessagesDispatch:           apiKey.Group.AllowMessagesDispatch,
 			AllowLive:                       apiKey.Group.AllowLive,
 			ForceOpenAIFast:                 apiKey.Group.ForceOpenAIFast,
+			AnthropicCacheTTL:               apiKey.Group.AnthropicCacheTTL,
+			RequireStream:                   apiKey.Group.RequireStream,
 			ForceOpenAIUltrafast:            apiKey.Group.ForceOpenAIUltrafast,
 			FreeOpenAIFast:                  apiKey.Group.FreeOpenAIFast,
 			DefaultMappedModel:              apiKey.Group.DefaultMappedModel,
@@ -559,6 +563,8 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 			AllowMessagesDispatch:           snapshot.Group.AllowMessagesDispatch,
 			AllowLive:                       snapshot.Group.AllowLive,
 			ForceOpenAIFast:                 snapshot.Group.ForceOpenAIFast,
+			AnthropicCacheTTL:               snapshot.Group.AnthropicCacheTTL,
+			RequireStream:                   snapshot.Group.RequireStream,
 			ForceOpenAIUltrafast:            snapshot.Group.ForceOpenAIUltrafast,
 			FreeOpenAIFast:                  snapshot.Group.FreeOpenAIFast,
 			DefaultMappedModel:              snapshot.Group.DefaultMappedModel,

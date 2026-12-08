@@ -13,6 +13,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/requestmodel"
+	openaiwsv2 "github.com/Wei-Shaw/sub2api/internal/service/openai_ws_v2"
 	coderws "github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
@@ -628,6 +629,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		bridgeLastResponseID := ""
 		var bridgeAccountFailoverInput []json.RawMessage
 		bridgeAccountFailoverInputExists := false
+		bridgeAccountFailoverComplete := false
 		for turn := 1; ; turn++ {
 			if turn > 1 && hooks != nil && hooks.BeforeRequest != nil {
 				if err := hooks.BeforeRequest(turn, currentBridgePayload.rawForHash, currentBridgePayload.originalModel); err != nil {
@@ -636,7 +638,9 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			}
 			if hooks != nil && hooks.BeforeTurn != nil {
 				if err := hooks.BeforeTurn(turn); err != nil {
-					return err
+					return providerWSAdmissionRetry(err, currentBridgePayload.accountIdentitySourceRaw,
+						bridgeAccountFailoverInput, bridgeAccountFailoverInputExists, bridgeAccountFailoverComplete,
+						bridgeLastResponseID, currentBridgePayload.originalModel, hooks.InitialRequestModel)
 				}
 			}
 			if turnState != "" && c != nil && c.Request != nil {
@@ -865,6 +869,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			if historyLost {
 				bridgeReplayInput, bridgeAccountFailoverInput = nil, nil
 				bridgeReplayInputExists, bridgeAccountFailoverInputExists = false, false
+				bridgeAccountFailoverComplete, bridgeLastResponseID = false, ""
 				history.resize(0)
 			} else {
 				// turnReplayInput/turnAccountFailoverInput 可能共享同一头数组（转移自
@@ -877,6 +882,9 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 				}
 				bridgeAccountFailoverInput = turnAccountFailoverInput
 				bridgeAccountFailoverInputExists = turnAccountFailoverInputExists
+				bridgeAccountFailoverComplete = currentBridgePayload.previousResponseID == "" ||
+					(bridgeAccountFailoverComplete && currentBridgePayload.previousResponseID == bridgeLastResponseID)
+				bridgeLastResponseID = strings.TrimSpace(result.RequestID)
 				if len(result.wsAccountFailoverReplayInput) > 0 {
 					bridgeAccountFailoverInput = combineOpenAIWSReplayItems(
 						bridgeAccountFailoverInput,
@@ -890,6 +898,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 					historyLost = true
 					bridgeReplayInput, bridgeAccountFailoverInput = nil, nil
 					bridgeReplayInputExists, bridgeAccountFailoverInputExists = false, false
+					bridgeAccountFailoverComplete, bridgeLastResponseID = false, ""
 					history.resize(0)
 				}
 			}
@@ -1441,6 +1450,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 					Stream:                        reqStream,
 					OpenAIWSMode:                  true,
 					UpstreamTerminalEvent:         terminalEvent,
+					UpstreamFailurePayload:        openaiwsv2.TerminalFailurePayload(upstreamMessage),
 					ResponseHeaders:               lease.HandshakeHeaders(),
 					Duration:                      time.Since(turnStart),
 					FirstTokenMs:                  firstTokenMs,
@@ -1538,6 +1548,9 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 	defer func() {
 		var failoverErr *UpstreamFailoverError
 		if turn > 1 && errors.As(returnErr, &failoverErr) {
+			if _, wrapped := OpenAIWSCurrentTurnRetryPayload(returnErr); wrapped {
+				return
+			}
 			// Native ingress does not retain a complete conversation for account
 			// migration. A nil current-turn payload makes the handler close the
 			// client connection instead of replaying its original first message.
@@ -1677,7 +1690,10 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		}
 		if !skipBeforeTurn && hooks != nil && hooks.BeforeTurn != nil {
 			if err := hooks.BeforeTurn(turn); err != nil {
-				return err
+				// Native ingress only migrates a self-contained new root here.
+				// Its normal replay buffer can omit opaque output and is therefore
+				// insufficient proof for migrating an account-owned continuation.
+				return providerWSAdmissionRetry(err, currentClientPayload, nil, false, false, "", currentOriginalModel, hooks.InitialRequestModel)
 			}
 		}
 		skipBeforeTurn = false

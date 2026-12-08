@@ -75,6 +75,7 @@ var (
 		local key = KEYS[1]
 		local liveKey = KEYS[2]
 		local maxConcurrency = tonumber(ARGV[1])
+		if #KEYS >= 3 and redis.call('EXISTS',KEYS[3]) == 1 then maxConcurrency = 1 end
 		local ttl = tonumber(ARGV[2])
 		local requestID = ARGV[3]
 
@@ -136,6 +137,7 @@ var (
 		local userLive = KEYS[4]
 		local apiLive = KEYS[5]
 		local accountMax = tonumber(ARGV[1])
+		if #KEYS >= 6 and redis.call('EXISTS',KEYS[6]) == 1 then accountMax = 1 end
 		local userMax = tonumber(ARGV[2])
 		local ttl = tonumber(ARGV[3])
 		local leaseID = ARGV[4]
@@ -631,7 +633,7 @@ func runScriptInt64Pair(ctx context.Context, rdb *redis.Client, script *redis.Sc
 func (c *concurrencyCache) AcquireAccountSlot(ctx context.Context, accountID int64, maxConcurrency int, requestID string) (bool, error) {
 	key := accountSlotKey(accountID)
 	// 时间戳在 Lua 脚本内使用 Redis TIME 命令获取，确保多实例时钟一致
-	result, now, err := runScriptInt64Pair(ctx, c.rdb, acquireScript, []string{key, liveAccountSlotKey(accountID)}, maxConcurrency, c.slotTTLSeconds, requestID)
+	result, now, err := runScriptInt64Pair(ctx, c.rdb, acquireScript, []string{key, liveAccountSlotKey(accountID), providerHealthProbationKey(accountID)}, maxConcurrency, c.slotTTLSeconds, requestID)
 	if err != nil {
 		return false, err
 	}
@@ -815,6 +817,7 @@ func (c *concurrencyCache) AcquireLiveLease(
 		userSlotKey(userID),
 		liveUserSlotKey(userID),
 		liveAPIKeySlotKey(apiKeyID),
+		providerHealthProbationKey(accountID),
 	}, accountMax, userMax, liveLeaseTTLSeconds, leaseID, replacing).Int()
 	return result == 1, err
 }

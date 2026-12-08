@@ -212,7 +212,7 @@ func TestGetMappedModelResolvesBareGeminiModelForAllEntrypoints(t *testing.T) {
 		require.Equal(t, "gemini-3.8-flash-low", svc.getMappedModel(account, "gemini-3.8-flash-low"))
 	})
 
-	t.Run("unsupported model still reports unsupported", func(t *testing.T) {
-		require.Empty(t, svc.getMappedModel(account, "gemini-9.9-flash"))
+	t.Run("unmapped model is forwarded unchanged", func(t *testing.T) {
+		require.Equal(t, "gemini-9.9-flash", svc.getMappedModel(account, "gemini-9.9-flash"))
 	})
 }

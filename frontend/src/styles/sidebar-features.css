@@ -1,0 +1,213 @@
+/* Personal tools use color and small interactions within the standard menu. */
+.sidebar-feature-affiliate {
+  --feature-accent: theme('colors.rose.600');
+  --feature-ink: theme('colors.rose.700');
+  --feature-emphasis: theme('colors.rose.800');
+  --feature-glow: theme('colors.rose.500 / 22%');
+  --feature-rainbow: repeating-linear-gradient(
+    90deg,
+    theme('colors.rose.700') 0%,
+    theme('colors.orange.700') 7.1429%,
+    theme('colors.amber.700') 14.2857%,
+    theme('colors.green.700') 21.4286%,
+    theme('colors.cyan.700') 28.5714%,
+    theme('colors.blue.700') 35.7143%,
+    theme('colors.violet.700') 42.8571%,
+    theme('colors.rose.700') 50%
+  );
+}
+
+.sidebar-feature-feedback {
+  --feature-accent: theme('colors.amber.600');
+  --feature-ink: theme('colors.amber.700');
+  --feature-emphasis: theme('colors.amber.800');
+}
+
+.sidebar-feature-radar {
+  --feature-accent: theme('colors.teal.600');
+  --feature-ink: theme('colors.teal.700');
+  --feature-emphasis: theme('colors.teal.800');
+}
+
+.sidebar-feature-downloads {
+  --feature-accent: theme('colors.blue.600');
+  --feature-ink: theme('colors.blue.700');
+  --feature-emphasis: theme('colors.blue.800');
+}
+
+.sidebar-feature-arcade {
+  --feature-accent: theme('colors.violet.600');
+  --feature-ink: theme('colors.violet.700');
+  --feature-emphasis: theme('colors.violet.800');
+}
+
+.dark .sidebar-feature-affiliate {
+  --feature-accent: theme('colors.rose.300');
+  --feature-ink: theme('colors.rose.400');
+  --feature-emphasis: theme('colors.rose.200');
+  --feature-glow: theme('colors.violet.400 / 30%');
+  --feature-rainbow: repeating-linear-gradient(
+    90deg,
+    theme('colors.rose.300') 0%,
+    theme('colors.orange.300') 7.1429%,
+    theme('colors.amber.300') 14.2857%,
+    theme('colors.green.300') 21.4286%,
+    theme('colors.cyan.300') 28.5714%,
+    theme('colors.blue.300') 35.7143%,
+    theme('colors.violet.300') 42.8571%,
+    theme('colors.rose.300') 50%
+  );
+}
+
+.dark .sidebar-feature-feedback {
+  --feature-accent: theme('colors.amber.300');
+  --feature-ink: theme('colors.amber.400');
+  --feature-emphasis: theme('colors.amber.200');
+}
+
+.dark .sidebar-feature-radar {
+  --feature-accent: theme('colors.teal.300');
+  --feature-ink: theme('colors.teal.400');
+  --feature-emphasis: theme('colors.teal.200');
+}
+
+.dark .sidebar-feature-downloads {
+  --feature-accent: theme('colors.blue.300');
+  --feature-ink: theme('colors.blue.400');
+  --feature-emphasis: theme('colors.blue.200');
+}
+
+.dark .sidebar-feature-arcade {
+  --feature-accent: theme('colors.violet.300');
+  --feature-ink: theme('colors.violet.400');
+  --feature-emphasis: theme('colors.violet.200');
+}
+
+.sidebar .sidebar-feature,
+.sidebar .sidebar-feature:hover,
+.sidebar .sidebar-feature:focus-visible,
+.sidebar .sidebar-feature.sidebar-link-active {
+  border: 0;
+  box-shadow: none;
+  color: var(--feature-ink);
+  text-decoration: none;
+}
+
+.sidebar .sidebar-feature {
+  min-height: 44px;
+  transition: color 180ms ease;
+}
+
+.sidebar .sidebar-feature:hover,
+.sidebar .sidebar-feature:focus-visible,
+.sidebar .sidebar-feature.sidebar-link-active {
+  color: var(--feature-emphasis);
+}
+
+.sidebar .sidebar-feature:focus-visible {
+  outline: 2px solid var(--feature-accent);
+  outline-offset: -2px;
+}
+
+.sidebar-feature-icon {
+  display: flex;
+  flex: 0 0 20px;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--feature-accent);
+}
+
+.sidebar-feature-icon > svg {
+  transform-origin: center;
+  transition: transform 200ms ease;
+}
+
+.sidebar-feature-affiliate:hover .sidebar-feature-icon > svg,
+.sidebar-feature-affiliate:focus-visible .sidebar-feature-icon > svg {
+  transform: translateY(-1px) scale(1.1);
+}
+
+.sidebar-feature-feedback:hover .sidebar-feature-icon > svg,
+.sidebar-feature-feedback:focus-visible .sidebar-feature-icon > svg {
+  transform: rotate(-8deg);
+}
+
+.sidebar-feature-radar:hover .sidebar-feature-icon > svg,
+.sidebar-feature-radar:focus-visible .sidebar-feature-icon > svg {
+  transform: rotate(35deg);
+}
+
+.sidebar-feature-downloads:hover .sidebar-feature-icon > svg,
+.sidebar-feature-downloads:focus-visible .sidebar-feature-icon > svg {
+  transform: translateY(2px);
+}
+
+.sidebar-feature-arcade:hover .sidebar-feature-icon > svg,
+.sidebar-feature-arcade:focus-visible .sidebar-feature-icon > svg {
+  transform: rotate(-8deg) scale(1.08);
+}
+
+.sidebar .sidebar-feature .sidebar-label {
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    max-width 200ms ease,
+    opacity 120ms ease,
+    transform 120ms ease;
+}
+
+/* The rainbow stays inside the glyphs; the base sidebar retains its state backgrounds. */
+@supports ((background-clip: text) or (-webkit-background-clip: text)) {
+  .sidebar .sidebar-feature-affiliate .sidebar-label {
+    background-image: var(--feature-rainbow);
+    background-size: 200% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    font-weight: 700;
+    animation: sidebar-affiliate-rainbow 5.6s linear infinite;
+  }
+}
+
+.sidebar .sidebar-feature-affiliate:hover .sidebar-label,
+.sidebar .sidebar-feature-affiliate:focus-visible .sidebar-label {
+  filter: drop-shadow(0 0 3px var(--feature-glow));
+}
+
+@keyframes sidebar-affiliate-rainbow {
+  from {
+    background-position: 0% 50%;
+  }
+
+  to {
+    background-position: 100% 50%;
+  }
+}
+
+.sidebar .sidebar-feature-affiliate.sidebar-link-collapsed .sidebar-label {
+  animation-play-state: paused;
+}
+
+.sidebar .sidebar-feature.sidebar-link-collapsed {
+  justify-content: center;
+  gap: 0;
+  padding-right: 0;
+  padding-left: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar .sidebar-feature,
+  .sidebar .sidebar-feature .sidebar-feature-icon > svg,
+  .sidebar .sidebar-feature .sidebar-label {
+    transition: none;
+    animation: none;
+    filter: none;
+  }
+
+  .sidebar .sidebar-feature .sidebar-feature-icon > svg {
+    transform: none;
+  }
+}

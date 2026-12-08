@@ -204,7 +204,7 @@ export default {
     buySubscription: '充值/订阅',
     recharge: '充值',
     subscribe: '订阅',
-    docs: '文档',
+    docs: '使用文档',
     myOrders: '我的订单',
     orderManagement: '订单管理',
     paymentDashboard: '支付概览',
@@ -466,7 +466,7 @@ export default {
   // Dashboard
   codexRadar: {
     title: 'Codex 雷达',
-    subtitle: '站长推荐与综合智能',
+    subtitle: '四题加权总分榜',
     recommendations: '站长推荐',
     intelligence: '综合智能',
     source: '数据来源 codexradar.com',

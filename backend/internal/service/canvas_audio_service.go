@@ -123,7 +123,11 @@ func (s *OpenAIGatewayService) ForwardCanvasAudio(
 	resp, err := s.httpUpstream.Do(upstreamReq, proxyURL, account.ID, account.Concurrency)
 	SetOpsLatencyMs(c, OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
 	if err != nil {
-		return nil, s.handleOpenAIUpstreamTransportError(ctx, c, account, err, false)
+		if resp != nil && resp.Body != nil {
+			_ = resp.Body.Close()
+		}
+		forwardErr := s.handleOpenAIUpstreamTransportError(ctx, c, account, err, false)
+		return nil, protectProviderTaskSubmission(ctx, account, endpoint.isGeneration(), err, forwardErr)
 	}
 	defer func() { _ = resp.Body.Close() }()
 

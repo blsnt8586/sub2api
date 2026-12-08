@@ -888,6 +888,7 @@ var ProviderSet = wire.NewSet(
 	NewUserService,
 	NewMCPOAuthService,
 	NewTokenParkRewardService,
+	NewCyberShrineService,
 	NewRadarFeedbackService,
 	ProvideAPIKeyService,
 	ProvideAPIKeySmartGroupService,
@@ -1106,6 +1107,7 @@ func ProvideSub2APIProviderProbeRunner(
 	probeService.SetRemoteOverviewCache(remoteOverviewCache)
 	probeService.SetUsageLogRepository(usageRepo)
 	providerService.SetUsageLogRepository(usageRepo)
+	probeService.statisticsService = providerService
 	optimizeService.SetProbeTargetBindingSyncer(probeService)
 	runner := NewSub2APIProviderProbeRunner(probeService, lockCache, db)
 	runner.Start()

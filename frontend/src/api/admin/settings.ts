@@ -4,6 +4,7 @@
  */
 
 import { apiClient } from "../client";
+import type { CyberShrineRewardPolicy } from "../cyberShrine";
 import { listPlatformIds } from "@/constants/platformCatalog";
 import type {
   AccountPlatform,
@@ -427,6 +428,7 @@ export function deriveWeChatConnectStoredMode(
  * System settings interface
  */
 export interface SystemSettings {
+  cyber_shrine_reward?: CyberShrineRewardPolicy;
   // Registration settings
   registration_enabled: boolean;
   email_verify_enabled: boolean;
@@ -452,6 +454,7 @@ export interface SystemSettings {
   token_park_reward_enabled: boolean;
   token_park_min_balance_usd: number;
   token_park_game_rewards_usd: Record<string, number>;
+  token_park_visible_games: Record<string, boolean>;
   // Default settings
   default_balance: number;
   affiliate_rebate_rate: number;
@@ -790,6 +793,7 @@ export interface SystemSettings {
 }
 
 export interface UpdateSettingsRequest {
+  cyber_shrine_reward?: CyberShrineRewardPolicy;
   registration_enabled?: boolean;
   email_verify_enabled?: boolean;
   registration_email_suffix_whitelist?: string[];
@@ -810,6 +814,7 @@ export interface UpdateSettingsRequest {
   token_park_reward_enabled?: boolean;
   token_park_min_balance_usd?: number;
   token_park_game_rewards_usd?: Record<string, number>;
+  token_park_visible_games?: Record<string, boolean>;
   default_balance?: number;
   affiliate_rebate_rate?: number;
   affiliate_rebate_freeze_hours?: number;

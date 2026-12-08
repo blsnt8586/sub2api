@@ -33,6 +33,7 @@ func (s *GatewayService) ForwardAsChatCompletions(
 	body []byte,
 	parsed *ParsedRequest,
 ) (*ForwardResult, error) {
+	UsesProviderAccountFailover(ctx, account)
 	startTime := time.Now()
 	if err := rejectGeminiAccountOnAnthropicChain(account); err != nil {
 		return nil, err
@@ -143,7 +144,7 @@ func (s *GatewayService) ForwardAsChatCompletions(
 		if err != nil {
 			return nil, fmt.Errorf("build upstream request: %w", err)
 		}
-		resp, err = s.httpUpstream.DoWithTLS(upstreamReq, proxyURL, account.ID, account.Concurrency, s.tlsFPProfileService.ResolveTLSProfile(account))
+		resp, err = withProviderFirstOutputTimeout(s.httpUpstream, s.rateLimitService, c, account).DoWithTLS(upstreamReq, proxyURL, account.ID, account.Concurrency, s.tlsFPProfileService.ResolveTLSProfile(account))
 		if err != nil {
 			if resp != nil && resp.Body != nil {
 				_ = resp.Body.Close()
@@ -171,12 +172,19 @@ func (s *GatewayService) ForwardAsChatCompletions(
 
 	// 12. Handle error response with failover
 	if resp.StatusCode >= 400 {
+		if failoverErr := s.modelUnavailableFailoverForResponse(c, account, resp); failoverErr != nil {
+			return nil, failoverErr
+		}
 		respBody, _ := s.readUpstreamErrorBody(resp)
 		_ = resp.Body.Close()
 		resp.Body = io.NopCloser(bytes.NewReader(respBody))
 
 		upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(respBody))
 		upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
+
+		if failover := s.anthropicAccountConcurrencyFailover(c, account, resp, false); failover != nil {
+			return nil, failover
+		}
 
 		// Apply account policies even for statuses outside the default failover list.
 		shouldDisable := false
@@ -245,7 +253,7 @@ func (s *GatewayService) ForwardAsChatCompletions(
 		var sseErr *sseStreamErrorEventError
 		switch {
 		case errors.As(handleErr, &sseErr):
-			return nil, s.sseStreamErrorEventFailover(ctx, c, account, resp, sseErr.RawData, mappedModel, c.Writer.Size() != writerSizeBeforeStream)
+			return s.finishAnthropicSSEError(ctx, c, account, resp, sseErr.RawData, mappedModel, c.Writer.Size() != writerSizeBeforeStream, result)
 		case errors.Is(handleErr, errAnthropicNativeStreamIdle) && s.rateLimitService != nil:
 			s.rateLimitService.HandleStreamTimeout(ctx, account, originalModel)
 		}
@@ -375,6 +383,11 @@ func (s *GatewayService) handleCCBufferedFromAnthropic(
 	streamStatus.readErr = scanner.Err()
 	if failure := streamStatus.failure(); failure != nil {
 		_ = resp.Body.Close()
+		failureErr := bufferedAnthropicFailure(c, streamStatus, failure, &usage)
+		var failover *UpstreamFailoverError
+		if errors.As(failureErr, &failover) {
+			return nil, failureErr
+		}
 		writeGatewayCCError(c, http.StatusBadGateway, "server_error", failure.message)
 		return &ForwardResult{
 			UpstreamResponseModel:         observer.Model(),
@@ -383,7 +396,7 @@ func (s *GatewayService) handleCCBufferedFromAnthropic(
 			RequestID:                     requestID, UpstreamHeaders: resp.Header, Usage: usage,
 			Model: originalModel, UpstreamModel: mappedModel, ReasoningEffort: reasoningEffort,
 			Duration: time.Since(startTime),
-		}, failure.err
+		}, failureErr
 	}
 
 	if finalResp == nil {
@@ -602,7 +615,7 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 
 	flushToolNameCarry(c, c.Writer.Size() != writerSizeBeforeStream, toolNameRestorer, processAnthropicEvent)
 	if failure := stream.failure(); failure != nil {
-		return finishAnthropicCompatStreamFailure(c, writerSizeBeforeStream, failure, resultWithUsage(), func() {
+		return finishAnthropicCompatStreamFailure(c, writerSizeBeforeStream, stream.semanticOutputStarted, failure, resultWithUsage(), func() {
 			writeAnthropicCompatCCStreamFailure(c, failure)
 		})
 	}

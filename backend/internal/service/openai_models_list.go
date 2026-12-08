@@ -238,6 +238,11 @@ func projectAccountModelAliases(body []byte, account *Account, group *Group, cod
 			continue
 		}
 		target, matched := account.ResolveMappedModel(id)
+		if !matched && !passthrough {
+			// Discovery does not grant model permission. Unconfigured accounts
+			// retain their defaults; configured accounts only expose matching names.
+			target, matched = id, accountCanAttemptMappedModel(account, id)
+		}
 		if passthrough {
 			// Filtering changes eligibility, never the upstream/public model name.
 			target, matched = id, account.IsModelSupported(id)

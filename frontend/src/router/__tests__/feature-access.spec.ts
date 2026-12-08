@@ -6,6 +6,11 @@ type NavigationGuard = (
   next: ReturnType<typeof vi.fn>
 ) => Promise<void>
 
+const tokenParkMocks = vi.hoisted(() => ({
+  getTokenParkProfile: vi.fn(async () => ({ game_name: '南山' })),
+  getTokenParkStatus: vi.fn(async () => ({ eligible: true })),
+}))
+
 const routerHarness = vi.hoisted(() => ({
   guard: null as NavigationGuard | null,
 }))
@@ -27,6 +32,7 @@ const appStore = vi.hoisted(() => ({
     risk_control_enabled?: boolean
     subscription_enabled?: boolean
     custom_menu_items?: []
+    token_park_visible_games?: Record<string, boolean>
   },
   fetchPublicSettings: vi.fn(),
 }))
@@ -49,6 +55,8 @@ vi.mock('@/stores/auth', () => ({
 vi.mock('@/stores/app', () => ({
   useAppStore: () => appStore,
 }))
+
+vi.mock('@/api/tokenPark', () => tokenParkMocks)
 
 vi.mock('@/stores/adminSettings', () => ({
   useAdminSettingsStore: () => ({ customMenuItems: [] }),
@@ -118,6 +126,7 @@ describe('feature route guard', () => {
     appStore.publicSettingsLoaded = false
     appStore.cachedPublicSettings = null
     appStore.fetchPublicSettings.mockReset()
+    tokenParkMocks.getTokenParkStatus.mockReset().mockResolvedValue({ eligible: true })
   })
 
   it('waits for the first public-settings request before deciding payment access', async () => {
@@ -176,6 +185,41 @@ describe('feature route guard', () => {
     expect(appStore.fetchPublicSettings).not.toHaveBeenCalled()
     expect(next).toHaveBeenCalledOnce()
     expect(next).toHaveBeenCalledWith(target)
+  })
+
+  it.each(['miner', 'guga'])('returns an unnamed player arriving at %s directly to naming', async game => {
+    tokenParkMocks.getTokenParkProfile.mockResolvedValueOnce({ game_name: '' })
+    const { navigation, next } = runGuard({ requiresTokenParkGame: true, tokenParkGameId: game }, `/arcade/${game}`)
+    await navigation
+    expect(next).toHaveBeenCalledWith('/arcade')
+  })
+
+  it.each(['farm', 'guga'])('redirects regular users from hidden %s', async game => {
+    appStore.publicSettingsLoaded = true
+    appStore.cachedPublicSettings = { token_park_visible_games: { [game]: false } }
+
+    const { navigation, next } = runGuard(
+      { requiresTokenParkGame: true, tokenParkGameId: game },
+      `/arcade/${game}`,
+    )
+    await navigation
+
+    expect(tokenParkMocks.getTokenParkStatus).toHaveBeenCalledOnce()
+    expect(next).toHaveBeenCalledWith('/arcade')
+  })
+
+  it.each(['farm', 'guga'])('keeps hidden %s accessible to administrators for review', async game => {
+    authStore.isAdmin = true
+    appStore.publicSettingsLoaded = true
+    appStore.cachedPublicSettings = { token_park_visible_games: { [game]: false } }
+
+    const { navigation, next } = runGuard(
+      { requiresTokenParkGame: true, tokenParkGameId: game },
+      `/arcade/${game}`,
+    )
+    await navigation
+
+    expect(next).toHaveBeenCalledWith()
   })
 })
 

@@ -35,6 +35,9 @@ func TestOpenAIStreamServerFailureClassification(t *testing.T) {
 		{"quoted signal", `{"type":"error","error":{"message":"{\"code\":\"stream_timeout\"}"}}`, false},
 		{"invalid request with server code", `{"type":"error","error":{"type":"invalid_request_error","code":"server_error","status":502,"message":"Bad parameter"}}`, false},
 		{"policy with server type", `{"type":"error","error":{"type":"server_error","code":"content_policy_violation","status":502,"message":"Blocked"}}`, false},
+		{"transport with explicit client status", `{"type":"error","code":"upstream_stream_read_error","status":400}`, false},
+		{"transport with policy", `{"type":"error","error":{"code":"upstream_http2_stream_error","type":"content_policy_violation"}}`, false},
+		{"transport request echo", `{"type":"error","error":{"message":"failure"},"request":{"code":"upstream_stream_truncated"}}`, false},
 		{"explicit client status", `{"type":"error","error":{"type":"server_error","status":422,"message":"Bad input"}}`, false},
 		{"context window", `{"type":"error","error":{"code":"context_length_exceeded","status":502,"message":"Context full"}}`, false},
 		{"malformed", `{"type":"error","code":"stream_timeout"`, false},
@@ -51,7 +54,7 @@ func TestOpenAIStreamServerFailureClassification(t *testing.T) {
 func TestOpenAIStreamServerFailureReplayBoundary(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, passthrough := range []bool{false, true} {
-		for _, payload := range []string{productionBPSStreamError, productionTimeoutStreamError} {
+		for _, payload := range []string{productionBPSStreamError, productionTimeoutStreamError, `{"type":"error","code":"upstream_stream_read_error"}`, `{"type":"error","error":{"code":"upstream_http2_stream_error"}}`, `{"type":"error","error":{"code":"upstream_stream_truncated"}}`} {
 			for _, prefix := range []struct{ name, data string }{
 				{"metadata", `{"type":"response.created","response":{"id":"resp_before_failure"}}`},
 				{"text", `{"type":"response.output_text.delta","delta":"already delivered"}`},
@@ -105,7 +108,7 @@ func TestOpenAIStreamServerFailureReplayBoundary(t *testing.T) {
 
 func TestOpenAIStreamServerFailureNonStreamingSSEToJSON(t *testing.T) {
 	for _, passthrough := range []bool{false, true} {
-		for _, payload := range []string{productionBPSStreamError, productionTimeoutStreamError} {
+		for _, payload := range []string{productionBPSStreamError, productionTimeoutStreamError, `{"type":"error","code":"upstream_stream_read_error"}`, `{"type":"error","error":{"code":"upstream_http2_stream_error"}}`, `{"type":"error","error":{"code":"upstream_stream_truncated"}}`} {
 			c, rec := newNonStreamingFailoverContext(t)
 			svc := newNonStreamingFailoverService()
 			body := sseTerminalBody("error", payload)

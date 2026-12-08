@@ -20,29 +20,44 @@ type OpsHandler struct {
 // GetErrorLogByID returns ops error log detail.
 // GET /api/v1/admin/ops/errors/:id
 func (h *OpsHandler) GetErrorLogByID(c *gin.Context) {
-	if h.opsService == nil {
-		response.Error(c, http.StatusServiceUnavailable, "Ops service not available")
+	id, ok := h.errorDetailID(c)
+	if !ok {
 		return
 	}
-	if err := h.opsService.RequireMonitoringEnabled(c.Request.Context()); err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-
-	idStr := strings.TrimSpace(c.Param("id"))
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil || id <= 0 {
-		response.BadRequest(c, "Invalid error id")
-		return
-	}
-
 	detail, err := h.opsService.GetErrorLogByID(c.Request.Context(), id)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
-
 	response.Success(c, detail)
+}
+
+func (h *OpsHandler) GetErrorSessionSnapshot(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	id, ok := h.errorDetailID(c)
+	if !ok {
+		return
+	}
+	snapshot, err := h.opsService.GetErrorSessionSnapshot(c.Request.Context(), id)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, gin.H{"snapshot": snapshot})
+}
+
+func (h *OpsHandler) errorDetailID(c *gin.Context) (int64, bool) {
+	if h.opsService == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Ops service not available")
+		return 0, false
+	}
+	idStr := strings.TrimSpace(c.Param("id"))
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil || id <= 0 {
+		response.BadRequest(c, "Invalid error id")
+		return 0, false
+	}
+	return id, true
 }
 
 const (

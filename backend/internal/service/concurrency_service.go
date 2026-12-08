@@ -340,6 +340,19 @@ type UserLoadInfo struct {
 // If the account is at max concurrency, it waits until a slot is available or timeout.
 // Returns a release function that MUST be called when the request completes.
 func (s *ConcurrencyService) AcquireAccountSlot(ctx context.Context, accountID int64, maxConcurrency int) (*AcquireResult, error) {
+	if maxConcurrency <= 0 {
+		if probation, ok := s.cache.(interface {
+			ProviderHealthProbationActive(context.Context, int64) (bool, error)
+		}); ok {
+			active, err := probation.ProviderHealthProbationActive(ctx, accountID)
+			if err != nil {
+				return nil, err
+			}
+			if active {
+				maxConcurrency = 1
+			}
+		}
+	}
 	// If maxConcurrency is 0 or negative, no limit
 	if maxConcurrency <= 0 {
 		return &AcquireResult{

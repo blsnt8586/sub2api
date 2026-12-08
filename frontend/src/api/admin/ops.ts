@@ -800,6 +800,7 @@ export interface OpsAdvancedSettings {
   data_retention: OpsDataRetentionSettings
   aggregation: OpsAggregationSettings
   openai_account_quota_auto_pause: OpsOpenAIAccountQuotaAutoPauseSettings
+  capture_error_sessions: boolean
   ignore_count_tokens_errors: boolean
   ignore_context_canceled: boolean
   ignore_no_available_accounts: boolean
@@ -950,7 +951,40 @@ export interface OpsErrorLog {
 
 }
 
+export interface OpsErrorSessionSnapshot {
+  expires_at: string
+  error_code: string
+  method?: string
+  request_path?: string
+  status_code?: number
+  input_field?: string
+  body_bytes: number
+  session_fingerprint?: string
+  previous_response_fingerprint?: string
+  input_items: number
+  encrypted_items: number
+  last_encrypted_fingerprint?: string
+  request_context?: Record<string, unknown>
+  recent_items?: { index: number; type: string; role?: string; text_preview?: string; encrypted_fingerprint?: string; call_fingerprint?: string }[]
+  omitted_reason?: string
+}
+
+export interface OpsSchedulingSnapshot {
+  candidate_pool_size: number
+  candidates: { account_id: number; reason: string; expires_at?: string; remaining_ttl_seconds?: number; failed_attempt_recorded?: boolean }[]
+  truncated?: boolean
+  failed_upstream_attempts: number
+  last_account_id?: number
+  final_account_id?: number
+  outcome: 'unknown' | 'completed' | 'failed' | 'cancelled'
+}
+
 export interface OpsErrorDetail extends OpsErrorLog {
+  duration_ms?: number | null
+  provider_error_code?: string
+  provider_error_type?: string
+  scheduling_diagnostics?: OpsSchedulingSnapshot
+  has_session_snapshot?: boolean
   error_body: string
 
   // Upstream context (optional; enriched by gateway services)
@@ -1129,6 +1163,11 @@ export type OpsErrorListQueryParams = {
 export async function listErrorLogs(params: OpsErrorListQueryParams): Promise<OpsErrorLogsResponse> {
   const { data } = await apiClient.get<OpsErrorLogsResponse>('/admin/ops/errors', { params })
   return data
+}
+
+export async function getErrorSessionSnapshot(id: number): Promise<OpsErrorSessionSnapshot | null> {
+  const { data } = await apiClient.get<{ snapshot: OpsErrorSessionSnapshot | null }>(`/admin/ops/errors/${id}/session-snapshot`)
+  return data.snapshot
 }
 
 export async function getErrorLogDetail(id: number): Promise<OpsErrorDetail> {
@@ -1335,6 +1374,7 @@ export const opsAPI = {
   // Legacy unified endpoints
   listErrorLogs,
   getErrorLogDetail,
+  getErrorSessionSnapshot,
   updateErrorResolved,
 
   // New split endpoints

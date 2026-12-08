@@ -32,8 +32,18 @@ describe('Sub2APIProviderPassiveMonitor', () => {
     expect(wrapper.emitted()).toEqual({})
   })
 
+  it('shows health probation and the real traffic admission requirement', async () => {
+    const policy = { enabled: true, window_seconds: 300, minimum_samples: 3, degraded_latency_ms: 25000, timeout_ms: 30000, first_output_timeout_ms: 60000, failure_threshold: 2, account_failure_threshold: 3, degraded_threshold: 2, account_degraded_threshold: 5, recovery_delay_seconds: 300, probe_interval_seconds: 60, probe_timeout_seconds: 60, recovery_successes: 2 }
+    const account = { ...route(), hybrid_health: { account_id: 396, provider_id: 18, policy, phase: 'observing' as const, health_probation: true, revision: 1, observe_since: '', reason: '', recovery_successes: 0, last_probe_status: '' } }
+    const wrapper = mount(Sub2APIProviderPassiveMonitor, { props: { routes: [account] } })
+    expect(wrapper.text()).toContain('health.routes.healthProbation')
+    await wrapper.get('[data-test="passive-account-7"]').trigger('click')
+    expect(wrapper.text()).toContain('health.routes.healthProbationHint')
+    wrapper.unmount()
+  })
+
   it('expands compact account policy without loading duplicate request history', async () => {
-    const account = { ...route(), hybrid_health: { account_id: 396, provider_id: 18, policy: { enabled: true, window_seconds: 300, minimum_samples: 3, degraded_latency_ms: 25000, timeout_ms: 60000, failure_threshold: 2, account_failure_threshold: 3, degraded_threshold: 2, account_degraded_threshold: 5, session_avoid_seconds: 300, recovery_delay_seconds: 300, probe_interval_seconds: 60, probe_timeout_seconds: 60, recovery_successes: 2 }, phase: 'observing' as const, revision: 1, observe_since: '', reason: '', recovery_successes: 0, last_probe_status: '' } }
+    const account = { ...route(), hybrid_health: { account_id: 396, provider_id: 18, policy: { enabled: true, window_seconds: 300, minimum_samples: 3, degraded_latency_ms: 25000, timeout_ms: 30000, first_output_timeout_ms: 60000, failure_threshold: 2, account_failure_threshold: 3, degraded_threshold: 2, account_degraded_threshold: 5, recovery_delay_seconds: 300, probe_interval_seconds: 60, probe_timeout_seconds: 60, recovery_successes: 2 }, phase: 'observing' as const, revision: 1, observe_since: '', reason: '', recovery_successes: 0, last_probe_status: '' } }
     const wrapper = mount(Sub2APIProviderPassiveMonitor, { props: { routes: [account] } })
     await wrapper.get('[data-test="passive-account-7"]').trigger('click')
     expect(wrapper.text()).toContain('health.routes.accountPolicy')
@@ -44,7 +54,7 @@ describe('Sub2APIProviderPassiveMonitor', () => {
   })
 
   it('keeps account settings independent and emits a draft without running a probe', async () => {
-    const policy = { enabled: true, window_seconds: 300, minimum_samples: 3, degraded_latency_ms: 25000, timeout_ms: 60000, failure_threshold: 2, account_failure_threshold: 3, degraded_threshold: 2, account_degraded_threshold: 5, session_avoid_seconds: 300, recovery_delay_seconds: 300, probe_interval_seconds: 60, probe_timeout_seconds: 60, recovery_successes: 2 }
+    const policy = { enabled: true, window_seconds: 300, minimum_samples: 3, degraded_latency_ms: 25000, timeout_ms: 30000, first_output_timeout_ms: 60000, failure_threshold: 2, account_failure_threshold: 3, degraded_threshold: 2, account_degraded_threshold: 5, recovery_delay_seconds: 300, probe_interval_seconds: 60, probe_timeout_seconds: 60, recovery_successes: 2 }
     const first = { ...route(), hybrid_health: { account_id: 396, provider_id: 18, policy, phase: 'observing' as const, revision: 1, observe_since: '', reason: '', recovery_successes: 0, last_probe_status: '' } }
     const second = { ...first, id: 8, account_id: 397, account_name: 'Second account', hybrid_health: { ...first.hybrid_health, account_id: 397, policy: { ...policy, failure_threshold: 1 } } }
     const wrapper = mount(Sub2APIProviderPassiveMonitor, { props: { routes: [first, second] } })
@@ -53,19 +63,21 @@ describe('Sub2APIProviderPassiveMonitor', () => {
     expect((cadence.element as HTMLSelectElement).value).toBe('1')
     await cadence.setValue('5')
     expect(wrapper.emitted('update-policy')?.at(-1)).toEqual([396, expect.objectContaining({ timeline_bucket_minutes: 5 })])
-    const input = wrapper.get('[data-test="health-policy-396-failure_threshold"]')
+    expect(wrapper.find('[data-test="health-policy-396-failure_threshold"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="health-policy-396-session_avoid_seconds"]').exists()).toBe(false)
+    const input = wrapper.get('[data-test="health-policy-396-account_failure_threshold"]')
     await input.setValue(5)
-    expect(wrapper.emitted('update-policy')?.at(-1)).toEqual([396, { ...policy, failure_threshold: 5 }])
-    expect(second.hybrid_health.policy.failure_threshold).toBe(1)
+    expect(wrapper.emitted('update-policy')?.at(-1)).toEqual([396, { ...policy, account_failure_threshold: 5 }])
+    expect(second.hybrid_health.policy.account_failure_threshold).toBe(3)
     expect(wrapper.emitted('run')).toBeUndefined()
-    await wrapper.setProps({ draftPolicies: { 396: { ...policy, failure_threshold: 5 } } })
+    await wrapper.setProps({ draftPolicies: { 396: { ...policy, account_failure_threshold: 5 } } })
     expect(wrapper.text()).toContain('health.routes.unsaved')
-    expect((wrapper.get('[data-test="health-policy-396-failure_threshold"]').element as HTMLInputElement).value).toBe('5')
+    expect((wrapper.get('[data-test="health-policy-396-account_failure_threshold"]').element as HTMLInputElement).value).toBe('5')
   })
 
   it('distinguishes recovery progress from user request history', () => {
     const account = { ...route(), monitoring_source: 'recovery_probes', status: 'unhealthy' as const,
-      hybrid_health: { account_id: 396, provider_id: 18, policy: { enabled: true, window_seconds: 300, minimum_samples: 3, degraded_latency_ms: 25000, timeout_ms: 60000, failure_threshold: 2, account_failure_threshold: 3, degraded_threshold: 2, account_degraded_threshold: 5, session_avoid_seconds: 300, recovery_delay_seconds: 300, probe_interval_seconds: 60, probe_timeout_seconds: 60, recovery_successes: 2 }, phase: 'recovering' as const, revision: 1, observe_since: '', reason: 'failures', recovery_successes: 1, next_probe_at: '2026-11-03T08:10:00Z', last_probe_status: 'healthy' } }
+      hybrid_health: { account_id: 396, provider_id: 18, policy: { enabled: true, window_seconds: 300, minimum_samples: 3, degraded_latency_ms: 25000, timeout_ms: 30000, first_output_timeout_ms: 60000, failure_threshold: 2, account_failure_threshold: 3, degraded_threshold: 2, account_degraded_threshold: 5, recovery_delay_seconds: 300, probe_interval_seconds: 60, probe_timeout_seconds: 60, recovery_successes: 2 }, phase: 'recovering' as const, revision: 1, observe_since: '', reason: 'failures', recovery_successes: 1, next_probe_at: '2026-11-03T08:10:00Z', last_probe_status: 'healthy' } }
     const wrapper = mount(Sub2APIProviderPassiveMonitor, { props: { routes: [account] } })
     expect(wrapper.text()).toContain('health.routes.recovering')
     expect(wrapper.text()).toContain('health.routes.recoveryProgress')
@@ -82,7 +94,7 @@ describe('Sub2APIProviderPassiveMonitor', () => {
   })
 
   it('edits and disables slow-request rules independently from error rules', async () => {
-    const policy = { enabled: true, window_seconds: 300, minimum_samples: 3, degraded_latency_ms: 25000, timeout_ms: 60000, failure_threshold: 2, account_failure_threshold: 3, degraded_threshold: 2, account_degraded_threshold: 5, session_avoid_seconds: 300, recovery_delay_seconds: 300, probe_interval_seconds: 60, probe_timeout_seconds: 60, recovery_successes: 2 }
+    const policy = { enabled: true, window_seconds: 300, minimum_samples: 3, degraded_latency_ms: 25000, timeout_ms: 30000, first_output_timeout_ms: 60000, failure_threshold: 2, account_failure_threshold: 3, degraded_threshold: 2, account_degraded_threshold: 5, recovery_delay_seconds: 300, probe_interval_seconds: 60, probe_timeout_seconds: 60, recovery_successes: 2 }
     const account = { ...route(), hybrid_health: { account_id: 396, provider_id: 18, policy, phase: 'observing' as const, revision: 1, observe_since: '', reason: '', recovery_successes: 0, last_probe_status: '' } }
     const wrapper = mount(Sub2APIProviderPassiveMonitor, { props: { routes: [account] } })
     await wrapper.get('[data-test="passive-account-7"]').trigger('click')
@@ -99,8 +111,22 @@ describe('Sub2APIProviderPassiveMonitor', () => {
     expect(policy.degraded_threshold).toBe(2)
   })
 
+  it('edits the hard first-output limit without changing the soft avoidance threshold', async () => {
+    const policy = { enabled: true, window_seconds: 300, minimum_samples: 3, degraded_latency_ms: 25000, timeout_ms: 30000, first_output_timeout_ms: 60000, failure_threshold: 2, account_failure_threshold: 3, degraded_threshold: 2, account_degraded_threshold: 5, recovery_delay_seconds: 300, probe_interval_seconds: 60, probe_timeout_seconds: 60, recovery_successes: 2 }
+    const account = { ...route(), hybrid_health: { account_id: 396, provider_id: 18, policy, phase: 'observing' as const, revision: 1, observe_since: '', reason: '', recovery_successes: 0, last_probe_status: '' } }
+    const wrapper = mount(Sub2APIProviderPassiveMonitor, { props: { routes: [account] } })
+    await wrapper.get('[data-test="passive-account-7"]').trigger('click')
+    const soft = wrapper.get('[data-test="health-policy-396-timeout_ms"]')
+    const hard = wrapper.get('[data-test="health-policy-396-first_output_timeout_ms"]')
+    expect((soft.element as HTMLInputElement).value).toBe('30000')
+    expect((hard.element as HTMLInputElement).value).toBe('60000')
+    await hard.setValue(90000)
+    expect(wrapper.emitted('update-policy')?.at(-1)).toEqual([396, { ...policy, first_output_timeout_ms: 90000 }])
+    expect(policy.timeout_ms).toBe(30000)
+  })
+
   it('configures cache protection independently and preserves existing health fields', async () => {
-    const policy = { enabled: true, window_seconds: 300, minimum_samples: 3, degraded_latency_ms: 25000, timeout_ms: 60000, failure_threshold: 2, account_failure_threshold: 3, degraded_threshold: 2, account_degraded_threshold: 5, session_avoid_seconds: 300, recovery_delay_seconds: 300, probe_interval_seconds: 60, probe_timeout_seconds: 60, recovery_successes: 2 }
+    const policy = { enabled: true, window_seconds: 300, minimum_samples: 3, degraded_latency_ms: 25000, timeout_ms: 30000, first_output_timeout_ms: 60000, failure_threshold: 2, account_failure_threshold: 3, degraded_threshold: 2, account_degraded_threshold: 5, recovery_delay_seconds: 300, probe_interval_seconds: 60, probe_timeout_seconds: 60, recovery_successes: 2 }
     const account = { ...route(), hybrid_health: { account_id: 396, provider_id: 18, policy, phase: 'observing' as const, revision: 1, observe_since: '', reason: '', recovery_successes: 0, last_probe_status: '' } }
     const wrapper = mount(Sub2APIProviderPassiveMonitor, { props: { routes: [account] } })
     await wrapper.get('[data-test="passive-account-7"]').trigger('click')
@@ -124,7 +150,7 @@ describe('Sub2APIProviderPassiveMonitor', () => {
   })
 
   it('shows the waiting period before the first recovery probe', () => {
-    const policy = { enabled: true, window_seconds: 300, minimum_samples: 3, degraded_latency_ms: 25000, timeout_ms: 60000, failure_threshold: 2, account_failure_threshold: 3, degraded_threshold: 2, account_degraded_threshold: 5, session_avoid_seconds: 300, recovery_delay_seconds: 300, probe_interval_seconds: 60, probe_timeout_seconds: 60, recovery_successes: 2 }
+    const policy = { enabled: true, window_seconds: 300, minimum_samples: 3, degraded_latency_ms: 25000, timeout_ms: 30000, first_output_timeout_ms: 60000, failure_threshold: 2, account_failure_threshold: 3, degraded_threshold: 2, account_degraded_threshold: 5, recovery_delay_seconds: 300, probe_interval_seconds: 60, probe_timeout_seconds: 60, recovery_successes: 2 }
     const account = { ...route(), status: 'unhealthy' as const, hybrid_health: { account_id: 396, provider_id: 18, policy, phase: 'recovering' as const, revision: 1, observe_since: '', reason: 'failures', recovery_successes: 0, next_probe_at: '2026-11-03T08:10:00Z', last_probe_status: '' } }
     const wrapper = mount(Sub2APIProviderPassiveMonitor, { props: { routes: [account] } })
     expect(wrapper.text()).toContain('health.routes.paused')

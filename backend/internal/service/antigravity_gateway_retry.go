@@ -245,6 +245,12 @@ func (s *AntigravityGatewayService) handleSmartRetry(p antigravityRetryLoopParam
 			}
 
 			retryResp, retryErr := p.httpUpstream.Do(retryReq, p.proxyURL, p.account.ID, p.account.Concurrency)
+			if preserveProviderFirstOutputError(retryErr) {
+				if lastRetryResp != nil {
+					_ = lastRetryResp.Body.Close()
+				}
+				return &smartRetryResult{action: smartRetryActionBreakWithResp, err: retryErr}
+			}
 			if retryErr == nil && retryResp != nil && retryResp.StatusCode != http.StatusTooManyRequests && retryResp.StatusCode != http.StatusServiceUnavailable {
 				log.Printf("%s status=%d smart_retry_success attempt=%d/%d", p.prefix, retryResp.StatusCode, attempt, maxAttempts)
 				// 重试成功，清除 MODEL_CAPACITY_EXHAUSTED cooldown
@@ -469,6 +475,12 @@ func (s *AntigravityGatewayService) handleSingleAccountRetryInPlace(
 		}
 
 		retryResp, retryErr := p.httpUpstream.Do(retryReq, p.proxyURL, p.account.ID, p.account.Concurrency)
+		if preserveProviderFirstOutputError(retryErr) {
+			if lastRetryResp != nil {
+				_ = lastRetryResp.Body.Close()
+			}
+			return &smartRetryResult{action: smartRetryActionBreakWithResp, err: retryErr}
+		}
 		if retryErr == nil && retryResp != nil && retryResp.StatusCode != http.StatusTooManyRequests && retryResp.StatusCode != http.StatusServiceUnavailable {
 			logger.LegacyPrintf("service.antigravity_gateway", "%s status=%d single_account_503_retry_success attempt=%d/%d total_waited=%v",
 				p.prefix, retryResp.StatusCode, attempt, antigravitySingleAccountSmartRetryMaxAttempts, totalWaited)
@@ -533,6 +545,7 @@ func (s *AntigravityGatewayService) handleSingleAccountRetryInPlace(
 
 // antigravityRetryLoop 执行带 URL fallback 的重试循环
 func (s *AntigravityGatewayService) antigravityRetryLoop(p antigravityRetryLoopParams) (*antigravityRetryLoopResult, error) {
+	p.httpUpstream = withProviderFirstOutputTimeout(p.httpUpstream, s.rateLimitService, p.c, p.account)
 	// 预检查：模型限流 + overages 启用 + 积分未耗尽 → 直接注入 AI Credits
 	overagesInjected := false
 	if p.requestedModel != "" && p.account.Platform == PlatformAntigravity &&
@@ -613,6 +626,9 @@ urlFallbackLoop:
 			if err == nil && resp == nil {
 				err = errors.New("upstream returned nil response")
 			}
+			if preserveProviderFirstOutputError(err) {
+				return nil, err
+			}
 			if err != nil {
 				safeErr := sanitizeUpstreamErrorMessage(err.Error())
 				appendOpsUpstreamError(p.c, OpsUpstreamErrorEvent{
@@ -647,6 +663,12 @@ urlFallbackLoop:
 			if resp.StatusCode >= 400 {
 				respBody := s.readUpstreamErrorBody(resp)
 				_ = resp.Body.Close()
+				if IsUpstreamModelUnavailableError(p.account, resp.StatusCode, respBody) {
+					// Return the rejection to the adapter before smart retries or
+					// account policies can misattribute it to whole-account health.
+					resp.Body = io.NopCloser(bytes.NewReader(respBody))
+					return &antigravityRetryLoopResult{resp: resp}, nil
+				}
 
 				if overagesInjected && shouldMarkCreditsExhausted(resp, respBody, nil) {
 					modelKey := resolveCreditsOveragesModelKey(p.ctx, p.account, "", p.requestedModel)
@@ -1297,9 +1319,10 @@ func (s *AntigravityGatewayService) handleUpstreamError(
 		return nil
 	}
 	if isConfiguredCustomAccountError(account, statusCode) {
-		MarkOpsCustomAccountError(ctx, account.ID, statusCode)
 		if s.rateLimitService != nil {
 			s.rateLimitService.HandleUpstreamError(ctx, account, statusCode, headers, body)
+		} else {
+			MarkOpsCustomAccountError(ctx, account.ID, statusCode)
 		}
 		return nil
 	}

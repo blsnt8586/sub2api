@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -176,6 +177,9 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 		sessionHash:     forwardOpts.sessionHash,
 	})
 	if err != nil {
+		if preserveProviderFirstOutputError(err) {
+			return nil, err
+		}
 		// 检查是否是账号切换信号，转换为 UpstreamFailoverError 让 Handler 切换账号
 		if switchErr, ok := IsAntigravityAccountSwitchError(err); ok {
 			return nil, switchErr.failoverError()
@@ -196,6 +200,9 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 	// 处理错误响应
 	if resp.StatusCode >= 400 {
 		respBody := s.readUpstreamErrorBody(resp)
+		if failoverErr := upstreamModelUnavailableFailover(c, account, resp.StatusCode, resp.Header, respBody); failoverErr != nil {
+			return nil, failoverErr
+		}
 		// 尽早关闭原始响应体，释放连接；后续逻辑仍可能需要读取 body，因此用内存副本重新包装。
 		_ = resp.Body.Close()
 		resp.Body = io.NopCloser(bytes.NewReader(respBody))
@@ -211,7 +218,10 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 				if err == nil {
 					fallbackReq, err := antigravity.NewAPIRequest(ctx, upstreamAction, accessToken, fallbackWrapped)
 					if err == nil {
-						fallbackResp, err := s.httpUpstream.Do(fallbackReq, proxyURL, account.ID, account.Concurrency)
+						fallbackResp, err := withProviderFirstOutputTimeout(s.httpUpstream, s.rateLimitService, c, account).Do(fallbackReq, proxyURL, account.ID, account.Concurrency)
+						if preserveProviderFirstOutputError(err) {
+							return nil, err
+						}
 						if err == nil && fallbackResp.StatusCode < 400 {
 							_ = resp.Body.Close()
 							resp = fallbackResp
@@ -405,38 +415,30 @@ handleSuccess:
 		c.Header("x-request-id", requestID)
 	}
 
-	var usage *ClaudeUsage
-	var firstTokenMs *int
-	var clientDisconnect bool
-
+	var streamRes *antigravityStreamResult
+	var streamErr error
 	if stream {
-		// 客户端要求流式，直接透传
-		streamRes, err := s.handleGeminiStreamingResponse(c, resp, startTime)
-		if err != nil {
-			logger.LegacyPrintf("service.antigravity_gateway", "%s status=stream_error error=%v", prefix, err)
-			return nil, err
-		}
-		usage = streamRes.usage
-		firstTokenMs = streamRes.firstTokenMs
-		clientDisconnect = streamRes.clientDisconnect
+		streamRes, streamErr = s.handleGeminiStreamingResponse(c, resp, startTime)
 	} else {
-		// 客户端要求非流式，收集流式响应后返回
-		streamRes, err := s.handleGeminiStreamToNonStreaming(c, resp, startTime)
-		if err != nil {
-			logger.LegacyPrintf("service.antigravity_gateway", "%s status=stream_collect_error error=%v", prefix, err)
-			return nil, err
-		}
-		usage = streamRes.usage
-		firstTokenMs = streamRes.firstTokenMs
+		streamRes, streamErr = s.handleGeminiStreamToNonStreaming(c, resp, startTime)
 	}
-
+	if streamErr != nil {
+		logger.LegacyPrintf("service.antigravity_gateway", "%s status=stream_error error=%v", prefix, streamErr)
+		var failover *UpstreamFailoverError
+		if streamRes == nil || errors.As(streamErr, &failover) {
+			return nil, streamErr
+		}
+	}
+	usage := streamRes.usage
 	if usage == nil {
 		usage = &ClaudeUsage{}
 	}
+	firstTokenMs := streamRes.firstTokenMs
+	clientDisconnect := streamRes.clientDisconnect
 
 	// 判断是否为图片生成模型
 	imageCount := 0
-	if isImageGenerationModel(mappedModel) {
+	if streamErr == nil && isImageGenerationModel(mappedModel) {
 		// Gemini 图片生成 API 每次请求只生成一张图片（API 限制）
 		imageCount = 1
 	}
@@ -458,7 +460,7 @@ handleSuccess:
 		ImageCount:                    imageCount,
 		ImageSize:                     imageSize,
 		ImageInputSize:                imageInputSize,
-	}, nil
+	}, streamErr
 }
 
 // cleanGeminiRequest 清理 Gemini 请求体中的 Schema

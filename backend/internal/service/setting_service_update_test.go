@@ -907,3 +907,23 @@ func TestSettingService_StalePasskeyTrueWithoutConfigReportsDisabled(t *testing.
 	require.NoError(t, err)
 	require.False(t, settings.PasskeyEnabled)
 }
+
+func TestParseTokenParkVisibleGamesDefaultsAndPartialOverrides(t *testing.T) {
+	defaults := map[string]bool{"miner": true, "ocean": true, "tower": true, "farm": true, "guga": true}
+	require.Equal(t, defaults, parseTokenParkVisibleGames(""))
+	require.Equal(t, defaults, parseTokenParkVisibleGames(`{"miner":false`))
+	require.Equal(t, map[string]bool{"miner": true, "ocean": true, "tower": true, "farm": false, "guga": true}, parseTokenParkVisibleGames(`{"farm":false,"unknown":false}`))
+}
+
+func TestSettingService_UpdatePersistsTokenParkVisibility(t *testing.T) {
+	repo := &settingUpdateRepoStub{}
+	svc := NewSettingService(repo, &config.Config{})
+	visibleGames := map[string]bool{"miner": true, "ocean": false, "tower": true, "farm": false, "guga": true}
+	require.NoError(t, svc.UpdateSettings(context.Background(), &SystemSettings{
+		TokenParkVisibleGames: visibleGames,
+	}))
+
+	var persisted map[string]bool
+	require.NoError(t, json.Unmarshal([]byte(repo.updates[SettingKeyTokenParkVisibleGames]), &persisted))
+	require.Equal(t, visibleGames, persisted)
+}

@@ -79,6 +79,7 @@ func (s *ProviderRequestHealthService) cacheProbationExclusions(ctx context.Cont
 			}
 			out = copy
 		}
+		RecordOpsSchedulingDecision(ctx, a.ID, "cache_recovery_probation", nil)
 		out[a.ID] = struct{}{}
 	}
 	return out

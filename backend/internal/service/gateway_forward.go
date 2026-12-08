@@ -14,7 +14,6 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
-	"github.com/tidwall/gjson"
 
 	"github.com/gin-gonic/gin"
 )
@@ -34,6 +33,9 @@ const (
 )
 
 func (s *GatewayService) shouldRetryUpstreamError(account *Account, statusCode int) bool {
+	if UsesProviderAccountFailover(nil, account) && s.shouldFailoverUpstreamError(statusCode) {
+		return false
+	}
 	// OAuth/Setup Token 账号：仅 403 重试
 	if account.IsOAuth() {
 		return statusCode == 403
@@ -41,6 +43,19 @@ func (s *GatewayService) shouldRetryUpstreamError(account *Account, statusCode i
 
 	// API Key 账号：未配置的错误码重试
 	return !account.ShouldHandleErrorCode(statusCode)
+}
+
+func (s *GatewayService) modelUnavailableFailoverForResponse(c *gin.Context, account *Account, resp *http.Response) *UpstreamFailoverError {
+	if resp == nil || resp.Body == nil || !(resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusNotFound || resp.StatusCode >= 500) {
+		return nil
+	}
+	body, readErr := s.readUpstreamErrorBody(resp)
+	_ = resp.Body.Close()
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	if readErr != nil {
+		return nil
+	}
+	return upstreamModelUnavailableFailover(c, account, resp.StatusCode, resp.Header, body)
 }
 
 // shouldFailoverUpstreamError determines whether an upstream error should trigger account failover.
@@ -131,6 +146,7 @@ func rejectGeminiAccountOnAnthropicChain(account *Account) error {
 }
 
 func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, parsed *ParsedRequest) (result *ForwardResult, err error) {
+	UsesProviderAccountFailover(ctx, account)
 	startTime := time.Now()
 	if parsed == nil {
 		return nil, fmt.Errorf("parse request: empty request")
@@ -445,7 +461,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		lastWireBody = wireBody
 
 		// 发送请求
-		resp, err = s.httpUpstream.DoWithTLS(upstreamReq, proxyURL, account.ID, account.Concurrency, tlsProfile)
+		resp, err = withProviderFirstOutputTimeout(s.httpUpstream, s.rateLimitService, c, account).DoWithTLS(upstreamReq, proxyURL, account.ID, account.Concurrency, tlsProfile)
 		if err != nil {
 			if resp != nil && resp.Body != nil {
 				_ = resp.Body.Close()
@@ -463,6 +479,10 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 				retriedRotatedToken = true
 				continue
 			}
+		}
+
+		if failover := s.modelUnavailableFailoverForResponse(c, account, resp); failover != nil {
+			return nil, failover
 		}
 
 		// 优先检测thinking block签名错误（400）并重试一次
@@ -518,7 +538,10 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 					retryReq, retryWireBody, buildErr := s.buildUpstreamRequest(retryCtx, c, account, filteredBody, token, tokenType, reqModel, reqStream, shouldMimicClaudeCode)
 					releaseRetryCtx()
 					if buildErr == nil {
-						retryResp, retryErr := s.httpUpstream.DoWithTLS(retryReq, proxyURL, account.ID, account.Concurrency, tlsProfile)
+						retryResp, retryErr := withProviderFirstOutputTimeout(s.httpUpstream, s.rateLimitService, c, account).DoWithTLS(retryReq, proxyURL, account.ID, account.Concurrency, tlsProfile)
+						if preserveProviderFirstOutputError(retryErr) {
+							return nil, retryErr
+						}
 						if retryErr == nil {
 							if retryResp.StatusCode < 400 {
 								// 重试请求被上游接受后同步 ParsedRequest，保证 usage/日志看到真实请求体。
@@ -561,7 +584,10 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 									retryReq2, retryWireBody2, buildErr2 := s.buildUpstreamRequest(retryCtx2, c, account, filteredBody2, token, tokenType, reqModel, reqStream, shouldMimicClaudeCode)
 									releaseRetryCtx2()
 									if buildErr2 == nil {
-										retryResp2, retryErr2 := s.httpUpstream.DoWithTLS(retryReq2, proxyURL, account.ID, account.Concurrency, tlsProfile)
+										retryResp2, retryErr2 := withProviderFirstOutputTimeout(s.httpUpstream, s.rateLimitService, c, account).DoWithTLS(retryReq2, proxyURL, account.ID, account.Concurrency, tlsProfile)
+										if preserveProviderFirstOutputError(retryErr2) {
+											return nil, retryErr2
+										}
 										if retryErr2 == nil {
 											if retryResp2.StatusCode < 400 {
 												// 二阶段工具块降级成功时也必须更新当前 body。
@@ -644,7 +670,10 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 						budgetRetryReq, budgetWireBody, buildErr := s.buildUpstreamRequest(budgetRetryCtx, c, account, rectifiedBody, token, tokenType, reqModel, reqStream, shouldMimicClaudeCode)
 						releaseBudgetRetryCtx()
 						if buildErr == nil {
-							budgetRetryResp, retryErr := s.httpUpstream.DoWithTLS(budgetRetryReq, proxyURL, account.ID, account.Concurrency, tlsProfile)
+							budgetRetryResp, retryErr := withProviderFirstOutputTimeout(s.httpUpstream, s.rateLimitService, c, account).DoWithTLS(budgetRetryReq, proxyURL, account.ID, account.Concurrency, tlsProfile)
+							if preserveProviderFirstOutputError(retryErr) {
+								return nil, retryErr
+							}
 							if retryErr == nil {
 								if budgetRetryResp.StatusCode < 400 {
 									// budget 修正请求成功后，ParsedRequest 也要描述被接受的修正版。
@@ -669,6 +698,10 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 
 				resp.Body = io.NopCloser(bytes.NewReader(respBody))
 			}
+		}
+
+		if failover := s.anthropicAccountConcurrencyFailover(c, account, resp, false); failover != nil {
+			return nil, failover
 		}
 
 		// 检查是否需要通用重试（排除400，因为400已经在上面特殊处理过了）
@@ -733,6 +766,14 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		return nil, errors.New("upstream request failed: empty response")
 	}
 	defer func() { _ = resp.Body.Close() }()
+
+	// A signature/budget correction can replace resp and leave the retry loop.
+	if failover := s.anthropicAccountConcurrencyFailover(c, account, resp, false); failover != nil {
+		return nil, failover
+	}
+	if failover := s.modelUnavailableFailoverForResponse(c, account, resp); failover != nil {
+		return nil, failover
+	}
 
 	// 处理重试耗尽的情况
 	if resp.StatusCode >= 400 && s.shouldRetryUpstreamError(account, resp.StatusCode) {
@@ -879,7 +920,8 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		if err != nil {
 			var sseErr *sseStreamErrorEventError
 			if errors.As(err, &sseErr) {
-				return nil, s.sseStreamErrorEventFailover(ctx, c, account, resp, sseErr.RawData, reqModel, c.Writer.Size() != writerSizeBeforeStream)
+				partial := partialStreamUsageResult(c, resp, streamResult, originalModel, mappedModel, startTime, err)
+				return s.finishAnthropicSSEError(ctx, c, account, resp, sseErr.RawData, reqModel, c.Writer.Size() != writerSizeBeforeStream, partial)
 			}
 			// 流中断（缺失 terminal 事件、读错误、数据间隔超时等）时保留已观测到的
 			// usage 与错误一起返回，handler 在错误处理完成后照常提交 usage 记录。
@@ -1044,6 +1086,11 @@ func (s *GatewayService) isUpstreamModelRestrictedByChannel(ctx context.Context,
 		}
 	}
 	upstreamModel := resolveAccountUpstreamModel(account, requestedModel)
+	if account.Platform == PlatformAntigravity {
+		if enabled, ok := ThinkingEnabledFromContext(ctx); ok {
+			upstreamModel = applyThinkingModelSuffix(upstreamModel, enabled)
+		}
+	}
 	if upstreamModel == "" {
 		return false
 	}
@@ -1053,7 +1100,7 @@ func (s *GatewayService) isUpstreamModelRestrictedByChannel(ctx context.Context,
 // resolveAccountUpstreamModel 确定账号将请求模型映射为什么上游模型。
 func resolveAccountUpstreamModel(account *Account, requestedModel string) string {
 	if account.Platform == PlatformAntigravity {
-		return mapAntigravityModel(account, requestedModel)
+		return (&AntigravityGatewayService{}).getMappedModel(account, requestedModel)
 	}
 	return account.GetMappedModel(requestedModel)
 }
@@ -1088,13 +1135,12 @@ func (s *GatewayService) isStickyAccountUpstreamRestricted(ctx context.Context, 
 }
 
 // sseStreamErrorEventFailover 把上游 HTTP 200 + SSE 流体内的 event:error 帧转为
-// UpstreamFailoverError：尚未向客户端写出内容且错误类型为 overloaded_error 时按 529
-// 处理并触发账号侧副作用，其余按 403；同时登记 stream_error 运维记录。
+// UpstreamFailoverError，并保留 overload/api_error 的语义状态。仅在输出前
+// 触发账号侧副作用，同时登记 stream_error 运维记录。
 func (s *GatewayService) sseStreamErrorEventFailover(ctx context.Context, c *gin.Context, account *Account, resp *http.Response, rawData, model string, outputStarted bool) *UpstreamFailoverError {
 	body := []byte(rawData)
-	semanticStatus := http.StatusForbidden
-	if !outputStarted && gjson.GetBytes(body, "error.type").String() == "overloaded_error" {
-		semanticStatus = 529
+	semanticStatus := anthropicCompatStreamEventStatus(rawData, outputStarted)
+	if !outputStarted && semanticStatus >= 500 {
 		syntheticResp := &http.Response{
 			StatusCode: semanticStatus,
 			Header:     resp.Header.Clone(),
@@ -1135,8 +1181,5 @@ func (s *GatewayService) sseStreamErrorEventFailover(ctx context.Context, c *gin
 		truncateString(rawData, 1000),
 	)
 
-	return &UpstreamFailoverError{
-		StatusCode:   semanticStatus,
-		ResponseBody: body,
-	}
+	return newAnthropicStreamEventFailover(rawData, semanticStatus)
 }

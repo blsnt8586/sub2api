@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
@@ -19,20 +21,52 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
+type providerRequestHealthTrackedKey struct{}
+
+type providerRequestHealthTracking struct {
+	providerFailover atomic.Bool
+	// Pool-mode retries belong to the current request. An avoidance it writes
+	// applies to subsequent requests; this request uses its own failover set.
+	poolFailures sync.Map // providerPoolFailure -> attempt start
+	rotations    sync.Map // account ID -> persistent rotation snapshot read by this request
+	routingKeys  sync.Map // providerRotationRoutingScope -> resolved key for a sessionless request
+}
+
+type providerPoolFailure struct {
+	accountID int64
+	session   string
+}
+
+const (
+	unmanagedOpenAIPoolGeneration   = "openai-pool-session-v1"
+	unmanagedOpenAIPoolAvoidSeconds = 30
+)
+
+func WithProviderRequestHealth(ctx context.Context) context.Context {
+	if providerHealthTracking(ctx) != nil {
+		return ctx
+	}
+	return context.WithValue(ctx, providerRequestHealthTrackedKey{}, &providerRequestHealthTracking{})
+}
+
+func providerHealthTracking(ctx context.Context) *providerRequestHealthTracking {
+	if ctx == nil {
+		return nil
+	}
+	tracking, _ := ctx.Value(providerRequestHealthTrackedKey{}).(*providerRequestHealthTracking)
+	return tracking
+}
+func NewProviderHealthRequestID() string { return uuid.NewString() }
+
 // ProviderRequestHealthCache is deliberately separate from GatewayCache so the
 // existing scheduler/cache contract and all third-party implementations survive.
 // Atomic implementations must fence stale concurrent completions and deduplicate
 // retries of one logical request. Nothing in this port changes billing or output.
-type providerRequestHealthTrackedKey struct{}
-
-func WithProviderRequestHealth(ctx context.Context) context.Context {
-	return context.WithValue(ctx, providerRequestHealthTrackedKey{}, true)
-}
-func NewProviderHealthRequestID() string { return uuid.NewString() }
-
 type ProviderRequestHealthCache interface {
 	ObserveProviderRequestHealth(context.Context, ProviderRequestHealthEvent) error
 	ProviderSessionAvoidances(context.Context, string, time.Time) ([]ProviderSessionAvoidance, error)
+	ResolveProviderUserRotations(context.Context, string, []ProviderSessionAvoidance) error
+	// Account totals count distinct affected users in the rolling window.
 	ProviderRecentFailures(context.Context, int64, string, time.Time, int) (int, error)
 	ProviderRecentDegradations(context.Context, int64, string, time.Time, int) (int, error)
 }
@@ -42,19 +76,31 @@ type ProviderRequestHealthEvent struct {
 	Generation, Session, RequestID string
 	StartedAt, CompletedAt         time.Time
 	Failed                         bool
-	TimedOut                       bool // First-response timeout; one observation triggers session avoidance.
+	AvoidSession                   bool
+	TimedOut                       bool // Preserves timeout completion time in account-wide failure windows.
 	Degraded                       bool
-	Policy                         ProviderAccountHealthPolicy
+	// AvoidSeconds is only used by unmanaged, short-lived pool retry avoidance.
+	AvoidSeconds int
+	Policy       ProviderAccountHealthPolicy
 }
 type ProviderSessionAvoidance struct {
 	AccountID  int64
 	Generation string
+	ExpiresAt  time.Time `json:"-"`
+	Token      string    `json:"-"` // Nonempty for persistent pending rotations; compare before resolving.
 }
 type providerRuntimePolicy struct {
-	Policy     ProviderAccountHealthPolicy
-	Generation string
-	Since      time.Time
+	Policy         ProviderAccountHealthPolicy
+	Generation     string
+	Binding        string
+	Since          time.Time
+	ProbationToken string
 }
+
+// Account binding and administrator ownership have independent epochs. Both
+// fence runtime evidence, including a detach/rebind back to the same IDs.
+const providerHealthGenerationSQL = `h.revision::text || ':' || h.observe_since::text || ':' || COALESCE(a.extra->>'sub2api_admin_account_state_generation','') || ':' || COALESCE(a.extra->>'sub2api_provider_account_binding_generation','') || ':' || COALESCE(a.provider_api_key_id,0)::text || ':' || COALESCE(a.remote_group_id,0)::text`
+const providerHealthBindingSQL = `a.provider_id::text || '|' || COALESCE(a.extra->>'sub2api_provider_account_binding_generation','') || '|' || COALESCE(a.provider_api_key_id,0)::text || '|' || COALESCE(a.remote_group_id,0)::text`
 
 // Policy reads are bounded, coalesced, and cached briefly. No database query per
 // candidate or token, no unbounded background goroutine, no external model tests.
@@ -87,7 +133,15 @@ func (s *ProviderRequestHealthService) policy(ctx context.Context, accountID int
 		defer cancel()
 		var p providerRuntimePolicy
 		var raw []byte
-		err := s.db.QueryRowContext(readCtx, `SELECT h.policy,h.revision::text || ':' || h.observe_since::text || ':' || COALESCE(a.extra->>'sub2api_admin_account_state_generation','') || ':' || COALESCE(a.provider_api_key_id,0)::text || ':' || COALESCE(a.remote_group_id,0)::text,h.observe_since FROM provider_account_hybrid_health h JOIN accounts a ON a.id=h.account_id AND a.provider_id=h.provider_id WHERE h.account_id=$1 AND a.deleted_at IS NULL`, accountID).Scan(&raw, &p.Generation, &p.Since)
+		err := s.db.QueryRowContext(readCtx, `SELECT
+			h.policy,
+			`+providerHealthGenerationSQL+`,
+			h.observe_since,
+			COALESCE(a.extra->'sub2api_health_probation'->>'token',''),
+			`+providerHealthBindingSQL+`
+			FROM provider_account_hybrid_health h
+			JOIN accounts a ON a.id=h.account_id AND a.provider_id=h.provider_id
+			WHERE h.account_id=$1 AND a.deleted_at IS NULL`, accountID).Scan(&raw, &p.Generation, &p.Since, &p.ProbationToken, &p.Binding)
 		if errors.Is(err, sql.ErrNoRows) {
 			s.policies.SetDefault(key, p)
 			return p, nil
@@ -120,52 +174,142 @@ func providerSessionKey(userID, groupID int64, session string) string {
 }
 
 func (s *ProviderRequestHealthService) Exclusions(ctx context.Context, groupID int64, session string, existing map[int64]struct{}) map[int64]struct{} {
-	userID, _ := ctx.Value(ctxkey.UserID).(int64)
-	tracked, _ := ctx.Value(providerRequestHealthTrackedKey{}).(bool)
-	if !tracked {
-		return existing
+	all, _ := s.selectionExclusions(ctx, groupID, session, existing, false)
+	return all
+}
+
+// Managed health avoidance follows the user across sessions, keys and groups.
+// Keep session-scoped pool retries and cache probation in their own lanes.
+func providerUserHealthKey(userID int64) string {
+	return fmt.Sprintf("user:%d", userID)
+}
+
+// selectionExclusions returns the normal set and the set to use if relaxing
+// unmanaged pool session avoidance. Managed user avoidance and probation stay
+// in both sets, even when there is no alternative account.
+func (s *ProviderRequestHealthService) selectionExclusions(ctx context.Context, groupID int64, session string, existing map[int64]struct{}, openAI bool) (all, hard map[int64]struct{}) {
+	for id := range existing {
+		RecordOpsSchedulingDecision(ctx, id, "request_excluded", nil)
 	}
+	userID, _ := ctx.Value(ctxkey.UserID).(int64)
+	tracking := providerHealthTracking(ctx)
 	if s == nil || s.cache == nil || userID <= 0 {
-		return existing
+		return existing, existing
 	}
 	readCtx, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
 	defer cancel()
-	existing = s.cacheProbationExclusions(readCtx, userID, groupID, session, existing)
-	items, err := s.cache.ProviderSessionAvoidances(readCtx, providerSessionKey(userID, groupID, session), time.Now())
-	if err != nil || len(items) == 0 {
-		return existing
-	} // Cache outages must not take down scheduling.
-	out := make(map[int64]struct{}, len(existing)+len(items))
-	for id := range existing {
-		out[id] = struct{}{}
-	}
-	for _, item := range items {
-		p, enabled := s.policy(readCtx, item.AccountID)
-		if enabled && p.Generation == item.Generation {
-			out[item.AccountID] = struct{}{}
+	hard = s.cacheProbationExclusions(readCtx, userID, groupID, session, existing)
+	userItems, err := s.cache.ProviderSessionAvoidances(readCtx, providerUserHealthKey(userID), time.Now())
+	if err == nil {
+		copied := false
+		var stale []ProviderSessionAvoidance
+		for _, item := range userItems {
+			if p, enabled := s.policy(readCtx, item.AccountID); !enabled || p.Generation != item.Generation {
+				// Only discard positively identified stale generations. A policy
+				// lookup failure must not consume a pending switch.
+				if item.Token != "" && p.Generation != "" {
+					stale = append(stale, item)
+				}
+				continue
+			}
+			if tracking != nil && item.Token != "" {
+				tracking.rotations.Store(item.AccountID, item)
+			}
+			if !copied {
+				copyIDs := make(map[int64]struct{}, len(hard)+len(userItems))
+				for id := range hard {
+					copyIDs[id] = struct{}{}
+				}
+				hard, copied = copyIDs, true
+			}
+			reason := "user_health_avoidance"
+			if item.Token != "" {
+				reason = "user_account_rotation_pending"
+			}
+			RecordOpsSchedulingDecision(ctx, item.AccountID, reason, opsKnownExpiry(item.ExpiresAt))
+			hard[item.AccountID] = struct{}{}
+		}
+		if len(stale) > 0 {
+			_ = s.cache.ResolveProviderUserRotations(readCtx, providerUserHealthKey(userID), stale)
 		}
 	}
-	return out
+	all = hard
+	key := providerSessionKey(userID, groupID, session)
+	items, err := s.cache.ProviderSessionAvoidances(readCtx, key, time.Now())
+	if err != nil {
+		return all, hard // Cache outages must not take down scheduling.
+	}
+	for _, item := range items {
+		if _, excluded := all[item.AccountID]; excluded {
+			continue
+		}
+		if item.Generation == unmanagedOpenAIPoolGeneration {
+			if tracking == nil || !openAI || session == "" {
+				continue
+			}
+			if _, ownFailure := tracking.poolFailures.Load(providerPoolFailure{item.AccountID, key}); ownFailure {
+				continue
+			}
+		} else if p, enabled := s.policy(readCtx, item.AccountID); !enabled || p.Generation != item.Generation {
+			continue
+		}
+		if len(all) == len(hard) {
+			all = make(map[int64]struct{}, len(hard)+len(items))
+			for id := range hard {
+				all[id] = struct{}{}
+			}
+		}
+		RecordOpsSchedulingDecision(ctx, item.AccountID, "session_avoidance", opsKnownExpiry(item.ExpiresAt))
+		all[item.AccountID] = struct{}{}
+	}
+	return all, hard
 }
 
 func providerHealthFailure(err error) bool {
-	if err == nil || errors.Is(err, context.Canceled) {
+	if err == nil {
 		return false
 	}
 	var f *UpstreamFailoverError
 	if errors.As(err, &f) {
-		return !f.IsCredentialFailure() && !f.RequestScopedTransient && f.Scope != GatewayFailureScopeRequest && f.Scope != GatewayFailureScopeProvider && f.StatusCode >= 500
+		return !f.IsCredentialFailure() && !f.RequestScopedTransient && f.Reason != anthropicUpstreamUserAvoidanceReason && f.Scope != GatewayFailureScopeRequest && f.Scope != GatewayFailureScopeProvider && f.Scope != GatewayFailureScopeModel && f.StatusCode >= 500 && providerFailurePayloadIsAccountScoped(f.ResponseBody)
 	}
 	var committed *openAICommittedStreamError
 	if errors.As(err, &committed) {
 		return committed.eligible && committed.status >= 500
 	}
+	var anthropic *anthropicStreamError
+	if errors.As(err, &anthropic) {
+		return anthropic.isProviderHealthFailure()
+	}
+	var interrupted *upstreamStreamReadError
+	if errors.As(err, &interrupted) {
+		return true
+	}
+	if errors.Is(err, context.Canceled) {
+		return false
+	}
 	var ne net.Error
 	return errors.As(err, &ne) // Only typed upstream failures; never match arbitrary user error text.
 }
 
+func providerHealthSessionAvoidance(err error) bool {
+	if providerHealthFailure(err) {
+		return true
+	}
+	var failover *UpstreamFailoverError
+	if errors.As(err, &failover) && (failover.Reason == anthropicAccountConcurrencyReason || failover.Reason == anthropicUpstreamUserAvoidanceReason) {
+		return true
+	}
+	var anthropic *anthropicStreamError
+	if errors.As(err, &anthropic) {
+		return anthropic.avoidSession && !anthropic.clientDisconnect && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
+	}
+	var committed *openAICommittedStreamError
+	return errors.As(err, &committed) && committed.avoidSession
+}
+
 func (s *ProviderRequestHealthService) Observe(ctx context.Context, c *gin.Context, a *Account, groupID int64, session string, started time.Time, completed bool, stream bool, latency *int, err error) {
-	if s == nil || c == nil || a == nil || a.ProviderID == nil || errors.Is(ctx.Err(), context.Canceled) {
+	if s == nil || s.cache == nil || c == nil || a == nil || errors.Is(ctx.Err(), context.Canceled) {
 		return
 	}
 	observeCtx := ctx
@@ -176,26 +320,41 @@ func (s *ProviderRequestHealthService) Observe(ctx context.Context, c *gin.Conte
 	if userID <= 0 {
 		return
 	}
+	if a.ProviderID == nil {
+		s.observeUnmanagedOpenAIPoolFailure(ctx, a, userID, groupID, session, started, err)
+		return
+	}
 	p, enabled := s.policy(observeCtx, a.ID)
-	if !enabled || started.Before(p.Since) {
+	if !enabled || started.Before(p.Since) || (p.Binding != "" && p.Binding != providerHealthAccountBinding(a)) {
 		return
 	}
 	failed := providerHealthFailure(err)
+	if failed {
+		var failover *UpstreamFailoverError
+		if errors.As(err, &failover) {
+			// Isolation also applies to the current request's next attempt. A
+			// same-account retry would bypass the user block and could install an
+			// unrelated global cooldown when that retry budget is exhausted.
+			failover.RetryableOnSameAccount = false
+		}
+	}
+	avoidSession := providerHealthSessionAvoidance(err)
 	timedOut := failed && latency == nil && (errors.Is(err, context.DeadlineExceeded) || isProviderTimeoutError(err))
-	if err != nil && !failed {
+	if err != nil && !failed && !avoidSession {
 		return
 	}
-	if !failed && !completed {
+	if !failed && !completed && !avoidSession {
 		return
 	}
-	if !failed && latency == nil && stream {
+	if !failed && !avoidSession && latency == nil && stream {
 		return
 	} // No TTFT is unknown, never a zero-ms success.
-	if latency != nil && *latency > p.Policy.TimeoutMS {
+	if err == nil && latency != nil && *latency > p.Policy.TimeoutMS {
 		failed = true
 		timedOut = true
+		avoidSession = true // Preserve this response; move the next request off its sticky account.
 	}
-	degraded := !failed && latency != nil && *latency > p.Policy.DegradedLatencyMS
+	degraded := err == nil && !failed && latency != nil && *latency > p.Policy.DegradedLatencyMS
 	// The account policy counts the first-response boundary. A completed
 	// response with a timely first token is not a failure because generation
 	// continued for longer afterward.
@@ -206,9 +365,14 @@ func (s *ProviderRequestHealthService) Observe(ctx context.Context, c *gin.Conte
 	}
 	writeCtx, cancel := context.WithTimeout(observeCtx, 150*time.Millisecond)
 	defer cancel()
-	if e := s.cache.ObserveProviderRequestHealth(writeCtx, ProviderRequestHealthEvent{AccountID: a.ID, UserID: userID, Generation: p.Generation, Session: providerSessionKey(userID, groupID, session), RequestID: requestID.(string), StartedAt: started, CompletedAt: time.Now(), Failed: failed, TimedOut: timedOut, Degraded: degraded, Policy: p.Policy}); e != nil {
+	if e := s.cache.ObserveProviderRequestHealth(writeCtx, ProviderRequestHealthEvent{AccountID: a.ID, UserID: userID, Generation: p.Generation, Session: providerUserHealthKey(userID), RequestID: requestID.(string), StartedAt: started, CompletedAt: time.Now(), Failed: failed, AvoidSession: avoidSession, TimedOut: timedOut, Degraded: degraded, Policy: p.Policy}); e != nil {
 		logger.LegacyPrintf("service.provider_health", "request health evidence unavailable: account=%d err=%v", a.ID, e)
 		return
+	}
+	if p.ProbationToken != "" && completed && err == nil && !failed && !degraded {
+		if e := s.recordProbationSuccess(writeCtx, a.ID, p, requestID.(string)); e != nil {
+			logger.LegacyPrintf("service.provider_health", "probation success pending: account=%d err=%v", a.ID, e)
+		}
 	}
 	if failed || degraded {
 		readCtx, readCancel := context.WithTimeout(observeCtx, 150*time.Millisecond)
@@ -228,13 +392,49 @@ func (s *ProviderRequestHealthService) Observe(ctx context.Context, c *gin.Conte
 	}
 }
 
+func providerHealthAccountBinding(a *Account) string {
+	if a == nil || a.ProviderID == nil {
+		return ""
+	}
+	keyID, groupID := int64(0), int64(0)
+	if a.ProviderAPIKeyID != nil {
+		keyID = *a.ProviderAPIKeyID
+	}
+	if a.RemoteGroupID != nil {
+		groupID = *a.RemoteGroupID
+	}
+	return fmt.Sprintf("%d|%s|%d|%d", *a.ProviderID, sub2APIProviderAccountBindingGeneration(a), keyID, groupID)
+}
+
+func (s *ProviderRequestHealthService) observeUnmanagedOpenAIPoolFailure(ctx context.Context, a *Account, userID, groupID int64, session string, started time.Time, err error) {
+	tracking := providerHealthTracking(ctx)
+	if tracking == nil || ctx.Err() != nil || session == "" || !isOpenAIAPIKeyHealthBreakerAccount(a) || !providerHealthSessionAvoidance(err) {
+		return
+	}
+	key := providerSessionKey(userID, groupID, session)
+	failure := providerPoolFailure{a.ID, key}
+	if previous, loaded := tracking.poolFailures.Swap(failure, started); loaded && previous == started {
+		return // A later attempt can renew the session avoidance.
+	}
+	writeCtx, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
+	defer cancel()
+	if err := s.cache.ObserveProviderRequestHealth(writeCtx, ProviderRequestHealthEvent{
+		AccountID: a.ID, UserID: userID, Generation: unmanagedOpenAIPoolGeneration, Session: key,
+		StartedAt: started, CompletedAt: time.Now(), AvoidSession: true,
+		AvoidSeconds: unmanagedOpenAIPoolAvoidSeconds,
+	}); err != nil {
+		tracking.poolFailures.CompareAndDelete(failure, started)
+		logger.LegacyPrintf("service.provider_health", "pool session avoidance unavailable: account=%d err=%v", a.ID, err)
+	}
+}
+
 func isProviderTimeoutError(err error) bool {
 	var timeout interface{ Timeout() bool }
 	return errors.As(err, &timeout) && timeout.Timeout()
 }
 
 func providerDegradedPauseReason(count int, p ProviderAccountHealthPolicy) string {
-	return fmt.Sprintf("%d degraded requests (first response > %d ms) within %d seconds", count, p.DegradedLatencyMS, p.WindowSeconds)
+	return fmt.Sprintf("%d distinct users with degraded requests (first response > %d ms) within %d seconds", count, p.DegradedLatencyMS, p.WindowSeconds)
 }
 
 func (s *ProviderRequestHealthService) accountPauseReason(ctx context.Context, accountID int64, p providerRuntimePolicy, now time.Time) (string, error) {
@@ -242,15 +442,15 @@ func (s *ProviderRequestHealthService) accountPauseReason(ctx context.Context, a
 	if err != nil {
 		return "", err
 	}
-	if failures >= p.Policy.AccountFailureThreshold {
-		return fmt.Sprintf("%d failed or timed-out requests within %d seconds", failures, p.Policy.WindowSeconds), nil
+	if failures >= p.Policy.AccountFailureThreshold || (p.ProbationToken != "" && failures > 0) {
+		return fmt.Sprintf("%d distinct users with failed or timed-out requests within %d seconds", failures, p.Policy.WindowSeconds), nil
 	}
 	if p.Policy.AccountDegradedThreshold > 0 {
 		degraded, err := s.cache.ProviderRecentDegradations(ctx, accountID, p.Generation, now, p.Policy.WindowSeconds)
 		if err != nil {
 			return "", err
 		}
-		if degraded >= p.Policy.AccountDegradedThreshold {
+		if degraded >= p.Policy.AccountDegradedThreshold || (p.ProbationToken != "" && degraded > 0) {
 			return providerDegradedPauseReason(degraded, p.Policy), nil
 		}
 	}
@@ -265,27 +465,91 @@ func (s *ProviderRequestHealthService) quarantineAccount(ctx context.Context, a 
 	if err != nil {
 		return err
 	}
-	return (&Sub2APIProviderProbeService{db: s.db}).enterHybridRecoveryWithGeneration(ctx, h, p.Generation, reason, time.Now().UTC())
+	return (&Sub2APIProviderProbeService{db: s.db, rateLimitService: &RateLimitService{providerHealth: s}}).enterHybridRecoveryWithProviderFence(ctx, h, p.Generation, p.Binding, reason, time.Now().UTC())
 }
 
 func (s *RateLimitService) providerHealthManaged(ctx context.Context, a *Account) bool {
 	if s == nil || s.providerHealth == nil || a == nil || a.ProviderID == nil {
 		return false
 	}
-	tracked, _ := ctx.Value(providerRequestHealthTrackedKey{}).(bool)
-	if !tracked {
-		return false
-	}
 	_, enabled := s.providerHealth.policy(ctx, a.ID)
 	return enabled
 }
 
-// Adapter hooks keep the shared protocol implementations and billing untouched.
-func (s *OpenAIGatewayService) ObserveProviderRequestHealth(ctx context.Context, c *gin.Context, a *Account, groupID *int64, session string, started time.Time, r *OpenAIForwardResult, err error) {
-	if s == nil || s.rateLimitService == nil {
+func (s *RateLimitService) usesProviderUserHealth(ctx context.Context, a *Account, status int) bool {
+	return status >= 500 && status <= 599 && s.providerHealthManaged(ctx, a)
+}
+
+type openAIResponsesRetryObservationKey struct{}
+
+type openAIResponsesRetryObservation struct {
+	record   func(*OpenAIForwardResult, error)
+	started  time.Time
+	recorded bool
+}
+
+// ForwardResponsesWithProviderHealth publishes routing evidence before the client
+// receives a terminal result and can send its next request. Managed stream
+// deadlines may reselect before output; observed work is never replayed.
+func (s *OpenAIGatewayService) ForwardResponsesWithProviderHealth(ctx context.Context, c *gin.Context, a *Account, body []byte, groupID *int64, session string, started time.Time) (*OpenAIForwardResult, error) {
+	record := func(result *OpenAIForwardResult, err error) {
+		s.ObserveProviderRequestHealth(ctx, c, a, groupID, session, started, result, err)
+	}
+	observation := &openAIResponsesRetryObservation{record: record, started: started}
+	if a.Platform == PlatformOpenAI && s.rateLimitService != nil && s.rateLimitService.providerHealth != nil {
+		ctx = context.WithValue(ctx, openAIResponsesRetryObservationKey{}, observation)
+		// Aggregated SSE-to-JSON responses use the HTTP request context.
+		if c.Request != nil {
+			request := c.Request
+			c.Request = request.WithContext(ctx)
+			defer func() { c.Request = request }()
+		}
+	}
+	result, err := s.Forward(ctx, c, a, body)
+	if !observation.recorded {
+		record(result, err)
+	}
+	return result, err
+}
+
+func recordOpenAIResponsesSuccessBeforeFlush(ctx context.Context, stream bool, firstTokenMs *int) {
+	observation, _ := ctx.Value(openAIResponsesRetryObservationKey{}).(*openAIResponsesRetryObservation)
+	if observation == nil || observation.recorded {
 		return
 	}
+	observation.recorded = true
+	observation.record(&OpenAIForwardResult{
+		Stream: stream, FirstTokenMs: firstTokenMs, Duration: time.Since(observation.started),
+		UpstreamTerminalEvent: "response.completed",
+	}, nil)
+}
+
+func recordOpenAIResponsesRetryBeforeFlush(ctx context.Context, firstTokenMs *int, err error) {
+	observation, _ := ctx.Value(openAIResponsesRetryObservationKey{}).(*openAIResponsesRetryObservation)
+	if observation == nil || observation.recorded || !providerHealthSessionAvoidance(err) {
+		return
+	}
+	observation.recorded = true
+	observation.record(&OpenAIForwardResult{Stream: true, FirstTokenMs: firstTokenMs}, err)
+}
+
+func recordOpenAIResponsesFailureBeforeFlush(ctx context.Context, firstTokenMs *int, payload []byte, message string) {
+	if ctx.Value(openAIResponsesRetryObservationKey{}) != nil {
+		recordOpenAIResponsesRetryBeforeFlush(ctx, firstTokenMs, newOpenAICommittedStreamFailure(payload, message))
+	}
+}
+
+// Adapter hooks keep the shared protocol implementations and billing untouched.
+func (s *OpenAIGatewayService) ObserveProviderRequestHealth(ctx context.Context, c *gin.Context, a *Account, groupID *int64, session string, started time.Time, r *OpenAIForwardResult, err error) {
+	UsesProviderAccountFailover(ctx, a)
+	if s == nil || s.rateLimitService == nil || (r != nil && r.ClientDisconnect) {
+		return
+	}
+	session = s.providerUserRoutingSession(ctx, groupID, session)
 	h := s.rateLimitService.providerHealth
+	if err == nil && r != nil && (r.UpstreamTerminalEvent == "response.failed" || r.UpstreamTerminalEvent == "error") {
+		err = newOpenAICommittedStreamFailure(r.UpstreamFailurePayload, extractOpenAISSEErrorMessage(r.UpstreamFailurePayload))
+	}
 	var latency *int
 	stream := true
 	if r != nil {
@@ -296,12 +560,20 @@ func (s *OpenAIGatewayService) ObserveProviderRequestHealth(ctx context.Context,
 			latency = &n
 		}
 	}
-	h.Observe(ctx, c, a, derefGroupID(groupID), session, started, r != nil && !r.ClientDisconnect && (r.UpstreamTerminalEvent == "" || r.UpstreamTerminalEvent == "response.completed"), stream, latency, err)
+	completed := r != nil && !r.ClientDisconnect && (r.UpstreamTerminalEvent == "" || r.UpstreamTerminalEvent == "response.completed")
+	h.Observe(ctx, c, a, derefGroupID(groupID), session, started, completed, stream, latency, err)
+	if completed && err == nil && a != nil {
+		h.completeUserRotation(ctx, session, a.ID, func(writeCtx context.Context, ids []int64) (bool, error) {
+			return s.bindProviderUserRotation(writeCtx, groupID, session, a.ID, ids)
+		})
+	}
 }
 func (s *GatewayService) ObserveProviderRequestHealth(ctx context.Context, c *gin.Context, a *Account, groupID *int64, session string, started time.Time, r *ForwardResult, err error) {
+	UsesProviderAccountFailover(ctx, a)
 	if s == nil || s.rateLimitService == nil {
 		return
 	}
+	session = s.providerUserRoutingSession(ctx, groupID, session)
 	h := s.rateLimitService.providerHealth
 	var latency *int
 	stream := true
@@ -314,6 +586,11 @@ func (s *GatewayService) ObserveProviderRequestHealth(ctx context.Context, c *gi
 		}
 	}
 	h.Observe(ctx, c, a, derefGroupID(groupID), session, started, r != nil && !r.ClientDisconnect, stream, latency, err)
+	if r != nil && !r.ClientDisconnect && err == nil && a != nil {
+		h.completeUserRotation(ctx, session, a.ID, func(writeCtx context.Context, ids []int64) (bool, error) {
+			return bindProviderRotationSticky(writeCtx, s.cache, derefGroupID(groupID), session, a.ID, ids, stickySessionTTL)
+		})
+	}
 }
 
 // The native timeout handler remains authoritative for unmonitored accounts.

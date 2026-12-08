@@ -212,6 +212,7 @@ func ProvideHandlers(
 	codexRadarHandler *CodexRadarHandler, // [CUSTOM]
 	toolDownloadsHandler *ToolDownloadsHandler,
 	tokenParkHandler *TokenParkHandler,
+	cyberShrineHandler *CyberShrineHandler,
 	radarFeedbackHandler *RadarFeedbackHandler,
 	_ *service.IdempotencyCoordinator,
 	_ *service.IdempotencyCleanupService,
@@ -243,6 +244,7 @@ func ProvideHandlers(
 		CodexRadar:       codexRadarHandler, // [CUSTOM]
 		ToolDownloads:    toolDownloadsHandler,
 		TokenPark:        tokenParkHandler,
+		CyberShrine:      cyberShrineHandler,
 		RadarFeedback:    radarFeedbackHandler,
 	}
 }
@@ -313,6 +315,7 @@ var ProviderSet = wire.NewSet(
 	NewCodexRadarHandler,
 	NewToolDownloadsHandler,
 	NewTokenParkHandler,
+	NewCyberShrineHandler,
 	NewRadarFeedbackHandler,
 
 	// AdminHandlers and Handlers constructors

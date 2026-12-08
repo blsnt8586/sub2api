@@ -93,7 +93,7 @@ func wsSameAccountRetryAllowed(account *service.Account, failoverErr *service.Up
 	if (failoverErr.StatusCode != http.StatusTooManyRequests || failoverErr.SameAccountRetryDeadline.IsZero()) && !failoverErr.RequestScopedTransient {
 		return false
 	}
-	return sameAccountRetryAllowed(failoverErr, retryCount, effectiveSameAccountRetryLimit(failoverErr, account))
+	return openAISameAccountRetryAllowed(account, failoverErr, retryCount)
 }
 
 func sameAccountRetryAllowed(failoverErr *service.UpstreamFailoverError, retryCount, retryLimit int) bool {
@@ -225,6 +225,9 @@ type FailoverState struct {
 	// 请求开始冻结），被清空的账号会被立即重选并再次否决，形成没有任何上游请求、
 	// SwitchCount 也不前进的活锁。清空后必须把它们放回排除集。
 	profitVetoedAccountIDs map[int64]struct{}
+	// Model rejections never become retryable when a later account has a
+	// transient 503. Keep these exclusions across legacy single-account backoff.
+	modelUnavailableAccountIDs map[int64]struct{}
 	// profitVetoCount 本次请求累计的利润否决次数，用于 maxProfitVetoAttempts 上限。
 	profitVetoCount int
 }
@@ -298,7 +301,15 @@ func (s *FailoverState) HandleFailoverError(
 
 	// 同账号重试不算切换账号，粘性会话仅在实际切换时强制缓存计费。
 	retryCount := s.SameAccountRetryCount[accountID]
-	sameAccountRetry := sameAccountRetryAllowed(failoverErr, retryCount, retryLimit)
+	providerFailover := service.UsesProviderAccountFailover(ctx, nil)
+	modelUnavailable := failoverErr.Reason == service.UpstreamModelUnavailableReason
+	if modelUnavailable {
+		if s.modelUnavailableAccountIDs == nil {
+			s.modelUnavailableAccountIDs = make(map[int64]struct{})
+		}
+		s.modelUnavailableAccountIDs[accountID] = struct{}{}
+	}
+	sameAccountRetry := !providerFailover && !modelUnavailable && sameAccountRetryAllowed(failoverErr, retryCount, retryLimit)
 	if needForceCacheBilling(s.hasBoundSession, failoverErr, sameAccountRetry) {
 		s.ForceCacheBilling = true
 	}
@@ -324,7 +335,7 @@ func (s *FailoverState) HandleFailoverError(
 	}
 
 	// 同账号重试用尽，执行临时封禁
-	if failoverErr.RetryableOnSameAccount {
+	if failoverErr.RetryableOnSameAccount && !providerFailover && !modelUnavailable {
 		gatewayService.TempUnscheduleRetryableError(ctx, accountID, failoverErr)
 	}
 
@@ -332,7 +343,7 @@ func (s *FailoverState) HandleFailoverError(
 	s.FailedAccountIDs[accountID] = struct{}{}
 
 	// 检查是否耗尽
-	if s.SwitchCount >= s.MaxSwitches {
+	if !providerFailover && !modelUnavailable && s.SwitchCount >= s.MaxSwitches {
 		return FailoverExhausted
 	}
 
@@ -347,7 +358,7 @@ func (s *FailoverState) HandleFailoverError(
 	logger.FromContext(ctx).Warn("gateway.failover_switch_account", switchFields...)
 
 	// Antigravity 平台换号线性递增延时
-	if platform == service.PlatformAntigravity {
+	if platform == service.PlatformAntigravity && !modelUnavailable {
 		delay := time.Duration(s.SwitchCount-1) * time.Second
 		if !sleepWithContext(ctx, delay) {
 			return FailoverCanceled
@@ -369,6 +380,16 @@ func (s *FailoverState) HandleSelectionExhausted(ctx context.Context) FailoverAc
 	// 不代表账号耗尽，直接按取消终止。
 	if ctx.Err() != nil {
 		return FailoverCanceled
+	}
+	// Provider requests have already visited their failed candidates. Never clear
+	// that evidence and send the user back to the same broken accounts.
+	if service.UsesProviderAccountFailover(ctx, nil) {
+		return FailoverExhausted
+	}
+	// A model rejection has already exhausted the candidates visited in this
+	// request. Do not clear exclusions and resend the same rejected model.
+	if s.LastFailoverErr != nil && s.LastFailoverErr.Reason == service.UpstreamModelUnavailableReason {
+		return FailoverExhausted
 	}
 
 	if s.LastFailoverErr != nil &&
@@ -402,6 +423,9 @@ func (s *FailoverState) HandleSelectionExhausted(ctx context.Context) FailoverAc
 		// 利润门否决的账号不参与退避重试的解除：判定依据（冻结的下游倍率）在
 		// 同一请求内不变，放它们回池只会被再次否决。
 		for id := range s.profitVetoedAccountIDs {
+			s.FailedAccountIDs[id] = struct{}{}
+		}
+		for id := range s.modelUnavailableAccountIDs {
 			s.FailedAccountIDs[id] = struct{}{}
 		}
 		return FailoverContinue

@@ -204,7 +204,7 @@ export default {
     buySubscription: 'Recharge / Subscription',
     recharge: 'Recharge',
     subscribe: 'Subscription',
-    docs: 'Docs',
+    docs: 'API Docs',
     myOrders: 'My Orders',
     orderManagement: 'Orders',
     paymentDashboard: 'Payment Dashboard',
@@ -467,7 +467,7 @@ export default {
   // Dashboard
   codexRadar: {
     title: 'Codex Radar',
-    subtitle: 'Owner recommendations and comprehensive intelligence',
+    subtitle: 'Four-task weighted leaderboard',
     recommendations: 'Owner recommendations',
     intelligence: 'Comprehensive intelligence',
     source: 'Source: codexradar.com',

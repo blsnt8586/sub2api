@@ -1129,6 +1129,34 @@ func (_u *GroupUpdate) SetNillableAllowLive(v *bool) *GroupUpdate {
 	return _u
 }
 
+// SetAnthropicCacheTTL sets the "anthropic_cache_ttl" field.
+func (_u *GroupUpdate) SetAnthropicCacheTTL(v string) *GroupUpdate {
+	_u.mutation.SetAnthropicCacheTTL(v)
+	return _u
+}
+
+// SetNillableAnthropicCacheTTL sets the "anthropic_cache_ttl" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableAnthropicCacheTTL(v *string) *GroupUpdate {
+	if v != nil {
+		_u.SetAnthropicCacheTTL(*v)
+	}
+	return _u
+}
+
+// SetRequireStream sets the "require_stream" field.
+func (_u *GroupUpdate) SetRequireStream(v bool) *GroupUpdate {
+	_u.mutation.SetRequireStream(v)
+	return _u
+}
+
+// SetNillableRequireStream sets the "require_stream" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableRequireStream(v *bool) *GroupUpdate {
+	if v != nil {
+		_u.SetRequireStream(*v)
+	}
+	return _u
+}
+
 // SetForceOpenaiFast sets the "force_openai_fast" field.
 func (_u *GroupUpdate) SetForceOpenaiFast(v bool) *GroupUpdate {
 	_u.mutation.SetForceOpenaiFast(v)
@@ -1687,6 +1715,11 @@ func (_u *GroupUpdate) check() error {
 			return &ValidationError{Name: "audio_stt_price_per_hour", err: fmt.Errorf(`ent: validator failed for field "Group.audio_stt_price_per_hour": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.AnthropicCacheTTL(); ok {
+		if err := group.AnthropicCacheTTLValidator(v); err != nil {
+			return &ValidationError{Name: "anthropic_cache_ttl", err: fmt.Errorf(`ent: validator failed for field "Group.anthropic_cache_ttl": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.DefaultMappedModel(); ok {
 		if err := group.DefaultMappedModelValidator(v); err != nil {
 			return &ValidationError{Name: "default_mapped_model", err: fmt.Errorf(`ent: validator failed for field "Group.default_mapped_model": %w`, err)}
@@ -2059,6 +2092,12 @@ func (_u *GroupUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.AllowLive(); ok {
 		_spec.SetField(group.FieldAllowLive, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.AnthropicCacheTTL(); ok {
+		_spec.SetField(group.FieldAnthropicCacheTTL, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.RequireStream(); ok {
+		_spec.SetField(group.FieldRequireStream, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.ForceOpenaiFast(); ok {
 		_spec.SetField(group.FieldForceOpenaiFast, field.TypeBool, value)
@@ -3528,6 +3567,34 @@ func (_u *GroupUpdateOne) SetNillableAllowLive(v *bool) *GroupUpdateOne {
 	return _u
 }
 
+// SetAnthropicCacheTTL sets the "anthropic_cache_ttl" field.
+func (_u *GroupUpdateOne) SetAnthropicCacheTTL(v string) *GroupUpdateOne {
+	_u.mutation.SetAnthropicCacheTTL(v)
+	return _u
+}
+
+// SetNillableAnthropicCacheTTL sets the "anthropic_cache_ttl" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableAnthropicCacheTTL(v *string) *GroupUpdateOne {
+	if v != nil {
+		_u.SetAnthropicCacheTTL(*v)
+	}
+	return _u
+}
+
+// SetRequireStream sets the "require_stream" field.
+func (_u *GroupUpdateOne) SetRequireStream(v bool) *GroupUpdateOne {
+	_u.mutation.SetRequireStream(v)
+	return _u
+}
+
+// SetNillableRequireStream sets the "require_stream" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableRequireStream(v *bool) *GroupUpdateOne {
+	if v != nil {
+		_u.SetRequireStream(*v)
+	}
+	return _u
+}
+
 // SetForceOpenaiFast sets the "force_openai_fast" field.
 func (_u *GroupUpdateOne) SetForceOpenaiFast(v bool) *GroupUpdateOne {
 	_u.mutation.SetForceOpenaiFast(v)
@@ -4099,6 +4166,11 @@ func (_u *GroupUpdateOne) check() error {
 			return &ValidationError{Name: "audio_stt_price_per_hour", err: fmt.Errorf(`ent: validator failed for field "Group.audio_stt_price_per_hour": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.AnthropicCacheTTL(); ok {
+		if err := group.AnthropicCacheTTLValidator(v); err != nil {
+			return &ValidationError{Name: "anthropic_cache_ttl", err: fmt.Errorf(`ent: validator failed for field "Group.anthropic_cache_ttl": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.DefaultMappedModel(); ok {
 		if err := group.DefaultMappedModelValidator(v); err != nil {
 			return &ValidationError{Name: "default_mapped_model", err: fmt.Errorf(`ent: validator failed for field "Group.default_mapped_model": %w`, err)}
@@ -4488,6 +4560,12 @@ func (_u *GroupUpdateOne) sqlSave(ctx context.Context) (_node *Group, err error)
 	}
 	if value, ok := _u.mutation.AllowLive(); ok {
 		_spec.SetField(group.FieldAllowLive, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.AnthropicCacheTTL(); ok {
+		_spec.SetField(group.FieldAnthropicCacheTTL, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.RequireStream(); ok {
+		_spec.SetField(group.FieldRequireStream, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.ForceOpenaiFast(); ok {
 		_spec.SetField(group.FieldForceOpenaiFast, field.TypeBool, value)

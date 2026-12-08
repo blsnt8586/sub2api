@@ -330,7 +330,7 @@ func mapAntigravityModel(account *Account, requestedModel string) string {
 }
 
 // getMappedModel 获取映射后的模型名
-// 完全依赖映射配置：账户映射（通配符）→ 默认映射兜底
+// 账户映射（通配符）→ 默认映射 → 未命中时保留请求模型。
 func (s *AntigravityGatewayService) getMappedModel(account *Account, requestedModel string) string {
 	return s.getMappedModelForThinkingLevel(account, requestedModel, "")
 }
@@ -344,7 +344,13 @@ func (s *AntigravityGatewayService) getMappedModelForThinkingLevel(account *Acco
 	if mapped, ok := resolveGeminiThinkingVariantForLevel(account, requestedModel, thinkingLevel); ok {
 		return mapped
 	}
-	return mapAntigravityModel(account, requestedModel)
+	if mapped := mapAntigravityModel(account, requestedModel); mapped != "" {
+		return mapped
+	}
+	// A per-account mapping miss is not a local rejection. Let the upstream
+	// validate the original model so the gateway can fail over to another
+	// eligible account in the same group.
+	return strings.TrimPrefix(strings.TrimSpace(requestedModel), "models/")
 }
 
 func resolveAntigravityProjectID(account *Account) (string, error) {

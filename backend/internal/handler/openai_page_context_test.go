@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -56,6 +57,67 @@ func TestNormalizeCodexPageContextFirstMessage(t *testing.T) {
 }
 
 var codexTextContextNamesForTest = []string{"browser_info", "browser_tabs", "terminal_info", "goal_objective", "untrusted_context", "untrusted_content", "ide_context", "proposed_plan"}
+
+func TestNormalizeCodexBrowserTabsIssue38152(t *testing.T) {
+	// Match the incident's structure using synthetic history and browser context.
+	// The only standalone output is item 142 of 147, with no call_id or prior response.
+	const contextIndex = 141
+	output := "Browser tabs:\n1. Documentation\nhttps://docs.example.invalid/\n2. Project\nhttps://project.example.invalid/\nActive tab: 1\n"
+	items := make([]any, 147)
+	for i := range items {
+		items[i] = map[string]any{"type": "message", "role": "user", "content": fmt.Sprintf("synthetic history %d", i)}
+	}
+	items[contextIndex] = pageContextItem("browser_tabs", output)
+	body, err := json.Marshal(map[string]any{
+		"model":     "gpt-6.2-sol",
+		"stream":    true,
+		"input":     items,
+		"reasoning": map[string]any{"effort": "high"},
+		"metadata":  json.RawMessage(`{"large":9007199254740993}`),
+	})
+	require.NoError(t, err)
+
+	for _, escaped := range []bool{false, true} {
+		t.Run(fmt.Sprintf("escaped_name=%t", escaped), func(t *testing.T) {
+			request := body
+			if escaped {
+				request = []byte(strings.Replace(string(body), `"name":"browser_tabs"`, `"name":"browser_\u0074abs"`, 1))
+			}
+			h := &OpenAIGatewayHandler{}
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			require.False(t, h.validateFunctionCallOutputRequest(c, request, zap.NewNop()))
+			require.Equal(t, 400, w.Code)
+
+			got, changed := normalizeCodexUntrustedContext(request)
+			require.True(t, changed)
+			w = httptest.NewRecorder()
+			c, _ = gin.CreateTestContext(w)
+			require.True(t, h.validateFunctionCallOutputRequest(c, got, zap.NewNop()))
+			require.False(t, c.Writer.Written())
+
+			original := gjson.GetBytes(request, "input").Array()
+			normalized := gjson.GetBytes(got, "input").Array()
+			require.Len(t, normalized, len(original))
+			for i, item := range normalized {
+				if i == contextIndex {
+					require.Equal(t, "message", item.Get("type").String())
+					require.Equal(t, "user", item.Get("role").String())
+					require.Equal(t, "<external_browser_tabs>"+output+"</external_browser_tabs>", item.Get("content.0.text").String())
+					require.False(t, item.Get("id").Exists())
+					continue
+				}
+				require.JSONEq(t, original[i].Raw, item.Raw)
+			}
+			for _, field := range []string{"model", "stream", "reasoning", "metadata"} {
+				require.Equal(t, gjson.GetBytes(request, field).Raw, gjson.GetBytes(got, field).Raw)
+			}
+			again, changed := normalizeCodexUntrustedContext(got)
+			require.False(t, changed)
+			require.Equal(t, got, again)
+		})
+	}
+}
 
 func TestNormalizeCodexTerminalInfoIssue8991(t *testing.T) {
 	body := []byte(`{"model":"deepseek-flash","input":[{"type":"function_call_output","namespace":"agent","name":"terminal_info","output":"retest context"}]}`)

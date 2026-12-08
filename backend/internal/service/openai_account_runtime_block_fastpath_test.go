@@ -217,6 +217,27 @@ func TestOpenAIStream429_SparkQuotaUsesQuotaHeaders(t *testing.T) {
 	require.False(t, svc.isOpenAIAccountRuntimeBlocked(account))
 }
 
+func TestOpenAIStreamGatewayQueueFullAvoidsSessionWithoutDisablingAccount(t *testing.T) {
+	account := &Account{
+		ID:          429,
+		Platform:    PlatformOpenAI,
+		Type:        AccountTypeAPIKey,
+		Credentials: map[string]any{"custom_error_codes_enabled": true, "custom_error_codes": []any{float64(http.StatusTooManyRequests)}},
+	}
+	payload := []byte(`{"type":"response.failed","response":{"error":{"code":"gateway_queue_full","type":"rate_limit_error","message":"Too many pending requests, please retry later"}}}`)
+	svc := &OpenAIGatewayService{}
+
+	status, shouldDisable := svc.handleOpenAIStreamTerminalAccountSideEffects(nil, account, payload, "Too many pending requests, please retry later", nil)
+	committed := newOpenAICommittedStreamFailure(payload, "Too many pending requests, please retry later")
+
+	require.Equal(t, http.StatusTooManyRequests, status)
+	require.False(t, shouldDisable)
+	var committedErr *openAICommittedStreamError
+	require.ErrorAs(t, committed, &committedErr)
+	require.False(t, committedErr.eligible, "queue saturation is not account-wide health failure")
+	require.True(t, committedErr.avoidSession, "the affected session should move away from the busy account")
+}
+
 func TestOpenAIStreamFailover_Spark429KeepsModelScope(t *testing.T) {
 	repo := &oauth429RateLimitRepo{}
 	rateLimits := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)

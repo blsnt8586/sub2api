@@ -8,9 +8,12 @@ import batchImage from './batchImage'
 import admin from './admin'
 import misc from './misc'
 import arcade from './arcade'
+import shrine from './shrine'
 import toolDownloads from './toolDownloads'
+import adminQuality from './adminQuality'
 
 export default {
+  adminQuality,
   adminAccessKeys,
   mcp,
   ...landing,
@@ -21,5 +24,6 @@ export default {
   admin,
   ...misc,
   ...arcade,
+  shrine,
   ...toolDownloads,
 }

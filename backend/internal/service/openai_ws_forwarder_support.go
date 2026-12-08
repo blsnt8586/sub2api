@@ -137,7 +137,7 @@ func (s *OpenAIGatewayService) performOpenAIWSGeneratePrewarm(
 			if errMsg == "" {
 				errMsg = "OpenAI websocket prewarm error"
 			}
-			fallbackReason, canFallback := classifyOpenAIWSErrorEventFromRaw(errCodeRaw, errTypeRaw, errMsgRaw)
+			fallbackReason, canFallback := classifyOpenAIWSErrorEvent(message)
 			errCode, errType, errMessage := summarizeOpenAIWSErrorEventFieldsFromRaw(errCodeRaw, errTypeRaw, errMsgRaw)
 			logOpenAIWSModeInfo(
 				"prewarm_error_event account_id=%d conn_id=%s idx=%d fallback_reason=%s can_fallback=%v err_code=%s err_type=%s err_message=%s",
@@ -234,9 +234,7 @@ func markOpenAIWSClientVisibleFailure(c *gin.Context, eventType string, payload 
 	if eventType == "response.failed" {
 		prefix = "response.error"
 	}
-	code := strings.TrimSpace(gjson.GetBytes(payload, prefix+".code").String())
-	errType := strings.TrimSpace(gjson.GetBytes(payload, prefix+".type").String())
-	message := strings.TrimSpace(gjson.GetBytes(payload, prefix+".message").String())
+	code, errType, message := parseOpenAIWSErrorEventFields(payload)
 	if eventType == "response.failed" && code == "" && errType == "" && message == "" {
 		prefix = "error"
 		code = strings.TrimSpace(gjson.GetBytes(payload, prefix+".code").String())
@@ -284,6 +282,15 @@ func openAIWSPayloadTransientStatus(payload []byte) int {
 	}
 	if status != 0 {
 		return 0
+	}
+	if isOpenAIStreamServerFailure(payload) {
+		code, kind, _ := parseOpenAIWSErrorEventFields(payload)
+		for _, value := range []string{code, kind} {
+			switch strings.ToLower(value) {
+			case OpenAIUpstreamStreamReadErrorCode, OpenAIUpstreamHTTP2StreamErrorCode, OpenAIUpstreamStreamTruncatedCode:
+				return http.StatusBadGateway
+			}
+		}
 	}
 	code := strings.ToLower(strings.TrimSpace(gjson.GetBytes(payload, "response.error.code").String()))
 	errType := strings.ToLower(strings.TrimSpace(gjson.GetBytes(payload, "response.error.type").String()))
@@ -556,9 +563,14 @@ func (s *OpenAIGatewayService) resolveAccountByPreviousResponseIDForCapability(
 		return 0, nil, "", nil
 	}
 
-	accountID, err := store.GetResponseAccount(ctx, derefGroupID(groupID), responseID)
-	if err != nil || accountID <= 0 {
-		return 0, nil, "", nil
+	ownerID := openAIHTTPResponseAccount(ctx)
+	accountID := ownerID
+	if accountID <= 0 {
+		var err error
+		accountID, err = store.GetResponseAccount(ctx, derefGroupID(groupID), responseID)
+		if err != nil || accountID <= 0 {
+			return 0, nil, "", nil
+		}
 	}
 	if excludedIDs != nil {
 		if _, excluded := excludedIDs[accountID]; excluded {
@@ -572,10 +584,11 @@ func (s *OpenAIGatewayService) resolveAccountByPreviousResponseIDForCapability(
 	// 只跳过本次复用、保留绑定。非池请求保持原语义：瞬态即删除，会话改锚到新账号。
 	keepOnTransient := openAICompositePoolActive(ctx)
 	dropTransient := func() {
-		if !keepOnTransient {
+		if !keepOnTransient && ownerID <= 0 {
 			_ = store.DeleteResponseAccount(ctx, derefGroupID(groupID), responseID)
 		}
 	}
+	clearBinding := dropTransient
 	account, err := s.getSchedulableAccount(ctx, accountID)
 	if errors.Is(err, ErrAccountNotFound) {
 		_ = store.DeleteResponseAccount(ctx, derefGroupID(groupID), responseID)
@@ -608,7 +621,7 @@ func (s *OpenAIGatewayService) resolveAccountByPreviousResponseIDForCapability(
 		return 0, nil, "", nil
 	}
 	if !parentHealthyForShadow(account, s.parentAccountLookup(ctx)) {
-		_ = store.DeleteResponseAccount(ctx, derefGroupID(groupID), responseID)
+		clearBinding()
 		return 0, nil, "", nil
 	}
 	if requestedModel != "" && !openAISchedulingModelSupported(ctx, account, requestedModel, requireCompact) {
@@ -659,7 +672,7 @@ func (s *OpenAIGatewayService) resolveAccountByPreviousResponseIDForCapability(
 			return 0, nil, "", nil
 		}
 		if !parentHealthyForShadow(latest, s.parentAccountLookup(ctx)) {
-			_ = store.DeleteResponseAccount(ctx, derefGroupID(groupID), responseID)
+			clearBinding()
 			return 0, nil, "", nil
 		}
 		if requestedModel != "" && !openAISchedulingModelSupported(ctx, latest, requestedModel, requireCompact) {
@@ -682,7 +695,7 @@ func (s *OpenAIGatewayService) resolveAccountByPreviousResponseIDForCapability(
 		account = latest
 	}
 	if requireCompact && openAICompactSupportTier(account) == 0 {
-		_ = store.DeleteResponseAccount(ctx, derefGroupID(groupID), responseID)
+		clearBinding()
 		return 0, nil, "", nil
 	}
 	return accountID, account, responseID, store
@@ -855,7 +868,15 @@ func classifyOpenAIWSErrorEvent(message []byte) (string, bool) {
 	if len(message) == 0 {
 		return "event_error", false
 	}
-	return classifyOpenAIWSErrorEventFromRaw(parseOpenAIWSErrorEventFields(message))
+	reason, retry := classifyOpenAIWSErrorEventFromRaw(parseOpenAIWSErrorEventFields(message))
+	if isOpenAIStreamServerFailure(message) {
+		return "upstream_error_event", true
+	}
+	// Explicit policy/client status overrides a contradictory generic server type.
+	if reason == "upstream_error_event" {
+		return "event_error", false
+	}
+	return reason, retry
 }
 
 func openAIWSErrorHTTPStatusFromRaw(codeRaw, errTypeRaw string) int {

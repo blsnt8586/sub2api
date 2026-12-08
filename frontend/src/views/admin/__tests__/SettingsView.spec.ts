@@ -379,6 +379,10 @@ const baseSettingsResponse = {
   passkey_configured: true,
   passkey_rp_id: "sub3.nebula-spaces.com",
   passkey_rp_origins: ["https://sub3.nebula-spaces.com"],
+  token_park_reward_enabled: true,
+  token_park_min_balance_usd: 20,
+  token_park_game_rewards_usd: { miner: 1, ocean: 1, tower: 1 },
+  token_park_visible_games: { miner: true, ocean: true, tower: true, farm: true, guga: true },
   default_balance: 0,
   default_concurrency: 1,
   default_subscriptions: [],
@@ -724,6 +728,63 @@ describe("admin SettingsView payment visible method controls", () => {
     });
     fetchPublicSettings.mockResolvedValue(undefined);
     adminSettingsFetch.mockResolvedValue(undefined);
+  });
+
+  it("saves visibility switches for every TOKEN Park game, including Farm", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openPaymentTab(wrapper);
+
+    const farmVisibility = wrapper
+      .findAll("label")
+      .find((label) => label.text().includes("admin.settings.payment.tokenPark.games.farm") && label.find('input[type="checkbox"]').exists());
+    expect(farmVisibility).toBeDefined();
+    await farmVisibility!.get('input[type="checkbox"]').setValue(false);
+    expect(wrapper.find('#token-park-reward-farm').exists()).toBe(false);
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+
+    expect(updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token_park_visible_games: { miner: true, ocean: true, tower: true, farm: false, guga: true },
+        token_park_game_rewards_usd: { miner: 1, ocean: 1, tower: 1, farm: 0, guga: 0 },
+      }),
+    );
+  });
+
+  it("loads and saves the shrine range and weekly budget", async () => {
+    getSettings.mockResolvedValue({
+      ...baseSettingsResponse,
+      cyber_shrine_reward: { min_usd: 0.15, max_usd: 0.7, weekly_cap_usd: 2.5 },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await openPaymentTab(wrapper);
+    expect((wrapper.get('#shrine-reward-min_usd').element as HTMLInputElement).value).toBe('0.15');
+    await wrapper.get('#shrine-reward-max_usd').setValue('0.65');
+    await wrapper.get('#shrine-reward-weekly_cap_usd').setValue('2');
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({
+      cyber_shrine_reward: { min_usd: 0.15, max_usd: 0.65, weekly_cap_usd: 2 },
+    }));
+  });
+
+  it.each([
+    { min_usd: 0.1, max_usd: 0.5, weekly_cap_usd: 3.01 },
+    { min_usd: 0.6, max_usd: 0.5, weekly_cap_usd: 3 },
+    { min_usd: 0.001, max_usd: 0.5, weekly_cap_usd: 3 },
+  ])("rejects unsafe shrine settings %j before saving", async (policy) => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openPaymentTab(wrapper);
+    for (const [key, value] of Object.entries(policy)) {
+      await wrapper.get(`#shrine-reward-${key}`).setValue(String(value));
+    }
+    updateSettings.mockClear();
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(updateSettings).not.toHaveBeenCalled();
   });
 
   it("loads and saves the open button visibility for each custom menu", async () => {

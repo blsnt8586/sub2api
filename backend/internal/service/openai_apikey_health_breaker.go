@@ -63,7 +63,7 @@ func (s *RateLimitService) ObserveOpenAIAPIKeyHealthFailure(ctx context.Context,
 	if !eligible {
 		return false
 	}
-	// Managed inference failures belong to the per-session / distinct-user
+	// Managed inference failures belong to the per-user / distinct-user
 	// policy. Credential/quota errors remain in their native recovery handlers.
 	if s.providerHealthManaged(ctx, account) {
 		return false

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
@@ -117,6 +118,7 @@ func resetOpsErrorLoggerStateForTest(t *testing.T) {
 
 	opsErrorLogQueueLen.Store(0)
 	opsErrorLogEnqueued.Store(0)
+	opsErrorLogQueueBytes.Store(0)
 	opsErrorLogDropped.Store(0)
 	opsErrorLogProcessed.Store(0)
 	opsErrorLogSanitized.Store(0)
@@ -2232,4 +2234,23 @@ func TestOpsErrorLoggerMiddleware_RecordsClientClosedWhenIgnoreContextCanceledDi
 	require.Equal(t, int64(1), OpsErrorLogQueueLength())
 	job := <-opsErrorLogQueue
 	require.Equal(t, statusClientClosedRequest, job.entry.StatusCode)
+}
+
+func TestOpsCaptureWriterTracksDownstreamWriteDiagnostics(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	writer := acquireOpsCaptureWriter(ctx.Writer)
+	defer releaseOpsCaptureWriter(writer)
+
+	started := time.Now()
+	n, err := writer.Write([]byte("stream chunk"))
+	require.NoError(t, err)
+	require.Equal(t, len("stream chunk"), n)
+
+	diagnostics := writer.downstreamWriteDiagnostics()
+	require.False(t, diagnostics.FirstWriteAt.IsZero())
+	require.GreaterOrEqual(t, diagnostics.FirstWriteAt.UnixNano(), started.UnixNano())
+	require.EqualValues(t, len("stream chunk"), diagnostics.BytesWritten)
+	require.Empty(t, diagnostics.FirstWriteErr)
 }

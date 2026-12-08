@@ -48,7 +48,7 @@ export interface CodexRadarData {
     comprehensive_points?: CodexRadarRecommendationItem[]
     [key: string]: unknown
   }
-  /** RadarBench 150 分制快照；由 parseRadarBench 校验后使用。 */
+  /** Codex 雷达正式分榜的 150 分制快照；由 parseRadarBench 校验后使用。 */
   intelligence?: {
     points?: CodexRadarIntelligencePoint[]
     [key: string]: unknown

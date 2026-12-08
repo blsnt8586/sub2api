@@ -172,50 +172,165 @@ describe('Arcade practice page', () => {
     expect(w.find('[data-testid="score"]').text()).toContain('0')
   })
 
-  it('requires an upgrade before advancing and preserves earned gear on retry', async () => {
+  it('lets players keep digging after hitting goal and cash out to the supply shop', async () => {
     const w = render()
     await flushPromises()
     await w.find('[data-testid="start"]').trigger('click')
     await frame(16)
-    // Arrange the last ore in a nearly cleared shaft; the real hook still has to return it.
+    const state = vi.mocked(artwork.drawGame).mock.calls.at(-1)![1] as GameState
+    state.angle = 0
+    state.ores = [
+      { id: 0, kind: 'giant', x: WORLD.originX, y: 240, radius: 37, value: 900, weight: 1, collected: false },
+      { id: 1, kind: 'token', x: 200, y: 460, radius: 15, value: 100, weight: 1, collected: false },
+    ]
+    await w.find('.launch-button').trigger('click')
+    await frame(1200)
+    expect(state.goalReached).toBe(true)
+    expect(state.status).toBe('playing')
+    expect(w.find('[data-testid="finish-early"]').exists()).toBe(true)
+    await w.find('[data-testid="finish-early"]').trigger('click')
+    expect(state.status).toBe('won')
+    expect(w.find('.supply-shop').exists()).toBe(true)
+  })
+
+  it('requires an upgrade before advancing, shows supply shop, and preserves earned gear on retry', async () => {
+    const w = render()
+    await flushPromises()
+    await w.find('[data-testid="start"]').trigger('click')
+    await frame(16)
     const state = vi.mocked(artwork.drawGame).mock.calls.at(-1)![1] as GameState
     state.level = 9
     state.gems = 3
     state.score = 0
     state.total = 0
     state.angle = 0
-    state.ores = [{ id: 0, kind: 'token', x: WORLD.originX, y: 300, radius: 19, value: 10000, weight: 1, collected: false }]
+    state.ores = [
+      {
+        id: 0,
+        kind: 'token',
+        x: WORLD.originX,
+        y: 300,
+        radius: 15,
+        value: 10000,
+        weight: 1,
+        collected: false,
+      },
+    ]
     await w.find('.launch-button').trigger('click')
     await frame(1500)
+    expect(w.find('.supply-shop').exists()).toBe(true)
     expect(w.find('.upgrade-picker').exists()).toBe(true)
     expect(w.find('[data-testid="start"]').attributes('disabled')).toBeDefined()
+
+    const coinsBefore = state.coins
+    const price = state.shopPrices.dynamite
+    await w.find('[data-testid="shop-dynamite"]').trigger('click')
+    expect(state.coins).toBe(coinsBefore - price)
+    expect(state.bombs).toBe(3)
+
     await w.find('input[value="clock"]').setValue()
     await w.find('[data-testid="start"]').trigger('click')
-    expect(w.find('.level-chip').text()).toContain('第 11 关 / 100')
-    expect(w.find('[data-testid="timer"]').text()).toContain('95')
-    expect(w.find('.mine-condition').text()).toContain('时钟 1')
+    expect(w.find('.region-tag').text()).toContain('第 11 关/100')
+    expect(w.find('[data-testid="timer"]').text()).toContain('75')
+    expect(w.find('.gear-summary').text()).toContain('时钟 Lv.1')
     await frame(16)
-    await frame(100000)
+    await frame(80000)
     await w.find('[data-testid="start"]').trigger('click')
-    expect(w.find('[data-testid="timer"]').text()).toContain('95')
-    expect(w.find('.mine-condition').text()).toContain('时钟 1')
+    expect(w.find('[data-testid="timer"]').text()).toContain('75')
+    expect(w.find('.gear-summary').text()).toContain('时钟 Lv.1')
     expect(w.find('[data-testid="score"]').text()).toContain('0')
   })
 
+  it('activates tonic and freeze items via buttons/keys and pauses timer during freeze', async () => {
+    localStorage.setItem(
+      'token-park-miner-campaign-v1:0',
+      JSON.stringify({
+        version: 1,
+        id: 'item-run',
+        seed: 11,
+        level: 2,
+        score: 2000,
+        cleared: false,
+        lives: 3,
+        equipment: { winch: 0, clock: 0, assay: 0 },
+        coins: 250,
+        bombs: 2,
+        tonics: 1,
+        freezes: 1,
+        buffs: { laser: true, polish: false, clover: false, rockBook: true },
+      }),
+    )
+    const w = render()
+    await flushPromises()
+    await w.find('[data-testid="start"]').trigger('click')
+    expect(w.find('[data-testid="coins"]').text()).toBe('250')
+    await frame(16)
+    await w.find('[data-testid="tonic-btn"]').trigger('click')
+    expect(w.find('[data-testid="tonic-btn"]').attributes('disabled')).toBeDefined()
+    const timerBeforeFreeze = w.find('[data-testid="timer"]').text()
+    await w.find('.game-area').trigger('keydown', { code: 'Digit2' })
+    await frame(3000)
+    expect(w.find('[data-testid="timer"]').text()).toBe(timerBeforeFreeze)
+  })
+
   it('restores a completed tenth shaft and applies exactly one upgrade before continuing', async () => {
-    localStorage.setItem('token-park-miner-campaign-v1:0', JSON.stringify({ version: 1, id: 'restored-miner', seed: 42, level: 9, score: 45000, cleared: true, lives: 3, equipment: { winch: 0, clock: 0, assay: 0 } }))
+    localStorage.setItem(
+      'token-park-miner-campaign-v1:0',
+      JSON.stringify({
+        version: 1,
+        id: 'restored-miner',
+        seed: 42,
+        level: 9,
+        score: 45000,
+        cleared: true,
+        lives: 3,
+        equipment: { winch: 0, clock: 0, assay: 0 },
+      }),
+    )
     const w = render()
     await flushPromises()
     expect(w.find('.upgrade-picker').exists()).toBe(true)
     await w.find('input[value="clock"]').setValue()
     await w.find('[data-testid="start"]').trigger('click')
-    expect(w.find('.level-chip').text()).toContain('第 11 关 / 100')
-    expect(w.find('[data-testid="timer"]').text()).toContain('95')
-    const saved = JSON.parse(localStorage.getItem('token-park-miner-campaign-v1:0')!)
+    expect(w.find('.region-tag').text()).toContain('第 11 关/100')
+    expect(w.find('[data-testid="timer"]').text()).toContain('75')
+    const saved = JSON.parse(
+      localStorage.getItem('token-park-miner-campaign-v1:0')!,
+    )
     expect(saved.level).toBe(10)
     expect(saved.score).toBe(45000)
     expect(saved.equipment.clock).toBe(1)
     expect(saved.cleared).toBe(false)
+  })
+
+  it('opens in-game map, guide, and help modals without rendering below-canvas cards', async () => {
+    const w = render()
+    await flushPromises()
+    expect(w.find('.miner-viewport').exists()).toBe(true)
+    expect(w.find('.side-panel').exists()).toBe(false)
+    expect(w.find('.field-guide').exists()).toBe(false)
+
+    await w.find('[data-testid="start"]').trigger('click')
+    await frame(16)
+    const state = vi.mocked(artwork.drawGame).mock.calls.at(-1)![1] as GameState
+    expect(state.status).toBe('playing')
+
+    await w.find('[data-testid="open-map"]').trigger('click')
+    expect(w.find('.chapter-strip').exists()).toBe(true)
+    expect(state.status).toBe('paused')
+    await w.find('[data-testid="modal-close"]').trigger('click')
+    expect(w.find('.chapter-strip').exists()).toBe(false)
+    expect(state.status).toBe('playing')
+
+    await w.find('[data-testid="open-guide"]').trigger('click')
+    expect(w.findAll('.ore-guide-row')).toHaveLength(11)
+    await w.find('[data-testid="modal-close"]').trigger('click')
+
+    await w.find('[data-testid="open-help"]').trigger('click')
+    expect(w.find('.how-grid').exists()).toBe(true)
+    expect(w.find('.notice-box').exists()).toBe(true)
+    await w.find('[data-testid="modal-close"]').trigger('click')
+    expect(state.status).toBe('playing')
   })
 
   it('renders the English practice flow and releases its animation on navigation', () => {

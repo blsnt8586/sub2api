@@ -19,7 +19,10 @@ import (
 )
 
 // Forward forwards request to OpenAI API
-func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (*OpenAIForwardResult, error) {
+func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (result *OpenAIForwardResult, forwardErr error) {
+	UsesProviderAccountFailover(ctx, account)
+	SetOpsForwardOutcome(c, OpsForwardUnknown)
+	defer func() { recordOpsOpenAIForwardOutcome(c, result, forwardErr) }()
 	beginOpenAIToolContextDiagnostics(c, body)
 	beginUpstreamResponseModelObservation(c)
 	ClearActualOpenAIUpstreamEndpoint(c)
@@ -910,7 +913,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			return true
 		}
 		recoverInvalidEncryptedContent := func(attempt int) bool {
-			if wsInvalidEncryptedContentRecoveryTried {
+			if wsInvalidEncryptedContentRecoveryTried || !time.Now().Before(OpenAIEncryptedContentRetryDeadline(c)) {
 				return false
 			}
 			// 写入 lineage 后，同一失效密文在后续 turn 进场时被预剥离，不再重复
@@ -1084,6 +1087,14 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			}
 			return wsResult, nil
 		}
+		if wsLastFailureReason == "invalid_encrypted_content" && s.accountRepo != nil &&
+			c != nil && c.Writer != nil && !c.Writer.Written() &&
+			strings.TrimSpace(gjson.GetBytes(originalBody, "previous_response_id").String()) == "" {
+			resp := &http.Response{StatusCode: http.StatusBadRequest, Header: make(http.Header)}
+			if failover := s.openAIInvalidEncryptedContentHTTPFailover(c, account, resp, []byte(`{"error":{"code":"invalid_encrypted_content"}}`), false); failover != nil {
+				return nil, failover
+			}
+		}
 		s.writeOpenAIWSFallbackErrorResponse(c, account, wsErr)
 		return nil, wsErr
 	}
@@ -1097,7 +1108,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	}
 	firstOutputTimeout := time.Duration(0)
 	if reqStream && account.Platform == PlatformOpenAI {
-		firstOutputTimeout = s.openAIFirstOutputTimeout(reasoningEffortValue)
+		firstOutputTimeout = s.openAIHTTPFirstOutputTimeout(ctx, account, reasoningEffortValue)
 	}
 
 	httpInvalidEncryptedContentRetryTried := false
@@ -1141,7 +1152,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		// retry below can prove this attempt wrote nothing (keepalive comments are
 		// excluded, matching the first-output failover accounting).
 		attemptOutputSizeBefore := OpenAICompactKeepaliveAdjustedWrittenSize(c)
-		resp, err := s.doOpenAIUpstream(upstreamReq, proxyURL, account)
+		resp, err := s.doOpenAIUpstream(upstreamReq, proxyURL, account, c)
 		SetOpsLatencyMs(c, OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
 		if headerGuard != nil && headerGuard.stopHeaderWait() {
 			if resp != nil && resp.Body != nil {
@@ -1165,7 +1176,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			// request before the first client byte. The same account is still healthy
 			// (the shared connection died), so replay once on a fresh connection
 			// instead of turning the incident into an account failure / 502.
-			if !connectionResetRetryUsed && !openAIUpstreamRequestMayHaveReachedUpstreamViaPlugin(err) && openAIUpstreamResetRetryAllowed(
+			// Pool-mode retries are already bounded by the handler's account budget.
+			// A nested transport retry would double the actual upstream attempts.
+			if !UsesProviderAccountFailover(ctx, account) && !account.IsPoolMode() && !connectionResetRetryUsed && !openAIUpstreamRequestMayHaveReachedUpstreamViaPlugin(err) && openAIUpstreamResetRetryAllowed(
 				c, upstreamReq, ctx, attemptOutputSizeBefore, isOpenAIUpstreamConnectionResetError(err),
 			) {
 				connectionResetRetryUsed = true
@@ -1206,7 +1219,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 					strings.Contains(upstreamMsg, "The encrypted content") &&
 					strings.Contains(upstreamMsg, "could not be verified") &&
 					strings.Contains(upstreamMsg, "could not be decrypted or parsed"))
-			if !httpInvalidEncryptedContentRetryTried && resp.StatusCode == http.StatusBadRequest && invalidEncryptedContentError {
+			if !httpInvalidEncryptedContentRetryTried && resp.StatusCode == http.StatusBadRequest && invalidEncryptedContentError && time.Now().Before(OpenAIEncryptedContentRetryDeadline(c)) {
 				decoded, decodeErr := ensureReqBody()
 				if decodeErr != nil {
 					return nil, decodeErr
@@ -1230,6 +1243,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 					continue
 				}
 				logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Skip non-WSv2 invalid_encrypted_content retry because encrypted reasoning items are missing (account: %s)", account.Name)
+			}
+			if failover := s.openAIInvalidEncryptedContentHTTPFailover(c, account, resp, respBody, false); failover != nil {
+				return nil, failover
 			}
 			if retryBody, reason, changed, retryErr := normalizeOpenAIResponsesRejectedFieldRetryBody(resp.StatusCode, body, respBody); retryErr != nil {
 				return nil, fmt.Errorf("normalize rejected Responses field retry body: %w", retryErr)
@@ -1317,12 +1333,35 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		if reqStream {
 			streamResult, err := s.handleStreamingResponseWithReasoning(ctx, resp, c, account, startTime, originalModel, upstreamModel, reasoningEffortValue)
 			if err != nil {
+				if UsesProviderAccountFailover(ctx, account) && streamResult != nil && (openAIUsageHasTokens(streamResult.usage) || streamResult.imageCount > 0 || (account.IsGrok() && streamResult.searchCount > 0)) {
+					partial := &OpenAIForwardResult{
+						RequestID: resp.Header.Get("x-request-id"), ResponseID: streamResult.responseID,
+						UpstreamHeaders: resp.Header, ResponseHeaders: resp.Header,
+						Model: originalModel, BillingModel: billingModel, UpstreamModel: upstreamModel,
+						UpstreamResponseModel: observedUpstreamResponseModel(c), UpstreamResponseServiceTier: observedUpstreamResponseServiceTier(c),
+						UpstreamResponseModelConflict: observedUpstreamResponseModelConflict(c),
+						ServiceTier:                   resolvedOpenAIUpstreamServiceTier(c, serviceTier), ReasoningEffort: reasoningEffort,
+						Stream: true, Duration: time.Since(startTime), FirstTokenMs: streamResult.firstTokenMs,
+						ImageCount: streamResult.imageCount, ImageSize: imageSizeTier, ImageInputSize: imageInputSize, ImageOutputSizes: streamResult.imageOutputSizes,
+					}
+					if streamResult.usage != nil {
+						partial.Usage = *streamResult.usage
+					}
+					if streamResult.imageCount > 0 {
+						partial.BillingModel = imageBillingModel
+					}
+					if account.IsGrok() {
+						partial.SearchCount = streamResult.searchCount
+					}
+					stampOpenAIResponsesUpstreamEndpoint(c, partial)
+					return partial, protectProviderOpenAIUsage(ctx, account, streamResult.usage, partial.ImageCount, partial.SearchCount, err)
+				}
 				// #8933: the upstream stream was reset after the connection was
 				// established but before any byte reached the client. Replay once on
 				// the same account; the reset is a transport incident, not an account
 				// failure, so no failover/health bookkeeping is involved.
 				var resetFailoverErr *UpstreamFailoverError
-				if !connectionResetRetryUsed && errors.As(err, &resetFailoverErr) && openAIUpstreamResetRetryAllowed(
+				if !UsesProviderAccountFailover(ctx, account) && !account.IsPoolMode() && !connectionResetRetryUsed && errors.As(err, &resetFailoverErr) && openAIUpstreamResetRetryAllowed(
 					c, upstreamReq, ctx, attemptOutputSizeBefore, resetFailoverErr.ConnectionResetBeforeOutput,
 				) {
 					connectionResetRetryUsed = true

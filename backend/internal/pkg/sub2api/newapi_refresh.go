@@ -16,6 +16,7 @@ import (
 type NewAPIRefreshError struct {
 	StatusCode int
 	Code       string
+	RetryAfter time.Duration
 }
 
 func (e *NewAPIRefreshError) Error() string {
@@ -85,7 +86,7 @@ func (n *newAPIClient) requestRefresh(ctx context.Context) (*http.Response, []by
 		if strings.Contains(code, n.session.Token) || strings.Contains(code, n.session.RefreshCookie) {
 			code = ""
 		}
-		refreshErr := &NewAPIRefreshError{StatusCode: resp.StatusCode, Code: code}
+		refreshErr := &NewAPIRefreshError{StatusCode: resp.StatusCode, Code: code, RetryAfter: refreshRetryAfter(resp.Header, time.Now())}
 		if attempt >= 2 || resp.StatusCode != http.StatusConflict || (code != "AUTH_REFRESH_RACE" && code != "AUTH_SESSION_MISMATCH") {
 			return nil, nil, refreshErr
 		}

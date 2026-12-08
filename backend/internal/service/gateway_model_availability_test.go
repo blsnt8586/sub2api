@@ -117,7 +117,7 @@ func TestDiagnoseModelAvailabilityForPlatform_WildcardMappingMatches(t *testing.
 	require.True(t, diag.HasModelSupport, "wildcard mapping must classify the request as 'serviceable'")
 }
 
-func TestDiagnoseModelAvailabilityForPlatform_NoMatchingModel_ReturnsNotFoundSignal(t *testing.T) {
+func TestDiagnoseModelAvailabilityForPlatform_MappingMissReportsNoModelSupport(t *testing.T) {
 	groupID := int64(42)
 	repo := &mockAccountRepoForPlatform{
 		accounts: []Account{
@@ -152,7 +152,7 @@ func TestDiagnoseModelAvailabilityForPlatform_NoMatchingModel_ReturnsNotFoundSig
 	diag := svc.DiagnoseModelAvailabilityForPlatform(context.Background(), &groupID, "gpt-5.1-codex-mini", PlatformOpenAI)
 
 	require.True(t, diag.HasAccountsInPool, "group has OpenAI accounts")
-	require.False(t, diag.HasModelSupport, "no account mapping admits the requested model — handler should return 404")
+	require.False(t, diag.HasModelSupport, "no configured account admits this model")
 }
 
 func TestDiagnoseModelAvailabilityForPlatform_RateLimitedSupportingAccountRemainsConfigured(t *testing.T) {

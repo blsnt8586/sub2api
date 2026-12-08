@@ -410,6 +410,9 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		return nil, err
 	}
 
+	if err := validateGroupAnthropicCacheTTL(input.AnthropicCacheTTL); err != nil {
+		return nil, err
+	}
 	platform := NormalizeGroupPlatform(input.Platform)
 	var modelPricing []ChannelModelPricing
 	if platform != PlatformCanvas {
@@ -644,6 +647,8 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		AllowMessagesDispatch:           input.AllowMessagesDispatch,
 		AllowLive:                       input.AllowLive,
 		ForceOpenAIFast:                 input.ForceOpenAIFast,
+		AnthropicCacheTTL:               groupAnthropicCacheTTLForPlatform(platform, input.AnthropicCacheTTL),
+		RequireStream:                   input.RequireStream,
 		ForceOpenAIUltrafast:            input.ForceOpenAIUltrafast,
 		FreeOpenAIFast:                  input.FreeOpenAIFast,
 		RequireOAuthOnly:                input.RequireOAuthOnly,
@@ -1096,6 +1101,16 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	}
 	if input.ForceOpenAIFast != nil {
 		group.ForceOpenAIFast = *input.ForceOpenAIFast
+	}
+	if input.AnthropicCacheTTL != nil {
+		if err := validateGroupAnthropicCacheTTL(*input.AnthropicCacheTTL); err != nil {
+			return nil, err
+		}
+		group.AnthropicCacheTTL = *input.AnthropicCacheTTL
+	}
+	group.AnthropicCacheTTL = groupAnthropicCacheTTLForPlatform(group.Platform, group.AnthropicCacheTTL)
+	if input.RequireStream != nil {
+		group.RequireStream = *input.RequireStream
 	}
 	if input.ForceOpenAIUltrafast != nil {
 		group.ForceOpenAIUltrafast = *input.ForceOpenAIUltrafast

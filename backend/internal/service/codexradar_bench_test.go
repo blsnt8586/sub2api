@@ -61,8 +61,8 @@ func TestCodexRadarBenchBindingAndStale(t *testing.T) {
 }
 
 func TestCodexRadarBenchLive(t *testing.T) {
-	if os.Getenv("RADAR_LIVE_TEST") != "1" {
-		t.Skip("explicit live verification only")
+	if os.Getenv("RADAR_LEGACY_LIVE_TEST") != "1" {
+		t.Skip("set RADAR_LEGACY_LIVE_TEST=1 to check the retired leaderboard source")
 	}
 	s := NewCodexRadarService()
 	ctx, cancel := context.WithTimeout(context.Background(), 95*time.Second)

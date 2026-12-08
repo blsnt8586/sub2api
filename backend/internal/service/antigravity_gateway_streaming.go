@@ -180,6 +180,8 @@ func (s *AntigravityGatewayService) handleGeminiStreamingResponse(c *gin.Context
 		}
 		if err := scanner.Err(); err != nil {
 			_ = sendEvent(scanEvent{err: err})
+		} else {
+			_ = sendEvent(scanEvent{line: ""}) // Flush the final SSE event at EOF.
 		}
 	}(scanBuf)
 	defer close(done)
@@ -234,6 +236,7 @@ func (s *AntigravityGatewayService) handleGeminiStreamingResponse(c *gin.Context
 	}
 
 	var needsEventSeparator bool
+	var modelGuard geminiModelStreamGuard
 	for {
 		select {
 		case ev, ok := <-events:
@@ -259,6 +262,17 @@ func (s *AntigravityGatewayService) handleGeminiStreamingResponse(c *gin.Context
 			lastDataAt = time.Now()
 
 			line := ev.line
+			line, ready, failure := modelGuard.observeLine(c, line)
+			if failure != nil {
+				var failover *UpstreamFailoverError
+				if !errors.As(failure, &failover) {
+					sendErrorEvent("upstream_model_unavailable")
+				}
+				return &antigravityStreamResult{usage: &modelGuard.usage, firstTokenMs: firstTokenMs, clientDisconnect: cw.Disconnected()}, failure
+			}
+			if !ready {
+				continue
+			}
 			s.observeAntigravityGeminiSSELine(c, line)
 			trimmed := strings.TrimRight(line, "\r\n")
 			if strings.HasPrefix(trimmed, "data:") {
@@ -370,6 +384,7 @@ func (s *AntigravityGatewayService) handleGeminiStreamToNonStreaming(c *gin.Cont
 	var last map[string]any
 	var lastWithParts map[string]any
 	var collectedParts []map[string]any // 收集所有 parts（text、thinking、functionCall、inlineData 等）
+	var modelGuard geminiModelStreamGuard
 
 	type scanEvent struct {
 		line string
@@ -406,6 +421,8 @@ func (s *AntigravityGatewayService) handleGeminiStreamToNonStreaming(c *gin.Cont
 		}
 		if err := scanner.Err(); err != nil {
 			_ = sendEvent(scanEvent{err: err})
+		} else {
+			_ = sendEvent(scanEvent{line: ""}) // Flush the final SSE event at EOF.
 		}
 	}(scanBuf)
 	defer close(done)
@@ -443,6 +460,13 @@ func (s *AntigravityGatewayService) handleGeminiStreamToNonStreaming(c *gin.Cont
 			}
 
 			line := ev.line
+			line, ready, failure := modelGuard.observeLine(c, line)
+			if failure != nil {
+				return &antigravityStreamResult{usage: &modelGuard.usage, firstTokenMs: firstTokenMs}, failure
+			}
+			if !ready {
+				continue
+			}
 			s.observeAntigravityGeminiSSELine(c, line)
 			trimmed := strings.TrimRight(line, "\r\n")
 
@@ -790,6 +814,7 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, 
 	var lastWithParts map[string]any
 	var collectedParts []map[string]any // 收集所有 parts（包括 text、thinking、functionCall、inlineData 等）
 	var meaningfulResponse bool
+	var modelGuard geminiModelStreamGuard
 
 	type scanEvent struct {
 		line string
@@ -826,6 +851,8 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, 
 		}
 		if err := scanner.Err(); err != nil {
 			_ = sendEvent(scanEvent{err: err})
+		} else {
+			_ = sendEvent(scanEvent{line: ""}) // Flush the final SSE event at EOF.
 		}
 	}(scanBuf)
 	defer close(done)
@@ -863,6 +890,13 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, 
 			}
 
 			line := ev.line
+			line, ready, failure := modelGuard.observeLine(c, line)
+			if failure != nil {
+				return nil, &antigravityStreamResult{usage: &modelGuard.usage, firstTokenMs: firstTokenMs}, failure
+			}
+			if !ready {
+				continue
+			}
 			trimmed := strings.TrimRight(line, "\r\n")
 
 			if !strings.HasPrefix(trimmed, "data:") {
@@ -922,6 +956,9 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, 
 returnResponse:
 	// 处理空响应情况 — 触发同账号重试 + failover 切换账号
 	if !meaningfulResponse {
+		if modelGuard.usage.hasObservedTokens() {
+			return nil, &antigravityStreamResult{usage: &modelGuard.usage, firstTokenMs: firstTokenMs}, &upstreamStreamReadError{cause: errors.New("Antigravity stream ended after usage without content")}
+		}
 		logger.LegacyPrintf("service.antigravity_gateway", "[antigravity-Forward] warning: empty stream response (claude non-stream), triggering failover")
 		return nil, nil, &UpstreamFailoverError{
 			StatusCode:             http.StatusBadGateway,
@@ -987,7 +1024,7 @@ func (s *AntigravityGatewayService) handleClaudeStreamToNonStreaming(c *gin.Cont
 			errType = "response_too_large"
 		}
 
-		return nil, s.writeClaudeError(c, http.StatusBadGateway, errType, errMsg)
+		return streamRes, s.writeClaudeError(c, http.StatusBadGateway, errType, errMsg)
 	}
 	c.Data(http.StatusOK, "application/json", claudeResp)
 	return streamRes, nil
@@ -1075,6 +1112,8 @@ func streamGeminiSSEAsClaude(c *gin.Context, resp *http.Response, startTime time
 		}
 		if err := scanner.Err(); err != nil {
 			_ = sendEvent(scanEvent{err: err})
+		} else {
+			_ = sendEvent(scanEvent{line: ""}) // Flush the final SSE event at EOF.
 		}
 	}(scanBuf)
 	defer close(done)
@@ -1127,6 +1166,16 @@ func streamGeminiSSEAsClaude(c *gin.Context, resp *http.Response, startTime time
 		_, agUsage := processor.Finish()
 		return convertUsage(agUsage)
 	}
+	readFailure := func(reason string, cause error) (*antigravityStreamResult, error) {
+		usage := finishUsage()
+		failure := geminiStreamReadFailure(c, usage, firstTokenMs != nil, cause)
+		var failover *UpstreamFailoverError
+		if !errors.As(failure, &failover) {
+			sendErrorEvent(reason)
+		}
+		return &antigravityStreamResult{usage: usage, firstTokenMs: firstTokenMs}, failure
+	}
+	var modelGuard geminiModelStreamGuard
 
 	for {
 		select {
@@ -1157,18 +1206,29 @@ func streamGeminiSSEAsClaude(c *gin.Context, resp *http.Response, startTime time
 				}
 				if errors.Is(ev.err, bufio.ErrTooLong) {
 					logger.LegacyPrintf("service.antigravity_gateway", "SSE line too long (antigravity): max_size=%d error=%v", maxLineSize, ev.err)
-					sendErrorEvent("response_too_large")
-					return &antigravityStreamResult{usage: convertUsage(nil), firstTokenMs: firstTokenMs}, ev.err
+					return readFailure("response_too_large", ev.err)
 				}
-				sendErrorEvent("stream_read_error")
-				return nil, fmt.Errorf("stream read error: %w", ev.err)
+				return readFailure("stream_read_error", ev.err)
 			}
 
 			lastDataAt = time.Now()
-			observeLine(ev.line)
+			line, ready, failure := modelGuard.observeLine(c, ev.line)
+			if failure != nil {
+				var failover *UpstreamFailoverError
+				if !errors.As(failure, &failover) {
+					sendErrorEvent("upstream_model_unavailable")
+				}
+				return &antigravityStreamResult{usage: &modelGuard.usage, firstTokenMs: firstTokenMs, clientDisconnect: cw.Disconnected()}, failure
+			}
+			if !ready {
+				continue
+			}
+			if observeLine != nil {
+				observeLine(line)
+			}
 
 			// 处理 SSE 行，转换为 Claude 格式
-			claudeEvents := processor.ProcessLine(strings.TrimRight(ev.line, "\r\n"))
+			claudeEvents := processor.ProcessLine(strings.TrimRight(line, "\r\n"))
 			if len(claudeEvents) > 0 {
 				if firstTokenMs == nil {
 					ms := int(time.Since(startTime).Milliseconds())
@@ -1187,8 +1247,7 @@ func streamGeminiSSEAsClaude(c *gin.Context, resp *http.Response, startTime time
 				return &antigravityStreamResult{usage: finishUsage(), firstTokenMs: firstTokenMs, clientDisconnect: true}, nil
 			}
 			logger.LegacyPrintf("service.antigravity_gateway", "Stream data interval timeout (antigravity)")
-			sendErrorEvent("stream_timeout")
-			return &antigravityStreamResult{usage: convertUsage(nil), firstTokenMs: firstTokenMs}, fmt.Errorf("stream data interval timeout")
+			return readFailure("stream_timeout", fmt.Errorf("stream data interval timeout"))
 
 		case <-keepaliveCh:
 			if cw.Disconnected() {

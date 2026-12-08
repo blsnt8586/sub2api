@@ -1,5 +1,14 @@
 export default {
     accounts: {
+      healthPolicy: {
+  "manual": "手动账号",
+  "managed": "上游托管 · {name}",
+  "manualHint": "未绑定上游管理。执行账号自身的错误码停用、限流等设置；不适用托管账号的用户隔离与多用户临时停号策略。未托管池账号可有独立会话避让。",
+  "enabledHint": "两级健康隔离已启用：先为当前用户标记待换号，切换成功并迁移会话粘性后完成；{window} 秒内达到 {users} 个不同失败用户时，临时隔离账号并进行恢复探测。",
+  "disabledHint": "已绑定上游，但该账号健康监控已关闭。当前执行账号自身的错误码与限流设置。",
+  "unconfiguredHint": "已绑定上游，但尚未建立该账号健康策略。当前不能确认两级隔离已启用。",
+  "unknownHint": "已绑定上游，健康策略暂时无法读取或运行依赖不可用，请到上游管理检查。"
+},
       title: '账号管理',
       description: '管理 AI 平台账号和 Cookie',
       createAccount: '添加账号',
@@ -996,8 +1005,8 @@ export default {
       modelMapping: '模型映射',
       fromModel: '请求模型',
       toModel: '目标模型',
-      selectAllowedModels: '选择允许的模型。留空则支持所有模型。',
-      mapRequestModels: '将请求模型映射到实际模型。左边是请求的模型，右边是发送到 API 的实际模型。',
+      selectAllowedModels: '请求模型命中白名单或映射时才调度到此账号；未命中会选择其他账号。两者均留空时按平台默认能力调度。',
+      mapRequestModels: '左侧是允许接收的请求模型，右侧是上游实际模型。请求未命中白名单或映射时跳过此账号，不向上游试错。',
       selectedModels: '已选择 {count} 个模型',
       supportsAllModels: '（支持所有模型）',
       requestModel: '请求模型',
@@ -1041,13 +1050,14 @@ export default {
       explicitCacheUpstreamMaxTTL: '上游缓存有效期上限（秒）',
       explicitCacheUpstreamMaxTTLHint: '填写上游网关允许的最长有效期，超出的请求不会发往该账号；留空沿用本站上限。',
       customErrorCodes: '自定义错误码',
-      customErrorCodesHint: '仅对选中的错误码停止调度',
+      customErrorCodesHint: '筛选账号错误处理；受监控账号的 5xx 统一先隔离用户',
+      userHealthIsolationHint: '关联上游且已启用健康监控的账号遇到 5xx 时，先暂停出错用户对此账号的调度，并为其选择其他账号；观察窗口内受影响的不同用户达到阈值后，才临时暂停整个账号。用户隔离跨会话生效。认证错误和模型不可用分别处理。',
       customErrorCodesWarning:
         '自定义错误码仅用于筛选常规的账号错误处理（如停止调度、限流标记），不决定请求是否重试或切换账号。未选中的错误仍可能触发重试或切换账号，最终返回给客户端的状态码取决于网关路径和错误透传规则，并非统一返回 500。列表为空时不做筛选。',
       customErrorCodes429Warning:
         '429 已有内置的限流处理机制。添加到自定义错误码后，将直接停止调度而非临时限流。确定要添加吗？',
       customErrorCodes529Warning:
-        '529 已有内置的过载处理机制。添加到自定义错误码后，将直接停止调度而非临时标记过载。确定要添加吗？',
+        '受健康监控管理的账号遇到 529 先隔离出错用户；其他账号添加此错误码后会停止调度。确定要添加吗？',
       selectedErrorCodes: '已选择',
       noneSelectedUsesDefault: '未选择（使用默认策略）',
       enterErrorCode: '输入错误码 (100-599)',

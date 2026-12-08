@@ -10,6 +10,11 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent"
 )
 
+// Monitoring correlation follows the billing request-ID encoding without
+// changing billing identities. Scope client-supplied IDs to user/key/account.
+const providerOpsUsageRequestMatchSQL = `u.account_id=o.account_id AND u.user_id=o.user_id AND u.api_key_id=o.api_key_id
+ AND (u.request_id='client:' || NULLIF(o.client_request_id,'') OR u.request_id='local:' || NULLIF(o.request_id,'') OR u.request_id=NULLIF(o.request_id,''))`
+
 // The same evidence feeds aggregate decisions and the per-request timeline.
 // Success on the same account supersedes retry errors. Errors on another
 // account still count against that account. Route changes start fresh evidence.
@@ -21,7 +26,9 @@ const providerPassiveEventsSQL = `WITH monitored_accounts AS (
 ), events AS (
  SELECT u.account_id,u.user_id,u.created_at,
  CASE WHEN u.stream THEN u.first_token_ms ELSE u.duration_ms END AS latency,
- false AS failure,u.model, NULL::text AS message, 'u:' || u.id::text AS event_id,
+ EXISTS(SELECT 1 FROM ops_error_logs o WHERE o.status_code>=400 AND ` + providerOpsUsageRequestMatchSQL + `
+ AND ` + ProviderAttributableErrorSQL + ` AND o.created_at>=a.since AND o.created_at<$3) AS failure,
+ u.model, NULL::text AS message, 'u:' || u.id::text AS event_id,
  COALESCE(NULLIF(u.request_id,''), 'u:' || u.id::text) AS request_id
  FROM usage_logs u JOIN monitored_accounts a ON a.id=u.account_id
  WHERE u.created_at >= a.since AND u.created_at < $3
@@ -32,7 +39,8 @@ const providerPassiveEventsSQL = `WITH monitored_accounts AS (
  COALESCE(NULLIF(MIN(o.request_id),''), MIN(o.id)::text)
  FROM ops_error_logs o JOIN monitored_accounts a ON a.id=o.account_id
  WHERE o.created_at >= a.since AND o.created_at < $3 AND ` + ProviderAttributableErrorSQL + `
- AND NOT EXISTS (SELECT 1 FROM usage_logs u WHERE u.account_id=o.account_id AND u.request_id=o.request_id AND u.created_at >= a.since AND u.created_at < $3)
+ AND NOT EXISTS (SELECT 1 FROM usage_logs u WHERE ` + providerOpsUsageRequestMatchSQL + `
+ AND u.created_at >= a.since AND u.created_at < $3)
  GROUP BY o.account_id,COALESCE(NULLIF(o.request_id,''),o.id::text)
 ) `
 

@@ -732,6 +732,7 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		delete(normalizedExtra, Sub2APIProbeGroupsExhaustedExtraKey)
 		delete(normalizedExtra, Sub2APIProbeGroupsExhaustedMessageExtraKey)
 		delete(normalizedExtra, Sub2APIAdminAccountStateGenerationExtraKey)
+		delete(normalizedExtra, Sub2APIProviderAccountBindingGenerationExtraKey)
 		delete(normalizedExtra, OllamaCloudUsageSessionExtraKey)
 		delete(normalizedExtra, OllamaCloudUsageAutoRefreshExtraKey)
 		delete(normalizedExtra, OllamaCloudUsageSnapshotExtraKey)
@@ -759,6 +760,7 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 			Sub2APIProbeGroupsExhaustedExtraKey,
 			Sub2APIProbeGroupsExhaustedMessageExtraKey,
 			Sub2APIAdminAccountStateGenerationExtraKey,
+			Sub2APIProviderAccountBindingGenerationExtraKey,
 			OllamaCloudUsageSessionExtraKey,
 			OllamaCloudUsageAutoRefreshExtraKey,
 			OllamaCloudUsageSnapshotExtraKey,
@@ -904,17 +906,12 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		}
 	}
 	if input.Status != "" {
-		// A probe-owned error is authoritative until a probe recovers it or an
-		// administrator uses the dedicated clear-error action. This prevents an
-		// edit form's stale status (active/inactive/error) from bypassing or
-		// stranding the provider state machine.
-		if !probeOwnsAbnormalAccountStatus(account) {
-			shouldReleaseProbeOwnership := shouldReleaseAdminProbeOwnershipOnStatusChange(account, input.Status)
+		// Explicit administrator stops take precedence over probe recovery.
+		// A stale active/error value still cannot bypass a probe-owned error.
+		stop := shouldReleaseAdminProbeOwnershipOnStatusChange(account, input.Status)
+		if stop || !probeOwnsAbnormalAccountStatus(account) {
 			account.Status = input.Status
-			// Only a normal account explicitly changed to inactive is a user stop.
-			// Re-submitting error (or changing active to error) must leave Provider
-			// probe ownership intact so a later healthy probe can recover it.
-			if shouldReleaseProbeOwnership {
+			if stop {
 				releaseAdminProbeOwnership(account)
 			}
 		}
@@ -1086,6 +1083,7 @@ func (s *adminServiceImpl) BulkUpdateAccounts(ctx context.Context, input *BulkUp
 	delete(input.Extra, Sub2APIProbeGroupsExhaustedExtraKey)
 	delete(input.Extra, Sub2APIProbeGroupsExhaustedMessageExtraKey)
 	delete(input.Extra, Sub2APIAdminAccountStateGenerationExtraKey)
+	delete(input.Extra, Sub2APIProviderAccountBindingGenerationExtraKey)
 	delete(input.Extra, OllamaCloudUsageSessionExtraKey)
 	delete(input.Extra, OllamaCloudUsageAutoRefreshExtraKey)
 	delete(input.Extra, OllamaCloudUsageSnapshotExtraKey)
@@ -1254,9 +1252,8 @@ func (s *adminServiceImpl) BulkUpdateAccounts(ctx context.Context, input *BulkUp
 		ProbeEnabled:               input.ProbeEnabled,
 		EnsureCodexFingerprintSeed: ShouldEnsureCodexFingerprintSeedForExtraUpdates(input.Extra),
 	}
-	// The repository applies this per row using the pre-update status and
-	// schedulable values. A mixed active/error bulk request therefore cannot
-	// accidentally release Provider ownership from the error accounts.
+	// An explicit stop takes ownership from probes for every selected row,
+	// including rows already in error, so stale recovery cannot undo the stop.
 	repoUpdates.ReleaseProbeOwnershipOnNormalStop =
 		(input.Status == "inactive" || input.Status == StatusDisabled) ||
 			(input.Schedulable != nil && !*input.Schedulable)

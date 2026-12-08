@@ -173,6 +173,9 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
 		return
 	}
+	if rejectGroupNonStreamingJSON(c, apiKey, body, h.errorResponse) {
+		return
+	}
 	body = parsedReq.Body.Bytes()
 	reqModel := parsedReq.Model
 	reqStream := parsedReq.Stream
@@ -483,7 +486,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					accountReleaseFunc()
 				}
 				reqLog.Debug("gateway.account_slot_profit_vetoed", zap.Int64("account_id", account.ID), zap.String("reason", reason))
-				if fs.RecordProfitVeto(account.ID) == FailoverExhausted {
+				if fs.RecordProfitVeto(account.ID) == FailoverExhausted && !service.UsesProviderAccountFailover(c.Request.Context(), account) {
 					reqLog.Warn("gateway.profit_veto_attempts_exhausted", zap.Int("profit_veto_count", fs.ProfitVetoCount()))
 					markOpsRoutingCapacityLimited(c)
 					h.handleStreamingAwareError(c, http.StatusServiceUnavailable, "api_error", profitVetoExhaustedMessage, streamStarted)
@@ -535,7 +538,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				var failoverErr *service.UpstreamFailoverError
 				if errors.As(err, &failoverErr) {
 					// 流式内容已写入客户端，无法撤销，禁止 failover 以防止流拼接腐化
-					if c.Writer.Size() != writerSizeBeforeForward {
+					if c.Writer.Size() != writerSizeBeforeForward && !failoverErr.SafeToFailoverAfterWrite {
 						h.handleFailoverExhausted(c, failoverErr, service.PlatformGemini, true)
 						return
 					}
@@ -960,7 +963,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					accountReleaseFunc()
 				}
 				reqLog.Debug("gateway.account_slot_profit_vetoed", zap.Int64("account_id", account.ID), zap.String("reason", reason))
-				if fs.RecordProfitVeto(account.ID) == FailoverExhausted {
+				if fs.RecordProfitVeto(account.ID) == FailoverExhausted && !service.UsesProviderAccountFailover(c.Request.Context(), account) {
 					reqLog.Warn("gateway.profit_veto_attempts_exhausted", zap.Int("profit_veto_count", fs.ProfitVetoCount()))
 					markOpsRoutingCapacityLimited(c)
 					h.handleStreamingAwareError(c, http.StatusServiceUnavailable, "api_error", profitVetoExhaustedMessage, streamStarted)
@@ -1282,7 +1285,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				var failoverErr *service.UpstreamFailoverError
 				if errors.As(err, &failoverErr) {
 					// 流式内容已写入客户端，无法撤销，禁止 failover 以防止流拼接腐化
-					if c.Writer.Size() != writerSizeBeforeForward {
+					if c.Writer.Size() != writerSizeBeforeForward && !failoverErr.SafeToFailoverAfterWrite {
 						h.handleFailoverExhausted(c, failoverErr, account.Platform, true)
 						return
 					}
@@ -2231,6 +2234,10 @@ func (h *GatewayHandler) handleConcurrencyError(c *gin.Context, err error, slotT
 }
 
 func (h *GatewayHandler) handleFailoverExhausted(c *gin.Context, failoverErr *service.UpstreamFailoverError, platform string, streamStarted bool) {
+	if failoverErr == nil {
+		h.handleFailoverExhaustedSimple(c, http.StatusBadGateway, streamStarted)
+		return
+	}
 	if failoverErr != nil && failoverErr.Reason == service.OpenAIResponsesToolsRequireResponsesReason {
 		status := failoverErr.ClientStatusCode
 		if status <= 0 {
@@ -2273,6 +2280,16 @@ func (h *GatewayHandler) handleFailoverExhausted(c *gin.Context, failoverErr *se
 			h.handleStreamingAwareError(c, respCode, "upstream_error", msg, streamStarted)
 			return
 		}
+	}
+
+	if failoverErr.Reason == service.UpstreamModelUnavailableReason {
+		message := service.SanitizeUpstreamErrorMessage(service.ExtractUpstreamErrorMessage(responseBody))
+		if message == "" {
+			message = "The requested model is unavailable on all eligible upstream accounts"
+		}
+		service.SetOpsUpstreamError(c, statusCode, message, "")
+		h.handleStreamingAwareErrorWithCode(c, http.StatusNotFound, "model_not_found", "model_not_found", message, streamStarted)
+		return
 	}
 
 	// 记录原始上游状态码，以便 ops 错误日志捕获真实的上游错误
@@ -2537,8 +2554,8 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 		return
 	}
 
-	setOpsRequestContext(c, parsedReq.Model, parsedReq.Stream)
-	setOpsEndpointContext(c, "", int16(service.RequestTypeFromLegacy(parsedReq.Stream, false)))
+	setOpsRequestContext(c, parsedReq.Model, false)
+	setOpsEndpointContext(c, "", int16(service.RequestTypeFromLegacy(false, false)))
 
 	// 获取订阅信息（可能为nil）
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
@@ -2563,54 +2580,45 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 	sessionHash := h.gatewayService.GenerateSessionHash(parsedReq)
 	c.Request = c.Request.WithContext(service.WithProviderRequestHealth(c.Request.Context()))
 
-	// 选择支持该模型的账号。池请求（B1：generic CountTokens 最小池化）选中纯
-	// OpenAI 族账号时该账号不可计数：跳过（记入排除集重选）而不是对
-	// /v1/messages/count_tokens 报 500；可计数账号与单目标请求按既有语义直接转发。
-	isPoolRequest := service.GenericCompositePoolActive(c.Request.Context())
-	var excludedAccountIDs map[int64]struct{}
-	var account *service.Account
-	for {
-		account, err = h.gatewayService.SelectAccountForModelWithExclusions(c.Request.Context(), apiKey.GroupID, sessionHash, parsedReq.Model, excludedAccountIDs)
-		if err != nil {
-			reqLog.Warn("gateway.count_tokens_select_account_failed", zap.Error(err))
-			cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, parsedReq.Model, parsedReq.Model, service.PlatformAnthropic)
-			if !cls.ModelNotFound {
-				markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
+	runTokenCountFailover(c, h.maxAccountSwitches, func(excluded map[int64]struct{}) (*service.Account, error) {
+		for {
+			account, selectErr := h.gatewayService.SelectAccountForModelWithExclusions(c.Request.Context(), apiKey.GroupID, sessionHash, parsedReq.Model, excluded)
+			if selectErr != nil || account == nil || !service.GenericCompositePoolActive(c.Request.Context()) || service.GenericCompositePoolCountableAccount(account) {
+				return account, selectErr
 			}
-			h.errorResponse(c, cls.Status, cls.ErrType, cls.Message)
-			return
+			// Skip non-countable pool members without sending their credentials
+			// to Anthropic. The same exclusion set also retains failed attempts.
+			h.gatewayService.ReleaseAccountSession(context.WithoutCancel(c.Request.Context()), account, sessionHash)
+			if _, seen := excluded[account.ID]; seen {
+				return nil, service.ErrNoAvailableAccounts
+			}
+			excluded[account.ID] = struct{}{}
 		}
-		if service.GenericCompositePoolCountableAccount(account) {
-			break
-		}
-		if !isPoolRequest {
-			// ClaudeCodeOnly 等跨组降级选到不可计数的外平台账号时，不得把其凭据送进
-			// Anthropic /v1/messages/count_tokens 链路。
-			h.gatewayService.ReleaseAccountSession(context.Background(), account, sessionHash)
+	}, func(account *service.Account) error {
+		if !service.GenericCompositePoolCountableAccount(account) && !service.GenericCompositePoolActive(c.Request.Context()) {
+			h.gatewayService.ReleaseAccountSession(context.WithoutCancel(c.Request.Context()), account, sessionHash)
 			h.errorResponse(c, http.StatusNotFound, "not_found_error", "count_tokens endpoint is not supported for this platform")
-			return
+			return nil
 		}
-		reqLog.Info("gateway.count_tokens_pool_skip_uncountable_account",
-			zap.Int64("account_id", account.ID),
-			zap.String("account_platform", account.Platform),
-		)
-		// 选号链可能已为该账号注册会话槽：排除前释放，再用排除集重选。
-		h.gatewayService.ReleaseAccountSession(context.Background(), account, sessionHash)
-		if excludedAccountIDs == nil {
-			excludedAccountIDs = make(map[int64]struct{})
+		// Account mapping, OAuth normalization and signature repair must never
+		// leak into the next account's view of the original client request.
+		attempt := *parsedReq
+		attempt.Body = service.NewRequestBodyRef(body)
+		return h.gatewayService.ForwardCountTokens(c.Request.Context(), c, account, &attempt)
+	}, func(account *service.Account, started time.Time, err error) {
+		h.gatewayService.ObserveProviderRequestHealth(c.Request.Context(), c, account, apiKey.GroupID, sessionHash, started, nil, err)
+	}, func(account *service.Account) {
+		h.gatewayService.ReleaseAccountSession(context.WithoutCancel(c.Request.Context()), account, sessionHash)
+	}, func(err error) {
+		reqLog.Warn("gateway.count_tokens_select_account_failed", zap.Error(err))
+		cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, parsedReq.Model, parsedReq.Model, service.PlatformAnthropic)
+		if !cls.ModelNotFound {
+			markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 		}
-		excludedAccountIDs[account.ID] = struct{}{}
-	}
-	setOpsSelectedAccount(c, account.ID, account.Platform)
-
-	// 转发请求（不记录使用量）
-	if err := h.gatewayService.ForwardCountTokens(c.Request.Context(), c, account, parsedReq); err != nil {
-		reqLog.Error("gateway.count_tokens_forward_failed", zap.Int64("account_id", account.ID), zap.Error(err))
-		// 错误响应已在 ForwardCountTokens 中处理
-		// 上游未服务该会话，立即释放选号时注册的会话槽（客户端可能已断开，用独立 ctx）
-		h.gatewayService.ReleaseAccountSession(context.Background(), account, sessionHash)
-		return
-	}
+		h.errorResponse(c, cls.Status, cls.ErrType, cls.Message)
+	}, func(failure *service.UpstreamFailoverError) {
+		h.handleFailoverExhausted(c, failure, service.PlatformAnthropic, false)
+	})
 }
 
 // InterceptType 表示请求拦截类型

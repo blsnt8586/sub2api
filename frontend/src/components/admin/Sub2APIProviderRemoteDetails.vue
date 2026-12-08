@@ -145,14 +145,14 @@ watch(() => [props.show, props.providerId], () => {
 const profit = computed(() => props.overview?.profit)
 const profitMetrics = computed(() => [
   { label: 'todayProfit', value: profit.value?.today_gross_profit, margin: profit.value?.today_gross_margin, available: profit.value?.available },
-  { label: 'monthProfit', value: profit.value?.month_gross_profit, margin: profit.value?.month_gross_margin, available: profit.value?.available && profit.value?.month_profit_available },
-  { label: 'cumulativeProfit', value: profit.value?.cumulative_gross_profit, margin: profit.value?.cumulative_gross_margin, available: profit.value?.available && profit.value?.cumulative_profit_available },
+  { label: 'monthProfit', value: profit.value?.month_gross_profit, margin: profit.value?.month_gross_margin, available: profit.value?.month_profit_available },
+  { label: 'cumulativeProfit', value: profit.value?.cumulative_gross_profit, margin: profit.value?.cumulative_gross_margin, available: profit.value?.cumulative_profit_available },
 ])
 const columns = ['profitRevenue', 'estimatedCost', 'profitValue', 'profitMargin']
 const accountRows = computed(() => (profit.value?.accounts ?? []).map(account => {
   const today = accountPeriod.value === 'today'
   return {
-    id: account.account_id, name: account.account_name, available: account.estimated_cost_available,
+    id: account.account_id, name: account.account_name, available: today ? account.today_estimated_cost_available : account.estimated_cost_available,
     revenue: today ? account.today_revenue : account.revenue,
     cost: today ? account.today_estimated_cost : account.estimated_cost,
     profit: today ? account.today_gross_profit : account.gross_profit,

@@ -1,0 +1,5 @@
+Model: Watering Can
+Author: CreativeTrio
+Sources:
+https://poly.pizza/m/b2R90QehIt
+License: CC0 1.0

@@ -415,7 +415,7 @@ func TestGatewayModels_UnmappedOpenAIAccountsSupplementMappedModels(t *testing.T
 		{
 			name:     "unmapped parent and Spark shadow retain defaults and aliases",
 			accounts: accounts,
-			want:     append(append([]string{}, subscriptionDefaults...), alias),
+			want:     append(subscriptionDefaults, alias), // Restricted API keys cannot restore retired defaults.
 		},
 		{
 			name:     "unmapped API key account also contributes defaults",
@@ -454,7 +454,7 @@ func TestGatewayModels_UnmappedOpenAIAccountsSupplementMappedModels(t *testing.T
 				Credentials: map[string]any{"model_mapping": map[string]any{"stale-model": "stale-model"}},
 				Extra:       map[string]any{"openai_passthrough": true},
 			}}, accounts[1:]...),
-			want: append(append([]string{}, subscriptionDefaults...), alias),
+			want: append(subscriptionDefaults, alias),
 		},
 		{
 			name:     "unmapped accounts from another platform do not add defaults",

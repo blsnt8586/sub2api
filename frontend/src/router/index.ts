@@ -11,7 +11,7 @@ import { useAdminComplianceStore } from '@/stores/adminCompliance'
 import { useNavigationLoadingState } from '@/composables/useNavigationLoading'
 import { useRoutePrefetch } from '@/composables/useRoutePrefetch'
 import { getSetupStatus } from '@/api/setup'
-import { getTokenParkStatus } from '@/api/tokenPark'
+import { getTokenParkProfile, getTokenParkStatus } from '@/api/tokenPark'
 import { resolveCompletedSetupRedirectPath } from './setupRedirect'
 import { resolveRouteDocumentTitle } from './title'
 
@@ -189,6 +189,11 @@ const routes: RouteRecordRaw[] = [
 
   // ==================== User Routes ====================
   {
+    path: '/cyber-shrine',
+    name: 'CyberShrine',
+    redirect: { path: '/dashboard', query: { shrine: '1' } },
+  },
+  {
     path: '/arcade',
     name: 'Arcade',
     component: () => import('@/views/user/ArcadeView.vue'),
@@ -210,6 +215,7 @@ const routes: RouteRecordRaw[] = [
       title: 'TOKEN Miner',
       titleKey: 'arcade.gameTitle',
       requiresTokenParkGame: true,
+      tokenParkGameId: 'miner',
     },
   },
   {
@@ -222,6 +228,7 @@ const routes: RouteRecordRaw[] = [
       title: 'TOKEN Feed & Grow',
       titleKey: 'ocean.title',
       requiresTokenParkGame: true,
+      tokenParkGameId: 'ocean',
     },
   },
   {
@@ -234,6 +241,33 @@ const routes: RouteRecordRaw[] = [
       title: 'TOKEN Tower',
       titleKey: 'tower.title',
       requiresTokenParkGame: true,
+      tokenParkGameId: 'tower',
+    },
+  },
+  {
+    path: '/arcade/farm',
+    name: 'TokenFarm',
+    component: () => import('@/views/user/TokenFarmView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'TOKEN Farm',
+      titleKey: 'farm.title',
+      requiresTokenParkGame: true,
+      tokenParkGameId: 'farm',
+    },
+  },
+  {
+    path: '/arcade/guga',
+    name: 'TokenGuga',
+    component: () => import('@/views/user/TokenGugaView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Guga Assault',
+      titleKey: 'guga.title',
+      requiresTokenParkGame: true,
+      tokenParkGameId: 'guga',
     },
   },
   {
@@ -276,6 +310,18 @@ const routes: RouteRecordRaw[] = [
       titleKey: 'batchImageGuide.title',
       descriptionKey: 'batchImageGuide.description'
     }
+  },
+  {
+    path: '/usage-docs',
+    name: 'UsageDocs',
+    component: () => import('@/views/user/UsageDocsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'API Docs',
+      titleKey: 'nav.docs',
+      hideInMenu: true,
+    },
   },
   {
     path: '/studio',
@@ -945,6 +991,7 @@ router.beforeEach(async (to, _from, next) => {
   const requiresAuth = to.meta.requiresAuth !== false // Default to true
   const requiresAdmin = to.meta.requiresAdmin === true
   const requiresTokenParkGame = to.meta.requiresTokenParkGame === true
+  const tokenParkGameId = to.meta.tokenParkGameId as string | undefined
 
   if (to.path === '/setup') {
     try {
@@ -1035,13 +1082,29 @@ router.beforeEach(async (to, _from, next) => {
   if (requiresTokenParkGame) {
     try {
       const parkStatus = await getTokenParkStatus()
-      if (!parkStatus.eligible) {
+      if (!parkStatus.eligible || (tokenParkGameId !== 'farm' && !(await getTokenParkProfile()).game_name)) {
         next('/arcade')
         return
       }
     } catch {
       next('/arcade')
       return
+    }
+    if (tokenParkGameId && !authStore.isAdmin) {
+      if (!appStore.publicSettingsLoaded) {
+        try {
+          await appStore.fetchPublicSettings()
+        } catch {
+          // A settings outage should not lock users out; missing visibility is treated as shown.
+        }
+      }
+      if (
+        appStore.publicSettingsLoaded &&
+        appStore.cachedPublicSettings?.token_park_visible_games?.[tokenParkGameId] === false
+      ) {
+        next('/arcade')
+        return
+      }
     }
   }
 

@@ -18,6 +18,7 @@ import (
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/sub2api"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
 	"github.com/google/uuid"
 	"github.com/robfig/cron/v3"
 )
@@ -276,6 +277,7 @@ type Sub2APIProviderProbeService struct {
 	usageRepo           UsageLogRepository
 	autoOptimizeTrigger Sub2APIProbeAutoOptimizeTrigger
 	remoteOverviewCache Sub2APIProviderRemoteOverviewCache
+	statisticsService   *Sub2APIProviderService
 	operationGate       *Sub2APIProviderOperationGate
 	lockCache           LeaderLockCache
 	db                  *sql.DB
@@ -936,7 +938,7 @@ func (s *Sub2APIProviderProbeService) runControl(ctx context.Context, provider *
 		} else {
 			remoteOverview = overview
 			if s.accountRepo != nil {
-				accounts, accountsErr := s.accountRepo.ListByProviderID(ctx, provider.ID)
+				accounts, accountsErr := listProviderAccountsForProfit(ctx, s.accountRepo, provider.ID)
 				if accountsErr != nil {
 					message := trimProbeError(accountsErr)
 					remoteOverview.Profit = &Sub2APIProviderProfitSummary{Available: false, SampledAt: assetAttemptedAt, Error: &message}
@@ -1453,6 +1455,7 @@ type Sub2APIProviderProbeRunner struct {
 	nextCostSnapshotAt       time.Time
 	credentialRefreshMu      sync.Mutex
 	credentialRefreshRetryAt map[int64]time.Time
+	statisticsWarmup         sync.WaitGroup
 }
 
 func NewSub2APIProviderProbeRunner(service *Sub2APIProviderProbeService, lockCache LeaderLockCache, db *sql.DB) *Sub2APIProviderProbeRunner {
@@ -1462,14 +1465,37 @@ func (r *Sub2APIProviderProbeRunner) Start() {
 	if r == nil || r.service == nil {
 		return
 	}
-	r.once.Do(func() { r.cron = cron.New(); _, _ = r.cron.AddFunc("@every 15s", r.runDue); r.cron.Start() })
+	r.once.Do(func() {
+		r.cron = cron.New()
+		_, _ = r.cron.AddFunc("@every 15s", r.runDue)
+		_, _ = r.cron.AddFunc("@every 30s", r.refreshLocalStatistics)
+		r.cron.Start()
+		r.statisticsWarmup.Add(1)
+		go func() {
+			defer r.statisticsWarmup.Done()
+			r.refreshLocalStatistics()
+		}()
+	})
 }
 func (r *Sub2APIProviderProbeRunner) Stop() {
 	if r != nil && r.cron != nil {
 		ctx := r.cron.Stop()
 		<-ctx.Done()
+		r.statisticsWarmup.Wait()
 	}
 }
+
+func (r *Sub2APIProviderProbeRunner) refreshLocalStatistics() {
+	if r == nil || r.service == nil || r.service.statisticsService == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := r.service.statisticsService.RefreshLocalStatistics(ctx); err != nil {
+		logger.LegacyPrintf("service.sub2api_provider_probe", "local provider statistics: %v", err)
+	}
+}
+
 func (r *Sub2APIProviderProbeRunner) runDue() {
 	now := time.Now().UTC()
 	r.runLogRetentionIfDue(now)
@@ -1522,7 +1548,8 @@ func (r *Sub2APIProviderProbeRunner) refreshProviderCredentials(ctx context.Cont
 		return
 	}
 	r.credentialRefreshMu.Lock()
-	if r.credentialRefreshRetryAt != nil && now.Before(r.credentialRefreshRetryAt[providerID]) {
+	_, durable := r.service.providerRepo.(ProviderCredentialRefreshStateRepository)
+	if !durable && r.credentialRefreshRetryAt != nil && now.Before(r.credentialRefreshRetryAt[providerID]) {
 		r.credentialRefreshMu.Unlock()
 		return
 	}
@@ -1532,11 +1559,25 @@ func (r *Sub2APIProviderProbeRunner) refreshProviderCredentials(ctx context.Cont
 	if err != nil || provider == nil || !providerCredentialRefreshDue(provider, now) {
 		return
 	}
+	if _, err := providerCredentialRefreshAllowed(ctx, r.service.providerRepo, provider, now); err != nil {
+		return
+	}
 	release, acquired := r.service.operationGate.TryAcquire(ctx, providerID, providerCredentialRefreshTimeout)
 	if !acquired {
 		return
 	}
 	defer release()
+
+	// A previous operation may have rotated credentials while this scan was
+	// loading its snapshot. Re-read under the gate before consuming a refresh
+	// cookie; both expiry and durable failure state belong to that snapshot.
+	provider, err = r.service.providerRepo.GetByID(ctx, providerID)
+	if err != nil || !providerCredentialRefreshDue(provider, now) {
+		return
+	}
+	if _, err = providerCredentialRefreshAllowed(ctx, r.service.providerRepo, provider, now); err != nil {
+		return
+	}
 
 	refreshCtx, cancel := context.WithTimeout(ctx, providerCredentialRefreshTimeout)
 	defer cancel()
@@ -1559,12 +1600,27 @@ func (r *Sub2APIProviderProbeRunner) refreshProviderCredentials(ctx context.Cont
 	}
 	if err != nil {
 		message := trimProviderAuthError(err)
-		_ = r.service.providerRepo.UpdateAuthError(ctx, providerID, &message)
+		delay := providerCredentialRefreshRetry
+		if store, durable := r.service.providerRepo.(ProviderCredentialRefreshStateRepository); durable {
+			previous, _ := store.ProviderCredentialRefreshState(ctx, providerID)
+			// The client hook normally persisted the failure already. Standalone
+			// authentication/decryption errors are also given bounded backoff.
+			if previous == nil || previous.Version != ProviderCredentialVersion(provider) || (!previous.RequiresReimport && !now.Before(previous.RetryAt)) {
+				state := nextProviderCredentialRefreshState(provider, previous, err, now)
+				_, _ = store.SaveProviderCredentialRefreshState(ctx, provider, state)
+				previous = &state
+			}
+			if previous != nil && previous.RetryAt.After(now) {
+				delay = previous.RetryAt.Sub(now)
+			}
+		} else {
+			_ = r.service.providerRepo.UpdateAuthError(ctx, providerID, &message)
+		}
 		r.credentialRefreshMu.Lock()
 		if r.credentialRefreshRetryAt == nil {
 			r.credentialRefreshRetryAt = make(map[int64]time.Time)
 		}
-		r.credentialRefreshRetryAt[providerID] = now.Add(providerCredentialRefreshRetry)
+		r.credentialRefreshRetryAt[providerID] = now.Add(delay)
 		r.credentialRefreshMu.Unlock()
 		logger.LegacyPrintf("service.sub2api_provider_probe", "provider %d scheduled credential refresh failed: %v", providerID, err)
 		return
@@ -1576,7 +1632,18 @@ func (r *Sub2APIProviderProbeRunner) refreshProviderCredentials(ctx context.Cont
 }
 
 func providerCredentialRefreshDue(provider *ent.Sub2APIProvider, now time.Time) bool {
-	if provider == nil || provider.AccessTokenExpiresAt == nil || provider.AccessTokenExpiresAt.After(now.Add(providerCredentialRefreshLead)) {
+	if provider == nil || provider.AccessTokenExpiresAt == nil {
+		return false
+	}
+	lead := providerCredentialRefreshLead
+	if refreshed := provider.LastTokenRefreshAt; refreshed != nil && provider.AccessTokenExpiresAt.After(*refreshed) {
+		// Use the final fifth of a short token's persisted lifetime. The
+		// successful rotation timestamp survives restarts, so a 14-minute token
+		// is not due again on the next 15-second runner tick. Expired tokens
+		// and imported credentials with no successful rotation remain eligible.
+		lead = min(lead, provider.AccessTokenExpiresAt.Sub(*refreshed)/5)
+	}
+	if provider.AccessTokenExpiresAt.After(now.Add(lead)) {
 		return false
 	}
 	mode := strings.TrimSpace(provider.AuthMode)
@@ -1610,8 +1677,10 @@ func (r *Sub2APIProviderProbeRunner) runProviderAccountCostSnapshotsIfDue(now ti
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	start := time.Date(now.In(time.Local).Year(), now.In(time.Local).Month(), now.In(time.Local).Day(), 0, 0, 0, 0, time.Local).AddDate(0, 0, -1)
-	err := r.service.RebuildDailyCosts(ctx, 0, start, start.AddDate(0, 0, 2))
+	today := timezone.StartOfDay(now)
+	start := today.AddDate(0, 0, -1)
+	end := today.AddDate(0, 0, 2)
+	err := r.service.RebuildDailyCosts(ctx, 0, start, end)
 	if err != nil {
 		logger.LegacyPrintf("service.sub2api_provider_probe", "[ProviderAccountDailyCostSnapshot] upsert failed: %v", err)
 	}

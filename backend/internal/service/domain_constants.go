@@ -266,8 +266,9 @@ const (
 	SettingKeyTokenParkRewardEnabled              = "token_park_reward_enabled"
 	SettingKeyTokenParkMinBalanceUSD              = "token_park_min_balance_usd"
 	// Deprecated: retained for reading old installations; new writes use SettingKeyTokenParkMinBalanceUSD.
-	SettingKeyTokenParkMinPaidRechargeCNY         = "token_park_min_paid_recharge_cny"
-	SettingKeyTokenParkGameRewardsUSD             = "token_park_game_rewards_usd"
+	SettingKeyTokenParkMinPaidRechargeCNY = "token_park_min_paid_recharge_cny"
+	SettingKeyTokenParkGameRewardsUSD     = "token_park_game_rewards_usd"
+	SettingKeyTokenParkVisibleGames       = "token_park_visible_games"
 
 	// 邮件服务设置
 	SettingKeySMTPHost     = "smtp_host"      // SMTP服务器地址

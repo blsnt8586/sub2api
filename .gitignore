@@ -132,6 +132,10 @@ deploy/docker-compose.override.yml
 .gocache/
 vite.config.js
 docs/*
+!docs/ACCOUNT_MODEL_ADMISSION_20261208.md
+!docs/UPSTREAM_TOKEN_COUNT_STREAM_FIXES_20261204.md
+!docs/UPSTREAM_AUDIT_FIXES_20261201.md
+!docs/UPSTREAM_TWO_STAGE_TIMEOUT_20261204.md
 !docs/agent-resource-safety.md
 !docs/moego-json-batching.md
 !docs/admin-api-keys.md
@@ -144,6 +148,10 @@ docs/*
 !docs/SUB2API_TAMPERMONKEY_CREDENTIAL_IMPORT.md
 !docs/UPSTREAM_HUB_INTEGRATION_ANALYSIS.md
 !docs/token-ocean-gameplay-research.md
+!docs/token-farm-continuous-land.md
+!docs/token-farm-cultivation-weather.md
+!docs/token-farm-leaderboard.md
+!docs/token-farm-product-roadmap.md
 !docs/OPENAI_IMAGES_CODEX.md
 !docs/BATCH_IMAGE_MVP.md
 !docs/COMPOSITE_GROUPS.md

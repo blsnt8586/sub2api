@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
 
@@ -194,3 +195,10 @@ func (m *opsRepoMock) GetLatestDailyBucketDate(ctx context.Context) (time.Time, 
 }
 
 var _ OpsRepository = (*opsRepoMock)(nil)
+
+func (m *opsRepoMock) GetErrorSessionSnapshot(context.Context, int64) (json.RawMessage, error) {
+	return nil, nil
+}
+func (m *opsRepoMock) ClearExpiredErrorSessionSnapshots(context.Context, int) (int64, error) {
+	return 0, nil
+}

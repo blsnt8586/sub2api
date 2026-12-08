@@ -55,9 +55,15 @@ INSERT INTO ops_error_logs (
   response_latency_ms,
   time_to_first_token_ms,
   created_at,
-  api_key_prefix
+  api_key_prefix,
+  session_snapshot,
+  session_snapshot_expires_at,
+  duration_ms,
+  provider_error_code,
+  provider_error_type,
+  scheduling_diagnostics
 ) VALUES (
-  $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38
+  $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44
 )`
 
 func NewOpsRepository(db *sql.DB) service.OpsRepository {
@@ -128,6 +134,11 @@ func (r *opsRepository) BatchInsertErrorLogs(ctx context.Context, inputs []*serv
 }
 
 func opsInsertErrorLogArgs(input *service.OpsInsertErrorLogInput) []any {
+	var expiresAt *time.Time
+	if input.SessionSnapshot != "" {
+		expiry := input.CreatedAt.Add(service.OpsSessionSnapshotTTL)
+		expiresAt = &expiry
+	}
 	return []any{
 		opsNullString(input.RequestID),
 		opsNullString(input.ClientRequestID),
@@ -167,6 +178,12 @@ func opsInsertErrorLogArgs(input *service.OpsInsertErrorLogInput) []any {
 		opsNullInt64(input.TimeToFirstTokenMs),
 		input.CreatedAt,
 		opsNullString(input.APIKeyPrefix),
+		opsNullString(input.SessionSnapshot),
+		expiresAt,
+		opsNullInt64(input.DurationMs),
+		opsNullString(input.ProviderErrorCode),
+		opsNullString(input.ProviderErrorType),
+		opsNullString(service.MarshalOpsSchedulingSnapshot(input.SchedulingDiagnostics)),
 	}
 }
 
@@ -449,7 +466,12 @@ SELECT
   e.time_to_first_token_ms,
   COALESCE(e.api_key_prefix, ''),
   COALESCE(ak.name, ''),
-  ak.deleted_at
+  ak.deleted_at,
+  COALESCE(e.session_snapshot_expires_at > statement_timestamp(), false),
+  e.duration_ms,
+  COALESCE(e.provider_error_code, ''),
+  COALESCE(e.provider_error_type, ''),
+  COALESCE(e.scheduling_diagnostics::text, '')
 FROM ops_error_logs e
 LEFT JOIN users u ON e.user_id = u.id
 LEFT JOIN accounts a ON e.account_id = a.id
@@ -474,6 +496,7 @@ LIMIT 1`
 	var responseLatency sql.NullInt64
 	var ttft sql.NullInt64
 	var requestType sql.NullInt64
+	var diagnosticsJSON string
 	var detailAPIKeyName string
 	var detailAPIKeyDeletedAt sql.NullTime
 
@@ -524,11 +547,19 @@ LIMIT 1`
 		&out.APIKeyPrefix,
 		&detailAPIKeyName,
 		&detailAPIKeyDeletedAt,
+		&out.HasSessionSnapshot,
+		&out.DurationMs,
+		&out.ProviderErrorCode,
+		&out.ProviderErrorType,
+		&diagnosticsJSON,
 	)
 	if err != nil {
 		return nil, err
 	}
 
+	if diagnosticsJSON != "" {
+		_ = json.Unmarshal([]byte(diagnosticsJSON), &out.SchedulingDiagnostics)
+	}
 	out.StatusCode = int(statusCode.Int64)
 	if resolvedAt.Valid {
 		t := resolvedAt.Time
@@ -1231,4 +1262,24 @@ func opsNullInt16(v *int16) any {
 		return sql.NullInt64{}
 	}
 	return sql.NullInt64{Int64: int64(*v), Valid: true}
+}
+
+func (r *opsRepository) GetErrorSessionSnapshot(ctx context.Context, id int64) (json.RawMessage, error) {
+	var raw []byte
+	err := r.db.QueryRowContext(ctx, `SELECT CASE WHEN session_snapshot_expires_at > statement_timestamp() THEN session_snapshot END FROM ops_error_logs WHERE id = $1`, id).Scan(&raw)
+	return raw, err
+}
+
+// SKIP LOCKED lets multiple instances reclaim disjoint batches without holding
+// the ops cleanup leader lock. Preserve the ordinary error record and its SLA data.
+func (r *opsRepository) ClearExpiredErrorSessionSnapshots(ctx context.Context, limit int) (int64, error) {
+	result, err := r.db.ExecContext(ctx, `WITH expired AS (
+		SELECT id FROM ops_error_logs WHERE session_snapshot_expires_at <= statement_timestamp()
+		ORDER BY session_snapshot_expires_at, id LIMIT $1 FOR UPDATE SKIP LOCKED
+	) UPDATE ops_error_logs e SET session_snapshot = NULL, session_snapshot_expires_at = NULL
+	FROM expired WHERE e.id = expired.id`, limit)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

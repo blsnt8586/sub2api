@@ -45,13 +45,13 @@ func TestTokenParkCompletionRequiresPriorProgress(t *testing.T) {
 }
 
 func TestContainsTokenParkGameRejectsUnknownGames(t *testing.T) {
-	if len(TokenParkGames) != 3 || TokenParkGames[0] != "miner" || TokenParkGames[1] != "ocean" || TokenParkGames[2] != "tower" {
+	if len(TokenParkGames) != 5 || TokenParkGames[0] != "miner" || TokenParkGames[1] != "ocean" || TokenParkGames[2] != "tower" || TokenParkGames[3] != "farm" || TokenParkGames[4] != "guga" {
 		t.Fatalf("unexpected token park games: %#v", TokenParkGames)
 	}
 	if containsTokenParkGame("admin") {
 		t.Fatal("unknown game must not be claimable")
 	}
-	if !containsTokenParkGame("miner") {
+	if !containsTokenParkGame("miner") || !containsTokenParkGame("farm") {
 		t.Fatal("miner should be claimable")
 	}
 	if containsTokenParkGame("2048") || containsTokenParkGame("fishing") {

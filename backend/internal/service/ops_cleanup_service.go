@@ -60,6 +60,8 @@ type OpsCleanupService struct {
 	stopped   bool
 	effective opsCleanupEffectiveConfig
 
+	snapshotCancel  context.CancelFunc
+	snapshotDone    chan struct{}
 	warnNoRedisOnce sync.Once
 }
 
@@ -93,9 +95,6 @@ func (s *OpsCleanupService) Start() {
 	if s == nil {
 		return
 	}
-	if s.cfg != nil && !s.cfg.Ops.Enabled {
-		return
-	}
 	if s.opsRepo == nil || s.db == nil {
 		logger.LegacyPrintf("service.ops_cleanup", "[OpsCleanup] not started (missing deps)")
 		return
@@ -107,6 +106,11 @@ func (s *OpsCleanupService) Start() {
 		return
 	}
 	s.started = true
+	// Snapshots have their own fixed privacy deadline, independent of ops
+	// monitoring, capture, and the configurable error-log cleanup schedule.
+	ctx, cancel := context.WithCancel(context.Background())
+	s.snapshotCancel, s.snapshotDone = cancel, make(chan struct{})
+	go s.runSessionSnapshotCleanup(ctx, s.snapshotDone)
 	if err := s.applyScheduleLocked(context.Background()); err != nil {
 		logger.LegacyPrintf("service.ops_cleanup", "[OpsCleanup] not started: %v", err)
 	}
@@ -123,6 +127,10 @@ func (s *OpsCleanupService) Stop() {
 		return
 	}
 	s.stopped = true
+	if s.snapshotCancel != nil {
+		s.snapshotCancel()
+		<-s.snapshotDone
+	}
 	s.stopCronLocked()
 }
 
@@ -143,6 +151,9 @@ func (s *OpsCleanupService) stopCronLocked() {
 // applyScheduleLocked 重新计算 effective 配置并按其 schedule 重建 cron。调用方持锁。
 // 若 effective.Enabled=false（用户在 UI 关闭清理），停旧 cron 后直接返回，不创建新 cron。
 func (s *OpsCleanupService) applyScheduleLocked(ctx context.Context) error {
+	if s.cfg != nil && !s.cfg.Ops.Enabled {
+		return nil
+	}
 	s.computeEffectiveLocked(ctx)
 	s.stopCronLocked()
 
@@ -435,4 +446,32 @@ func (s *OpsCleanupService) recordHeartbeatError(runAt time.Time, duration time.
 		LastError:      &msg,
 		LastDurationMs: &durMs,
 	})
+}
+
+func (s *OpsCleanupService) runSessionSnapshotCleanup(ctx context.Context, done chan<- struct{}) {
+	defer close(done)
+	ticker := time.NewTicker(5 * time.Minute)
+	defer ticker.Stop()
+	for {
+		sweep, cancel := context.WithTimeout(ctx, 30*time.Second)
+		const batch = 500
+		for sweep.Err() == nil {
+			n, err := s.opsRepo.ClearExpiredErrorSessionSnapshots(sweep, batch)
+			if err != nil {
+				if ctx.Err() == nil {
+					logger.LegacyPrintf("service.ops_cleanup", "session snapshot cleanup: %v", err)
+				}
+				break
+			}
+			if n < batch {
+				break
+			}
+		}
+		cancel()
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }

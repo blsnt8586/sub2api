@@ -786,6 +786,34 @@ func (_c *GroupCreate) SetNillableAllowLive(v *bool) *GroupCreate {
 	return _c
 }
 
+// SetAnthropicCacheTTL sets the "anthropic_cache_ttl" field.
+func (_c *GroupCreate) SetAnthropicCacheTTL(v string) *GroupCreate {
+	_c.mutation.SetAnthropicCacheTTL(v)
+	return _c
+}
+
+// SetNillableAnthropicCacheTTL sets the "anthropic_cache_ttl" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableAnthropicCacheTTL(v *string) *GroupCreate {
+	if v != nil {
+		_c.SetAnthropicCacheTTL(*v)
+	}
+	return _c
+}
+
+// SetRequireStream sets the "require_stream" field.
+func (_c *GroupCreate) SetRequireStream(v bool) *GroupCreate {
+	_c.mutation.SetRequireStream(v)
+	return _c
+}
+
+// SetNillableRequireStream sets the "require_stream" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableRequireStream(v *bool) *GroupCreate {
+	if v != nil {
+		_c.SetRequireStream(*v)
+	}
+	return _c
+}
+
 // SetForceOpenaiFast sets the "force_openai_fast" field.
 func (_c *GroupCreate) SetForceOpenaiFast(v bool) *GroupCreate {
 	_c.mutation.SetForceOpenaiFast(v)
@@ -1255,6 +1283,14 @@ func (_c *GroupCreate) defaults() error {
 		v := group.DefaultAllowLive
 		_c.mutation.SetAllowLive(v)
 	}
+	if _, ok := _c.mutation.AnthropicCacheTTL(); !ok {
+		v := group.DefaultAnthropicCacheTTL
+		_c.mutation.SetAnthropicCacheTTL(v)
+	}
+	if _, ok := _c.mutation.RequireStream(); !ok {
+		v := group.DefaultRequireStream
+		_c.mutation.SetRequireStream(v)
+	}
 	if _, ok := _c.mutation.ForceOpenaiFast(); !ok {
 		v := group.DefaultForceOpenaiFast
 		_c.mutation.SetForceOpenaiFast(v)
@@ -1471,6 +1507,17 @@ func (_c *GroupCreate) check() error {
 	}
 	if _, ok := _c.mutation.AllowLive(); !ok {
 		return &ValidationError{Name: "allow_live", err: errors.New(`ent: missing required field "Group.allow_live"`)}
+	}
+	if _, ok := _c.mutation.AnthropicCacheTTL(); !ok {
+		return &ValidationError{Name: "anthropic_cache_ttl", err: errors.New(`ent: missing required field "Group.anthropic_cache_ttl"`)}
+	}
+	if v, ok := _c.mutation.AnthropicCacheTTL(); ok {
+		if err := group.AnthropicCacheTTLValidator(v); err != nil {
+			return &ValidationError{Name: "anthropic_cache_ttl", err: fmt.Errorf(`ent: validator failed for field "Group.anthropic_cache_ttl": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.RequireStream(); !ok {
+		return &ValidationError{Name: "require_stream", err: errors.New(`ent: missing required field "Group.require_stream"`)}
 	}
 	if _, ok := _c.mutation.ForceOpenaiFast(); !ok {
 		return &ValidationError{Name: "force_openai_fast", err: errors.New(`ent: missing required field "Group.force_openai_fast"`)}
@@ -1793,6 +1840,14 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.AllowLive(); ok {
 		_spec.SetField(group.FieldAllowLive, field.TypeBool, value)
 		_node.AllowLive = value
+	}
+	if value, ok := _c.mutation.AnthropicCacheTTL(); ok {
+		_spec.SetField(group.FieldAnthropicCacheTTL, field.TypeString, value)
+		_node.AnthropicCacheTTL = value
+	}
+	if value, ok := _c.mutation.RequireStream(); ok {
+		_spec.SetField(group.FieldRequireStream, field.TypeBool, value)
+		_node.RequireStream = value
 	}
 	if value, ok := _c.mutation.ForceOpenaiFast(); ok {
 		_spec.SetField(group.FieldForceOpenaiFast, field.TypeBool, value)
@@ -3007,6 +3062,30 @@ func (u *GroupUpsert) SetAllowLive(v bool) *GroupUpsert {
 // UpdateAllowLive sets the "allow_live" field to the value that was provided on create.
 func (u *GroupUpsert) UpdateAllowLive() *GroupUpsert {
 	u.SetExcluded(group.FieldAllowLive)
+	return u
+}
+
+// SetAnthropicCacheTTL sets the "anthropic_cache_ttl" field.
+func (u *GroupUpsert) SetAnthropicCacheTTL(v string) *GroupUpsert {
+	u.Set(group.FieldAnthropicCacheTTL, v)
+	return u
+}
+
+// UpdateAnthropicCacheTTL sets the "anthropic_cache_ttl" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateAnthropicCacheTTL() *GroupUpsert {
+	u.SetExcluded(group.FieldAnthropicCacheTTL)
+	return u
+}
+
+// SetRequireStream sets the "require_stream" field.
+func (u *GroupUpsert) SetRequireStream(v bool) *GroupUpsert {
+	u.Set(group.FieldRequireStream, v)
+	return u
+}
+
+// UpdateRequireStream sets the "require_stream" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateRequireStream() *GroupUpsert {
+	u.SetExcluded(group.FieldRequireStream)
 	return u
 }
 
@@ -4427,6 +4506,34 @@ func (u *GroupUpsertOne) SetAllowLive(v bool) *GroupUpsertOne {
 func (u *GroupUpsertOne) UpdateAllowLive() *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateAllowLive()
+	})
+}
+
+// SetAnthropicCacheTTL sets the "anthropic_cache_ttl" field.
+func (u *GroupUpsertOne) SetAnthropicCacheTTL(v string) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetAnthropicCacheTTL(v)
+	})
+}
+
+// UpdateAnthropicCacheTTL sets the "anthropic_cache_ttl" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateAnthropicCacheTTL() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateAnthropicCacheTTL()
+	})
+}
+
+// SetRequireStream sets the "require_stream" field.
+func (u *GroupUpsertOne) SetRequireStream(v bool) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetRequireStream(v)
+	})
+}
+
+// UpdateRequireStream sets the "require_stream" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateRequireStream() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateRequireStream()
 	})
 }
 
@@ -6048,6 +6155,34 @@ func (u *GroupUpsertBulk) SetAllowLive(v bool) *GroupUpsertBulk {
 func (u *GroupUpsertBulk) UpdateAllowLive() *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateAllowLive()
+	})
+}
+
+// SetAnthropicCacheTTL sets the "anthropic_cache_ttl" field.
+func (u *GroupUpsertBulk) SetAnthropicCacheTTL(v string) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetAnthropicCacheTTL(v)
+	})
+}
+
+// UpdateAnthropicCacheTTL sets the "anthropic_cache_ttl" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateAnthropicCacheTTL() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateAnthropicCacheTTL()
+	})
+}
+
+// SetRequireStream sets the "require_stream" field.
+func (u *GroupUpsertBulk) SetRequireStream(v bool) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetRequireStream(v)
+	})
+}
+
+// UpdateRequireStream sets the "require_stream" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateRequireStream() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateRequireStream()
 	})
 }
 

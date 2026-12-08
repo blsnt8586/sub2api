@@ -34,12 +34,13 @@ func TestCollectSelectionFailureStats(t *testing.T) {
 			Status:      StatusActive,
 			Schedulable: true,
 		},
-		// model unsupported
+		// Explicit passthrough model filtering remains a hard constraint.
 		{
 			ID:          4,
 			Platform:    PlatformOpenAI,
 			Status:      StatusActive,
 			Schedulable: true,
+			Extra:       map[string]any{"openai_passthrough": true, "openai_passthrough_model_filter": true},
 			Credentials: map[string]any{
 				"model_mapping": map[string]any{
 					"gpt-image": "gpt-image",

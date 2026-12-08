@@ -687,7 +687,7 @@ func TestGeminiMessagesCompatService_SelectAccountForModelWithExclusions_ForcePl
 	require.Equal(t, int64(1), acc.ID)
 }
 
-func TestGeminiMessagesCompatService_SelectAccountForModelWithExclusions_NoModelSupport(t *testing.T) {
+func TestGeminiMessagesCompatService_SelectAccountForModelWithExclusions_MappingMissIsFiltered(t *testing.T) {
 	ctx := context.Background()
 
 	repo := &mockAccountRepoForGemini{
@@ -719,7 +719,6 @@ func TestGeminiMessagesCompatService_SelectAccountForModelWithExclusions_NoModel
 	acc, err := svc.SelectAccountForModelWithExclusions(ctx, nil, "", "gemini-2.5-flash", nil)
 	require.Error(t, err)
 	require.Nil(t, acc)
-	require.Contains(t, err.Error(), "supporting model")
 }
 
 func TestGeminiMessagesCompatService_SelectAccountForModelWithExclusions_StickyMixedScheduling(t *testing.T) {

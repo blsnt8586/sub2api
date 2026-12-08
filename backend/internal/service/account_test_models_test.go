@@ -92,12 +92,13 @@ func TestFetchOpenAIAccountModelsAPIKeyAppliesAccountModelMapping(t *testing.T) 
 	models, err := svc.FetchOpenAIAccountModels(context.Background(), account)
 	require.NoError(t, err)
 	require.Len(t, models, 2)
-	ids := []string{models[0].ID, models[1].ID}
+	ids := pickerModelIDs(models)
 	require.ElementsMatch(t, []string{"configured-alias", "direct-model"}, ids)
-	require.NotContains(t, ids, "unconfigured-model")
 	alias := models[0]
-	if alias.ID != "configured-alias" {
-		alias = models[1]
+	for _, model := range models {
+		if model.ID == "configured-alias" {
+			alias = model
+		}
 	}
 	require.Equal(t, "configured-alias", alias.ID)
 	require.Equal(t, "configured-alias", alias.DisplayName)
@@ -159,9 +160,8 @@ func pickerModelIDs(models []openai.Model) []string {
 	return ids
 }
 
-// The picker is scoped to the account mapping: an upstream slug the account does
-// not configure must not become a testable choice.
-func TestFetchOpenAIAccountModelsOAuthExcludesUnconfiguredTextModels(t *testing.T) {
+// The picker must only offer public names admitted by account model rules.
+func TestFetchOpenAIAccountModelsOAuthExcludesUnmappedDiscoveredTextModels(t *testing.T) {
 	newCodexModelsOAuthCacheServer(t, `{"models":[{"slug":"gpt-5.6-sol"},{"slug":"gpt-6-astra"}]}`)
 	svc := &AccountTestService{openaiGatewayService: &OpenAIGatewayService{}}
 	account := newCodexModelsTestAccount()
@@ -200,7 +200,7 @@ func TestFetchOpenAIAccountModelsOAuthImageNamesMappedToText(t *testing.T) {
 				models, err := svc.FetchOpenAIAccountModels(context.Background(), account)
 				require.NoError(t, err)
 				if target == "text-target-missing" {
-					require.Empty(t, models, "a missing text target must not be synthesized as an image choice")
+					require.Empty(t, pickerModelIDs(models), "do not invent a missing alias target or expose an unlisted upstream model")
 					return
 				}
 				require.Equal(t, []string{publicID}, pickerModelIDs(models))
@@ -285,7 +285,7 @@ func TestFetchOpenAIAccountModelsMappingChangesReuseRawCache(t *testing.T) {
 	account.Credentials["model_mapping"] = map[string]any{"second": "other"}
 	models, err = svc.FetchOpenAIAccountModels(ctx, account)
 	require.NoError(t, err)
-	require.Equal(t, []string{"second"}, pickerModelIDs(models), "mapping changes apply without refreshing discovery")
+	require.ElementsMatch(t, []string{"second"}, pickerModelIDs(models), "mapping changes apply without refreshing discovery")
 	after, err := gateway.FetchOpenAIModelsList(ctx, account)
 	require.NoError(t, err)
 	require.Equal(t, original, after.Body, "projection must not mutate the shared catalog")

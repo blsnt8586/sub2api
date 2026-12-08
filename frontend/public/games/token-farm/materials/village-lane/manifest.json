@@ -1,0 +1,37 @@
+{
+  "provenance": "Original AI-generated project textiles; not part of the third-party model packs.",
+  "provider": "Gugugaga",
+  "model": "gpt-image-2.6",
+  "date": "2026-11-20",
+  "quality": "high",
+  "source": "output/imagegen/farm-lane-tailoring/materials.png",
+  "source_sha256": "9a1e28a59468c20af2b89b3affcbc805582c81a0b0bd85f4a38f26e0f1ed79bd",
+  "source_size": [
+    1024,
+    1024
+  ],
+  "prompt": "Original diffuse texture atlas for use on actual 3D meshes in a cozy handcrafted village game. Edge-to-edge flat material samples, exactly two columns and two rows, four equal square quadrants. No margins, gutters, outlines, frames, perspective, objects, letters, logos or labels. All material surfaces are seen exactly perpendicular under perfectly even diffuse light. Charming artisan workmanship, believable textile grain, large legible shapes, no heavy baked shadows.\nTop left: a woven straw sun hat from directly overhead, only the material, centered concentric spiral coils of golden wheat straw cord from the exact center to all four edges and corners, with tiny cross stitches, no brim shadow, hat band or surrounding background. Top right: muted chestnut and brick-red wool flat cap tweed swatch, restrained oatmeal and deep russet windowpane check, about four complete checks across, subtly visible wool weave. Bottom left: an indigo-blue cotton kerchief print, bold old-fashioned scattered small white daisies with little ochre centers and pale sage leaves on rich dusk-blue, about five flower heads across, flat, no folds. Bottom right: a vintage market awning cloth laid completely flat. Precisely six broad VERTICAL alternating stripes of muted peacock teal and natural ivory canvas, straight from top to bottom, very subtle stitched seams and woven grain, no other illustrations or graphics. The four quadrants must fill every pixel, equal scale. Game-ready hand-painted albedos, not an image of the objects in a scene.",
+  "recipe": "frontend/tools/prepare-farm-lane-materials.py",
+  "files": [
+    {
+      "path": "straw-coil.webp",
+      "bytes": 31302,
+      "sha256": "d3cb393e4e3e789fa9983377f23cc6c5a00b06d19846336acf116aaaf203ba94"
+    },
+    {
+      "path": "russet-tweed.webp",
+      "bytes": 29718,
+      "sha256": "55b69f7c6dda0323603d21b1e02794b50529192ab2594461a02dbd52d2b02235"
+    },
+    {
+      "path": "indigo-daisy.webp",
+      "bytes": 21194,
+      "sha256": "56883be241db9fb8f047b54ee976445953d4b78169ede01797599bdd822d3f22"
+    },
+    {
+      "path": "teal-ticking.webp",
+      "bytes": 15644,
+      "sha256": "3d9116091dc22a56a462b99d550999f12d070955fb94a6bfec59448b66e16d50"
+    }
+  ]
+}

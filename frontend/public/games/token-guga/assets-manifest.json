@@ -1,0 +1,413 @@
+{
+  "version": 1,
+  "date": "2026-11-29",
+  "provider": "Gugugaga",
+  "model": "gpt-image-2.6",
+  "generation": [
+    {
+      "name": "cover",
+      "prompt": "Use case: stylized-concept\nAsset type: premium browser arcade game key art, also cropped as a game library cover\nPrimary request: original high quality 3D animated film game key art for a cheerful penguin squad bridge assault game. A heroic squad of five adorable round black and white penguins in meticulously detailed dark teal tactical vests, goggles, tiny orange feet and beaks, carrying playful futuristic teal and brass blasters, charging toward the camera on an enormous red suspension bridge across a sparkling turquoise ocean. A towering menacing but charming mechanical armored sea monster is visible in the distant middle of the bridge. Beautiful tropical islands, magnificent volumetric clouds, sea spray, shimmering water and a few orange energy sparks. This is polished playful adventure action, no gore, no military realism.\nStyle/medium: premium cinematic 3D game render, tactile materials, soft rounded modeling, physically based lighting, rich ambient occlusion, crisp attractive penguin faces with symmetrical eyes, sophisticated studio animation production values.\nComposition/framing: medium wide low angle, main penguin large and visible at center right with other penguins spreading behind, bridge converges into the distance; keep the upper left quarter relatively quiet for UI text overlay; important subjects fit a central landscape crop as well as a square crop.\nLighting/mood: golden hour sunlight, cool teal ocean reflected light, warm peach rim light, adventurous and inviting.\nColor palette: deep navy, rich teal water, coral orange bridge, warm ivory, small amber highlights.\nText: no text, no letters, no logos, no watermark, no HUD, no game UI.\nConstraints: five penguins only in foreground, original characters, clear rounded silhouettes and readable expressive eyes, detailed actual scene; no flat vector style, no collage, no white backdrop.\n",
+      "source_path": "output/imagegen/guga-assault-20261128/cover-source.png",
+      "source_sha256": "6b84ffda2bf35a738d94da6029c957e2288b9bd9ee81892392bc959ed775a236",
+      "parameters": {
+        "quality": "high",
+        "size": "1024x1024",
+        "format": "png"
+      },
+      "processing": "Resize/convert to WebP; equipment uses four separate atlas cell crops resized to 320x320.",
+      "outputs": [
+        "cover.webp"
+      ]
+    },
+    {
+      "name": "environment",
+      "prompt": "Use case: stylized-concept\nAsset type: distant sky and island backdrop texture for a real time Three.js ocean bridge game\nPrimary request: spectacular cinematic tropical ocean horizon under towering white cumulus clouds in warm late afternoon sunshine. Small beautiful lush rocky islands line the far left and far right horizon, tiny distant sailboats, warm aerial haze, vibrant clear turquoise ocean occupies the bottom quarter. Clouds glow peach at their edges, turquoise reflected light below, expansive luminous blue sky. An original cheerful animated film adventure environment with gorgeous physically believable light and hand crafted stylized detail.\nComposition/framing: panoramic feeling, level straight horizon across the lower quarter, open central sea corridor, sky takes up the upper three quarters, no close objects. This is background art for the horizon behind real 3D gameplay.\nColor palette: deep ocean teal, sky blue, ivory clouds, golden peach sunlight and jade green islands.\nConstraints: no characters, no penguins, no bridge, no weapons, no text, no UI, no logos, no borders, no watermark, no sun disk cropped at the edge.\n",
+      "source_path": "output/imagegen/guga-assault-20261128/environment-source.png",
+      "source_sha256": "c22f8b4e2b59831b802c9bafd143939c06e56eac1e40b7b590bae25ab2a6a239",
+      "parameters": {
+        "quality": "high",
+        "size": "1536x1024",
+        "format": "png"
+      },
+      "processing": "Resize/convert to WebP; equipment uses four separate atlas cell crops resized to 320x320.",
+      "outputs": [
+        "horizon.webp"
+      ]
+    },
+    {
+      "name": "equipment",
+      "prompt": "Use case: stylized-concept\nAsset type: four inventory portraits in a clean 2 by 2 game equipment atlas\nPrimary request: exactly four original premium stylized 3D game equipment portraits, arranged as four separate equal square cells in a perfectly aligned 2 by 2 grid on solid dark navy blue. Top left: compact futuristic teal and brass penguin plasma rifle with bright cyan energy chamber. Top right: chunky heavy gatling blaster with three detailed barrels, dark teal armor, amber accents. Bottom left: a small ivory and teal shield generator with a luminous cyan protective shield. Bottom right: a friendly round dark teal futuristic bomb with brass handle, glowing amber safety stripes and a tiny cyan status light, no skull. High detail manufactured surfaces with soft bevels, subtle wear, miniature toy adventure proportions, polished studio light, soft shadows.\nComposition/framing: each object centered in its own cell with large clean margins, no overlap, no connecting grid lines. Four different equipment objects only, consistent scale and camera angle, front three-quarter view.\nConstraints: no characters, no text, no numbers, no logos, no labels, no watermark, no extra objects; uniform dark navy background.\n",
+      "source_path": "output/imagegen/guga-assault-20261128/equipment-source.png",
+      "source_sha256": "dc295f09240b47b5e73d3d1db1294c14e96906a2cf94c775b447e17de0df9ce4",
+      "parameters": {
+        "quality": "high",
+        "size": "1024x1024",
+        "format": "png"
+      },
+      "processing": "Resize/convert to WebP; equipment uses four separate atlas cell crops resized to 320x320.",
+      "outputs": [
+        "items/rifle.webp",
+        "items/gatling.webp",
+        "items/shield.webp",
+        "items/bomb.webp"
+      ]
+    },
+    {
+      "name": "combat-vfx",
+      "prompt": "Asset: original premium hand-painted game VFX emissive sprite source sheet. Strict square 2 by 2 equal cells on pure black #000000. Exactly four ISOLATED effects centered in the four quadrants. No grid lines, no letters or numbers, no frames, no physical objects, no weapons, no environment. Each effect fits within the central 72% of its cell, ample pure black between effects. Crisp graphic animation shapes with white hot cores and carefully tapered edges, stylized animated film, silhouette more important than texture or fog. Top left: a punchy warm ivory and amber muzzle flash rosette, irregular sharp 5-way petals, seen straight on, very bright compact jagged star, short orange sparks. Top right: one slim icy turquoise projectile comet flying RIGHT horizontally, bright white almond head at right, long graceful translucent taper to left with two shorter filament ribbons, ratio about 4:1. Bottom left: bright citrus-white contact spark bursting from the center into five irregular hot needle shards and detached orange flecks, clear graphic ink-like shapes on black. Bottom right: an aquamarine energy pulse halo viewed straight on, large hollow center, ring made of three directional brushstroke arcs with gold leading tips, not a solid disk. Each effect is a flat separate production sprite, high contrast and gorgeous shape language, limited bloom, black negative space, no surrounding atmospheric clouds. Original designs. No imitation of any existing artist or game.\n",
+      "source_path": "output/imagegen/guga-vfx-20261129/source.png",
+      "source_sha256": "302a56f417a0d51629b87037246d8f1c1ec0c3c5810b00283dfaa7ce55957eba",
+      "parameters": {
+        "quality": "high",
+        "size": "1024x1024",
+        "format": "png"
+      },
+      "processing": "Split 2x2 VFX sheet. Extract dark negative space into smooth alpha. Resize cells to 320x320 WebP quality 92.",
+      "outputs": [
+        "vfx/muzzle.webp",
+        "vfx/tracer.webp",
+        "vfx/impact.webp",
+        "vfx/rate-pulse.webp"
+      ]
+    }
+  ],
+  "upstream": {
+    "archive": "咕嘎突击队(2).zip",
+    "sha256": "37d6ebdac6b5289c4924aebb38cf6b8ba3a1c3fec78692e94fbc167773988bc7",
+    "license": "upstream/VIBEHUB-COLLABORATION-LICENSE.md",
+    "model_conversion": "Original indexed geometry converted to standard GLB. Source normal maps extracted unchanged to same-origin external WebP files and assigned to normalTexture; new metal materials and boss emissive details. Unused embedded texture bytes removed. No blob fetch or external decoders.",
+    "audio_conversion": "Original embedded OGG bytes written without re-encoding to same-origin audio/ paths."
+  },
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 1467,
+      "sha256": "749b008e732e39647763266e407839668ef4065133d92489ba9d76e08789e505",
+      "provenance": "project documentation"
+    },
+    {
+      "path": "audio/boss-defeat.ogg",
+      "bytes": 9408,
+      "sha256": "cdda50600a4928f2f1b8371224d53c171ac799c1cf2c30b11999508985250b3b",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/defeat.ogg",
+      "bytes": 47907,
+      "sha256": "be2b8ddc62e4a24c91e2e77793de98549ce216faf2f323a917e7d6f34321ff97",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/hit-1.ogg",
+      "bytes": 8800,
+      "sha256": "486988aa2d6440ffc4c62a0e8ccf3c23673ba84424bd4723378d451b7255eb5c",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/hit-2.ogg",
+      "bytes": 10399,
+      "sha256": "6492f9ccbc8d24dcef607bb1b48790b7870961474561f7fe5601e1c73a3018ef",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/hurt.ogg",
+      "bytes": 10861,
+      "sha256": "f92f5cb6ba4ff2766497292ffd90865654317eeca976f5652e0708dbdcdc0dd9",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/lose.ogg",
+      "bytes": 12256,
+      "sha256": "885b28175c7b511118bcffab95675b48bbac9005cf6514656ebdad979276b3ab",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/pro/boss-phase.ogg",
+      "bytes": 14165,
+      "sha256": "fb27d0312ff3bbf079e4e46e6f4ed7ec25e3cb6c0dc0d0f3e08ba8a938a7ae75",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/pro/boss-roar.ogg",
+      "bytes": 14860,
+      "sha256": "870f633b908ff59e7f5b279f7f9cb7894cd67209f26245483c92398cdfa2dfb3",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/pro/enemy-defeat.ogg",
+      "bytes": 9127,
+      "sha256": "6061bb8397014f11f097349e931caa0bbbd68689020c32c376ba4b8ab4ebd540",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/pro/enemy-hit.ogg",
+      "bytes": 6712,
+      "sha256": "aecb8bb91025e2fb4e9602daf52192cb826e83a3da03728e43a58a59fcd3f292",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/pro/gate-negative.ogg",
+      "bytes": 12831,
+      "sha256": "7d1edd00d6d4d114f47ba4632aa4dc96ba8b61796347799426f9246c48733106",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/pro/gate-positive.ogg",
+      "bytes": 12296,
+      "sha256": "18a0a48b4e3278894b1c8b17466b1c5bdf6d56b32dbb7f0df74e2285273457cf",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/pro/gatling-burst.ogg",
+      "bytes": 13720,
+      "sha256": "e864bd8f002af41b3733eac3ef26056f435fe0e0a61731274760528e518e2c31",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/pro/pistol-1.ogg",
+      "bytes": 7431,
+      "sha256": "d1d417ad2d80b1309bc4121f63872b880d3d7ec5139310ac33b96f65525f4111",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/pro/pistol-2.ogg",
+      "bytes": 7378,
+      "sha256": "2faef37105a52de27358091e91987f4bc886052f19543b8f246baac4b4426353",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/pro/rifle-1.ogg",
+      "bytes": 6459,
+      "sha256": "23ddf8b353774b6e4b5bfec19b48ffa5b1dbc5346da0c9315a252e9b1c282616",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/pro/rifle-2.ogg",
+      "bytes": 8370,
+      "sha256": "dd5c9e5e3d52296b5acadc424244753f75be6e8abeb74ad9f19bb35001f2595a",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/pro/run-steps.ogg",
+      "bytes": 10525,
+      "sha256": "5180d1bfb22ee6fdd76d8d4d6ac70abc7fc7cd3b811597c15bb25638b16e3c86",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/select.ogg",
+      "bytes": 5468,
+      "sha256": "aec0c31ea934a35936ae0d2ab8fac8123c93aa5647f935853a58dbaf90278b7a",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/shot.ogg",
+      "bytes": 8632,
+      "sha256": "a464e34436f3c2a09f0e3a03dc0658a9036148062bbf293722007df4cfd8ff08",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/upgrade.ogg",
+      "bytes": 12391,
+      "sha256": "568967a3d9f8a8f6af54ea01729c4882284308f2a27d78c07ffd7ee0d6951661",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "audio/victory.ogg",
+      "bytes": 14169,
+      "sha256": "33b17a9a9a2397c62b285c52c33a907fdffb476909c99e42dde603f6a7a8b12c",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "cover.webp",
+      "bytes": 282496,
+      "sha256": "94b2af2733c34fd50a4afda06f5f5b57c9efdff59aa6fc8b99c075d840739d32",
+      "provenance": "AI generated and locally optimized"
+    },
+    {
+      "path": "horizon.webp",
+      "bytes": 193040,
+      "sha256": "2d30406b6ad89b6bed7a20147c4ca9f5f833b3daf63aa3cb8a2caf89d564b03a",
+      "provenance": "AI generated and locally optimized"
+    },
+    {
+      "path": "items/bomb.webp",
+      "bytes": 9718,
+      "sha256": "83ff4391b6b8eb645a1cf7c750f7ed46db538a745a53d70a5af8fd63f1ac806d",
+      "provenance": "AI generated and locally optimized"
+    },
+    {
+      "path": "items/gatling.webp",
+      "bytes": 15146,
+      "sha256": "e480f5231dc4e48883e2655ee0e99a76b14d904f010b462c896a36047a40a4fe",
+      "provenance": "AI generated and locally optimized"
+    },
+    {
+      "path": "items/rifle.webp",
+      "bytes": 12496,
+      "sha256": "92e281cb39c83efe2600789aed2756d824e5f51434dc51344a7825f7956611c9",
+      "provenance": "AI generated and locally optimized"
+    },
+    {
+      "path": "items/shield.webp",
+      "bytes": 12922,
+      "sha256": "8ab996b1ac63c9193bdc24f55c1a51d190c07c5d3e46d580d71839275fc50a9e",
+      "provenance": "AI generated and locally optimized"
+    },
+    {
+      "path": "models/boss-normal.webp",
+      "bytes": 2540,
+      "sha256": "15e5286f26aa909c8e8b7038d8e3e1bb58284268f046b1dea77f2cfa95f4c76c",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "models/boss.glb",
+      "bytes": 838680,
+      "sha256": "4b3eba3af5f29fe1c10ecdc774cbe51dd4a5262efc2da684a95efd70ba7621e7",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "models/gatling-normal.webp",
+      "bytes": 14738,
+      "sha256": "5199b5b7ec6c4df67a8fa530b5a39e818169392f2076b6eddb7500a399f6ef5c",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "models/gatling.glb",
+      "bytes": 443304,
+      "sha256": "f8c4693943262eb47ec35b43a5da7e3a77322e49dfdf301af9939c55b3e73dff",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "models/rifle-normal.webp",
+      "bytes": 7600,
+      "sha256": "ad59f95b2503b6981231127b54d3311c14bd87f296164f33732aad4a5a5e5f27",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "models/rifle.glb",
+      "bytes": 322536,
+      "sha256": "0dd9750116b2d061f80434ea7651004ca6e0e27f5501662912099808587ecc65",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "upstream/.vibehub.json",
+      "bytes": 347,
+      "sha256": "b0375177ec90e697d581d3c1c5afcfca4e4acd09352ead9e4e4647cc8c4198dd",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "upstream/ATTRIBUTION.md",
+      "bytes": 1219,
+      "sha256": "462d4a77519e47b589e33f99e3599d6fdca74fcef3240cf06249a6ddabdd415b",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "upstream/AUDIO-CREDITS.md",
+      "bytes": 1189,
+      "sha256": "cb024ee437452c8984474ddffd971f860b26f19f86b985cafadc7d64e796750e",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "upstream/LICENSE-KENNEY-IMPACT.txt",
+      "bytes": 608,
+      "sha256": "b49aa9c56b04528b95913de13e506a0f7c5e807b9925db9bfef86af1f91120db",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "upstream/LICENSE-KENNEY-INTERFACE.txt",
+      "bytes": 574,
+      "sha256": "f7966c773bbed0eca6a9c75081c44a178b38eae112724dbb5fdfbd4192d118a9",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "upstream/LICENSE-KENNEY-SCI-FI.txt",
+      "bytes": 571,
+      "sha256": "a9767b25c3533f69d03af136480efad08efba19a9f0d89616992b34c79fd6186",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "upstream/MODEL-ASSETS.md",
+      "bytes": 862,
+      "sha256": "8d7fc25c852a7ca7a8f51f231ac1d31420967c883c0b7c42e983b40fdd2d176f",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "upstream/VIBEHUB-COLLABORATION-LICENSE.md",
+      "bytes": 1025,
+      "sha256": "33a4cab2e4217d594c74da8a8f33d96acad5c85db5372cb79020c32a081014d7",
+      "provenance": "original user-provided game resource"
+    },
+    {
+      "path": "field/captain.webp",
+      "bytes": 15832,
+      "sha256": "9ffde9a5c90b5cc999a170b8230fb5474a1380cb623f0135e59e97bc2b52dbb6",
+      "provenance": "Local orthographic render of the Three.js in-game model"
+    },
+    {
+      "path": "field/flyer.webp",
+      "bytes": 9044,
+      "sha256": "4146da41ac0d2b13d57672ec6044bbefaf2b5f9b0095316bb37065c7c21dd6c2",
+      "provenance": "Local orthographic render of the Three.js in-game model"
+    },
+    {
+      "path": "field/grunt.webp",
+      "bytes": 12942,
+      "sha256": "03a14a792fbbf455b1c63eefff5f6f0d53a6f252c982224787e660f6b37dcba7",
+      "provenance": "Local orthographic render of the Three.js in-game model"
+    },
+    {
+      "path": "field/pistol.webp",
+      "bytes": 8772,
+      "sha256": "ea8c8e12c5ddf2da07b8184255e664cf5fb6f2764a005b97c4e049fe830c7bcc",
+      "provenance": "Local orthographic render of the Three.js in-game model"
+    },
+    {
+      "path": "field/shotgun.webp",
+      "bytes": 6960,
+      "sha256": "e6d64db8ab124ed335566be0da12dca6be55fca2e9fd22f3ee80ca14a5ac314a",
+      "provenance": "Local orthographic render of the Three.js in-game model"
+    },
+    {
+      "path": "field/sprinter.webp",
+      "bytes": 12112,
+      "sha256": "79b3a3f9447ed6625f6f12c9be00346ff35b4db2b90c5cb195ea13c7b7c01b98",
+      "provenance": "Local orthographic render of the Three.js in-game model"
+    },
+    {
+      "path": "field/tank.webp",
+      "bytes": 15314,
+      "sha256": "9a835dd93b99e9e82129372ad47d4db2675eedce020578a85209376e06ac133c",
+      "provenance": "Local orthographic render of the Three.js in-game model"
+    },
+    {
+      "path": "field/tech.webp",
+      "bytes": 6882,
+      "sha256": "8b1244f748f86a1fd30179bfb2b09cec111342ce999a76e0e4a682301240d07f",
+      "provenance": "Local orthographic render of the Three.js in-game model"
+    },
+    {
+      "path": "vfx/impact.webp",
+      "bytes": 26418,
+      "sha256": "fac14e3b9ebc1cedbf57312932fc789102013e5dfc16bce9520e43e6b4c885da",
+      "provenance": "AI generated with Gugugaga gpt-image-2.6; alpha extraction and WebP conversion documented in generation record"
+    },
+    {
+      "path": "vfx/muzzle.webp",
+      "bytes": 21128,
+      "sha256": "5c4f12a35d0b4fa9956f035109731db01523ee0ece92c9a4fa37d74dd580d43e",
+      "provenance": "AI generated with Gugugaga gpt-image-2.6; alpha extraction and WebP conversion documented in generation record"
+    },
+    {
+      "path": "vfx/rate-pulse.webp",
+      "bytes": 32114,
+      "sha256": "0afe38ea43892e0f9c91d1f6bd7fc0e23ed9c60b8fa0641d5f90af1b28d05d53",
+      "provenance": "AI generated with Gugugaga gpt-image-2.6; alpha extraction and WebP conversion documented in generation record"
+    },
+    {
+      "path": "vfx/tracer.webp",
+      "bytes": 12558,
+      "sha256": "b25589e2f3be3b3584f804bc130b20678ab019af2fd0fbd1e231d5f80ca28f21",
+      "provenance": "AI generated with Gugugaga gpt-image-2.6; alpha extraction and WebP conversion documented in generation record"
+    }
+  ]
+}

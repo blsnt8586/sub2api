@@ -77,6 +77,7 @@ type OpsErrorLog struct {
 }
 
 type OpsErrorLogDetail struct {
+	HasSessionSnapshot bool `json:"has_session_snapshot,omitempty"`
 	OpsErrorLog
 
 	ErrorBody string `json:"error_body"`
@@ -86,6 +87,11 @@ type OpsErrorLogDetail struct {
 	UpstreamErrorMessage string `json:"upstream_error_message,omitempty"`
 	UpstreamErrorDetail  string `json:"upstream_error_detail,omitempty"`
 	UpstreamErrors       string `json:"upstream_errors,omitempty"` // JSON array (string) for display/parsing
+
+	DurationMs            *int64                 `json:"duration_ms"`
+	ProviderErrorCode     string                 `json:"provider_error_code,omitempty"`
+	ProviderErrorType     string                 `json:"provider_error_type,omitempty"`
+	SchedulingDiagnostics *OpsSchedulingSnapshot `json:"scheduling_diagnostics,omitempty"`
 
 	// Timings (optional)
 	AuthLatencyMs      *int64 `json:"auth_latency_ms"`

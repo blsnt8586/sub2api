@@ -69,9 +69,9 @@ func TestPassiveRequestsPostgresAttributionAndTimelines(t *testing.T) {
 	_, err = db.ExecContext(ctx, `CREATE TEMP TABLE accounts(id bigint primary key,provider_id bigint,deleted_at timestamptz,temp_unschedulable_until timestamptz,temp_unschedulable_reason text);
  CREATE TEMP TABLE provider_account_hybrid_health(account_id bigint primary key,policy jsonb);
  CREATE TEMP TABLE sub2api_provider_probe_targets(account_id bigint,provider_id bigint,route_changed_at timestamptz);
- CREATE TEMP TABLE usage_logs(id bigserial primary key,account_id bigint,user_id bigint,request_id text,created_at timestamptz,stream boolean,duration_ms int,first_token_ms int,model text);
- CREATE TEMP TABLE ops_error_logs(id bigserial primary key,account_id bigint,user_id bigint,request_id text,created_at timestamptz,
- time_to_first_token_ms bigint,response_latency_ms bigint,upstream_latency_ms bigint,duration_ms int,model text,error_message text,
+ CREATE TEMP TABLE usage_logs(id bigserial primary key,account_id bigint,user_id bigint,api_key_id bigint DEFAULT 1,request_id text,created_at timestamptz,stream boolean,duration_ms int,first_token_ms int,model text);
+ CREATE TEMP TABLE ops_error_logs(id bigserial primary key,account_id bigint,user_id bigint,api_key_id bigint DEFAULT 1,request_id text,created_at timestamptz,
+ client_request_id text,time_to_first_token_ms bigint,response_latency_ms bigint,upstream_latency_ms bigint,duration_ms int,model text,error_message text,
  is_business_limited boolean,status_code int,error_phase text,error_owner text,error_type text,upstream_status_code int,network_error_type text,error_source text);
  INSERT INTO accounts(id,provider_id) VALUES(1,18),(2,18),(3,99);
  `)
@@ -89,7 +89,7 @@ func TestPassiveRequestsPostgresAttributionAndTimelines(t *testing.T) {
 	}
 	success(1, "retry-success", now.Add(-time.Minute), 100)
 	success(1, "missing-ttft", now.Add(-30*time.Second), nil)
-	failure(1, "retry-success", 502, now.Add(-2*time.Minute)) // Superseded on same account.
+	failure(1, "retry-success", 200, now.Add(-2*time.Minute)) // Superseded on same account.
 	failure(1, "dedup", 502, now.Add(-time.Minute))
 	failure(1, "dedup", 502, now.Add(-55*time.Second))
 	failure(1, "failover", 502, now.Add(-40*time.Second))
@@ -141,5 +141,30 @@ func TestPassiveRequestsPostgresAttributionAndTimelines(t *testing.T) {
 		total += b.SampleCount
 	}
 	require.Equal(t, 10002, total)
+
+	// Replay the production client:/local: encoding, including caller scope and
+	// partial failed usage. Billing IDs themselves are left unchanged.
+	_, err = db.ExecContext(ctx, `TRUNCATE usage_logs,ops_error_logs`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO usage_logs(account_id,user_id,api_key_id,request_id,created_at,stream,first_token_ms) VALUES
+ (1,1,1,'client:same',$1,true,100),(1,1,1,'local:gateway-local',$1,true,100),(1,1,1,'client:partial',$1,true,100)`, now.Add(-time.Second))
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO ops_error_logs(account_id,user_id,api_key_id,request_id,client_request_id,created_at,status_code,error_phase,error_owner,error_type,upstream_status_code) VALUES
+ (1,1,1,'gateway-one','same',$1,200,'upstream','provider','upstream_error',502),
+ (1,1,2,'gateway-two','same',$1,200,'upstream','provider','upstream_error',502),
+ (1,2,1,'gateway-three','same',$1,200,'upstream','provider','upstream_error',502),
+ (1,1,1,'gateway-local',NULL,$1,200,'upstream','provider','upstream_error',502),
+ (1,1,1,'gateway-partial','partial',$1,502,'upstream','provider','upstream_error',502);`, now.Add(-time.Second))
+	require.NoError(t, err)
+	events, err = s.passiveRequestEvents(ctx, 18, now.Add(-time.Minute), now, 60)
+	require.NoError(t, err)
+	failed = 0
+	for _, event := range events[1] {
+		if event.Failure {
+			failed++
+		}
+	}
+	require.Len(t, events[1], 5)
+	require.Equal(t, 3, failed, "matching completed usage suppresses recovered attempts only within the same user/key/account; partial failed usage is not completion")
 
 }

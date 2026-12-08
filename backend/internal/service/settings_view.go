@@ -323,9 +323,11 @@ type SystemSettings struct {
 	// 允许终端用户在用量页查看自己的失败请求
 	AllowUserViewErrorRequests bool
 
-	TokenParkRewardEnabled      bool
-	TokenParkMinBalanceUSD      float64
-	TokenParkGameRewardsUSD     map[string]float64
+	TokenParkRewardEnabled  bool
+	TokenParkMinBalanceUSD  float64
+	TokenParkGameRewardsUSD map[string]float64
+	TokenParkVisibleGames   map[string]bool
+	CyberShrineReward       *CyberShrineRewardPolicy
 }
 
 type DefaultSubscriptionSetting struct {
@@ -344,6 +346,7 @@ type PublicSettings struct {
 	InvitationCodeEnabled               bool
 	TotpEnabled                         bool // TOTP 双因素认证
 	PasskeyEnabled                      bool
+	TokenParkVisibleGames               map[string]bool
 	LoginAgreementEnabled               bool
 	LoginAgreementMode                  string
 	LoginAgreementUpdatedAt             string

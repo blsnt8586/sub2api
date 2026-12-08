@@ -957,7 +957,7 @@ func (s *BatchImagePublicService) selectProviderAndAccount(ctx context.Context, 
 		})
 		for i := range accounts {
 			account := accounts[i]
-			if !account.IsSchedulable() || !account.IsModelSupported(model) {
+			if !account.IsSchedulable() || !accountCanAttemptModelWithContext(ctx, &account, model) {
 				continue
 			}
 			if provider.SupportsAccount(&account) {

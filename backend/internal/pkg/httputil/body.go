@@ -68,6 +68,9 @@ func (p *PrereadBody) Bytes() []byte {
 // reader 是否已被消费——见 PrereadBody 的文档说明。
 func ReadRequestBodyWithPrealloc(req *http.Request) ([]byte, error) {
 	body, err := readRequestBodyWithBudget(req)
+	if err == nil && req != nil {
+		observeRequestBody(req.Context(), body.data)
+	}
 	return body.data, err
 }
 
@@ -218,6 +221,7 @@ func ReadLenientJSONRequestBodyWithPrealloc(req *http.Request, maxNormalizedByte
 	if err != nil {
 		return nil, err
 	}
+	observeRequestBody(req.Context(), body.data)
 	normalized, err := normalizeLenientJSONRequestBody(req.Context(), body.data, maxNormalizedBytes)
 	if err != nil || normalized.charged > 0 {
 		body.release(req.Context())

@@ -218,7 +218,13 @@ func parseOpenAIWSErrorEventFields(message []byte) (code string, errType string,
 	if len(message) == 0 {
 		return "", "", ""
 	}
-	values := gjson.GetManyBytes(message, "error.code", "error.type", "error.message")
+	prefix := "error."
+	if gjson.GetBytes(message, "response.error").IsObject() {
+		prefix = "response.error."
+	} else if !gjson.GetBytes(message, "error").IsObject() && gjson.GetBytes(message, "type").String() == "error" {
+		prefix = ""
+	}
+	values := gjson.GetManyBytes(message, prefix+"code", prefix+"type", prefix+"message")
 	return strings.TrimSpace(values[0].String()), strings.TrimSpace(values[1].String()), strings.TrimSpace(values[2].String())
 }
 

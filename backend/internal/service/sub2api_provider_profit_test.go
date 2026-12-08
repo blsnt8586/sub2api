@@ -23,6 +23,19 @@ type providerDailySnapshotReaderStub struct {
 	values map[int64]ProviderDailySnapshot
 }
 
+type providerProfitAccountRepoStub struct {
+	Sub2APIAccountRepository
+	live, historical []Account
+}
+
+func (r *providerProfitAccountRepoStub) ListByProviderID(context.Context, int64) ([]Account, error) {
+	return append([]Account(nil), r.live...), nil
+}
+
+func (r *providerProfitAccountRepoStub) ListByProviderIDForProfit(context.Context, int64) ([]Account, error) {
+	return append([]Account(nil), r.historical...), nil
+}
+
 func (s *providerDailySnapshotReaderStub) GetProviderDailySnapshots(_ context.Context, _ int64, _ []int64, _ time.Time) (map[int64]ProviderDailySnapshot, error) {
 	return s.values, nil
 }
@@ -82,7 +95,23 @@ func TestProviderDailySnapshotsRemainAuthoritativeAfterUsageLogPruning(t *testin
 	require.Equal(t, "provider_daily_snapshots", profit.CostSource)
 }
 
-func TestProviderDailySnapshotsUseStoredCostWithoutLegacyBaseField(t *testing.T) {
+func TestProviderDailyUsageSnapshotIncludesEstimatedCost(t *testing.T) {
+	usage := providerDailyUsageSnapshot(map[int64]ProviderDailySnapshot{
+		1: {AccountID: 1, TodayRevenue: 10, TodayProfit: 4, TodayEstimatedUpstreamCost: 6, TodayEstimatedCostAvailable: true},
+		2: {AccountID: 2, TodayRevenue: 3, TodayProfit: 1, TodayEstimatedUpstreamCost: 2, TodayEstimatedCostAvailable: true},
+	})
+	require.Equal(t, 13.0, usage.TodayActualCost)
+	require.Equal(t, 8.0, usage.TodayEstimatedUpstreamCost)
+	require.True(t, usage.TodayEstimatedCostAvailable)
+
+	usage = providerDailyUsageSnapshot(map[int64]ProviderDailySnapshot{
+		1: {AccountID: 1, TodayEstimatedCostAvailable: true},
+		2: {AccountID: 2, TodayEstimatedCostAvailable: false},
+	})
+	require.False(t, usage.TodayEstimatedCostAvailable)
+}
+
+func TestProviderDailySnapshotsUsePersistedLegacyCost(t *testing.T) {
 	accounts := []Account{{ID: 1, Name: "legacy account"}}
 	snapshots := map[int64]ProviderDailySnapshot{
 		1: {AccountID: 1, HasData: true, CostAvailable: true, BaseCostAvailable: false, TotalRevenue: 100, CumulativeProfit: 30},
@@ -136,7 +165,8 @@ func TestCachedProviderProfitDoesNotDependOnRemoteAssets(t *testing.T) {
 	original := &Sub2APIProviderRemoteOverview{ProviderID: 7, Available: true, Balance: 123,
 		Profit: &Sub2APIProviderProfitSummary{TotalGrossProfit: 999, CostSource: "remote"}}
 	cache := &remoteOverviewCacheStub{items: map[int64]*Sub2APIProviderRemoteOverview{7: original}}
-	svc := &Sub2APIProviderService{accountRepo: accounts, usageRepo: usage, remoteOverviewCache: cache}
+	svc := &Sub2APIProviderService{repo: &statisticsProviderRepo{ids: []int64{7, 8}}, accountRepo: accounts, usageRepo: usage, remoteOverviewCache: cache}
+	require.NoError(t, svc.RefreshLocalStatistics(context.Background()))
 	got, err := svc.GetCachedRemoteOverviews(context.Background(), []int64{7, 8})
 	require.NoError(t, err)
 	require.Len(t, got, 2)
@@ -146,6 +176,38 @@ func TestCachedProviderProfitDoesNotDependOnRemoteAssets(t *testing.T) {
 	require.False(t, got[1].Available)                        // Unknown wallet stays unknown.
 	require.True(t, got[1].Profit.Available)                  // Local profits still work.
 	require.Equal(t, 999.0, original.Profit.TotalGrossProfit) // No shared-cache mutation.
+}
+
+func TestCachedProviderProfitRetainsSoftDeletedAccountHistory(t *testing.T) {
+	accounts := &providerProfitAccountRepoStub{
+		live:       []Account{{ID: 1, Name: "active"}},
+		historical: []Account{{ID: 1, Name: "active"}, {ID: 2, Name: "deleted"}},
+	}
+	usage := &providerDailySnapshotReaderStub{values: map[int64]ProviderDailySnapshot{
+		1: {AccountID: 1, HasData: true, CostAvailable: true, TodayCostAvailable: true, MonthCostAvailable: true, TodayRevenue: 2, TodayProfit: 1, TotalRevenue: 10, CumulativeProfit: 4},
+		2: {AccountID: 2, HasData: true, CostAvailable: true, TodayCostAvailable: true, MonthCostAvailable: true, TodayRevenue: 14, TodayProfit: 5.6, TotalRevenue: 20, CumulativeProfit: 8},
+	}}
+	svc := &Sub2APIProviderService{repo: &statisticsProviderRepo{ids: []int64{7}}, accountRepo: accounts, usageRepo: usage}
+	require.NoError(t, svc.RefreshLocalStatistics(context.Background()))
+
+	got, err := svc.GetCachedRemoteOverviews(context.Background(), []int64{7})
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	require.Equal(t, 6.6, got[0].Profit.TodayGrossProfit)
+	require.Equal(t, 12.0, got[0].Profit.CumulativeGrossProfit)
+	require.Len(t, got[0].Profit.Accounts, 2)
+}
+
+func TestLocalUsageSnapshotExposesEstimatedUpstreamCostSeparatelyFromCustomerCharge(t *testing.T) {
+	usage := localUsageSnapshot(ProviderLocalUsage{
+		TodayActualCost:             49,
+		TodayEstimatedUpstreamCost:  30,
+		TodayEstimatedCostAvailable: true,
+	})
+
+	require.Equal(t, 49.0, usage.TodayActualCost)
+	require.Equal(t, 30.0, usage.TodayEstimatedUpstreamCost)
+	require.True(t, usage.TodayEstimatedCostAvailable)
 }
 
 func TestProviderProfitAvailabilityIsIndependentForEachPeriod(t *testing.T) {
@@ -159,6 +221,8 @@ func TestProviderProfitAvailabilityIsIndependentForEachPeriod(t *testing.T) {
 		require.Equal(t, 3.0, profit.TodayGrossProfit)
 		require.Equal(t, monthAvailable, profit.MonthProfitAvailable)
 		require.False(t, profit.CumulativeProfitAvailable)
+		require.True(t, profit.Accounts[0].TodayEstimatedCostAvailable)
+		require.False(t, profit.Accounts[0].EstimatedCostAvailable)
 		require.NotNil(t, profit.Error)
 	}
 }

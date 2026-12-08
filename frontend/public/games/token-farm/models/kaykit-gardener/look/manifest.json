@@ -1,0 +1,50 @@
+{
+  "provenance": "AI-generated project artwork, not third-party licensed artwork",
+  "provider": "Gugugaga",
+  "model": "gpt-image-2.6",
+  "date": "2026-11-17",
+  "requested_size": "1536x1024",
+  "actual_size": [
+    1536,
+    1024
+  ],
+  "quality": "high",
+  "source": "output/imagegen/farm-character-faces/source.png",
+  "source_sha256": "bdbb4dcc6f5e8fe5561cdbe528993d059ad389f502616bb5b079d0459b602588",
+  "prompt": "prompt.txt",
+  "prompt_sha256": "8dd9b8484b5b21535d8b76fe424022e59e090621ee65ffa786a39e8d47b33513",
+  "processing": "3x2 crops, magenta background extraction and edge unmixing on face decals, 256px WebP quality 90",
+  "script": "frontend/tools/prepare-farm-character-look.py",
+  "files": [
+    {
+      "path": "gardener-face.webp",
+      "bytes": 11368,
+      "sha256": "af0fe5ad98ec038dc503b777b0e54f7f82833d28e7aae7273fe898dbe1c5696d"
+    },
+    {
+      "path": "merchant-face.webp",
+      "bytes": 9942,
+      "sha256": "a5b32a14805579c5dd17a3b38b645590287b46cbd414cde884109c42eea96a0d"
+    },
+    {
+      "path": "hostess-face.webp",
+      "bytes": 9868,
+      "sha256": "30d445c217a3f3797920b14efc2d6d1dbed3f8427215c66113c2be8151861da1"
+    },
+    {
+      "path": "sage-linen.webp",
+      "bytes": 28148,
+      "sha256": "fe14020d0dfaa9cafccc2b772f9388c078ee58ff6a03af824898b25b669b67b1"
+    },
+    {
+      "path": "flax-linen.webp",
+      "bytes": 23042,
+      "sha256": "c0138775b3ea1fed2120305318384bd1e25918148f5263a90189d9cb7fbb15a5"
+    },
+    {
+      "path": "flower-cotton.webp",
+      "bytes": 17842,
+      "sha256": "364422afa34878828bfde6fa81b12f519c46f835238f64a82628d36e99321da7"
+    }
+  ]
+}

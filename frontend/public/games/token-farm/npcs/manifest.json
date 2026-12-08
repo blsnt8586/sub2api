@@ -1,0 +1,36 @@
+{
+  "model": "gpt-image-2.6",
+  "generated_at": "2026-11-15",
+  "source_sha256": "3a8600737b7965db7e721299552aa2d2d20a34611c0931ddf700dbfc4832e0eb",
+  "processing": "Crop quadrants; remove only border-connected pale background; resize; WebP RGBA.",
+  "assets": [
+    {
+      "file": "merchant.webp",
+      "source_quadrant": 0,
+      "width": 340,
+      "height": 466,
+      "sha256": "81b1eec249b4754cb626a37df44e40265a50f70d23445207c13563bed0035856"
+    },
+    {
+      "file": "steward.webp",
+      "source_quadrant": 1,
+      "width": 331,
+      "height": 480,
+      "sha256": "3251f667bcd5787ee29f7600ccd1a7b63a2ededd8596a4eab3ec7f7393fb7900"
+    },
+    {
+      "file": "hostess.webp",
+      "source_quadrant": 2,
+      "width": 297,
+      "height": 480,
+      "sha256": "7b56fa240e582a2f7e6c5583b75b1409b7ca569ffa32d5e0a6e753ac79e72928"
+    },
+    {
+      "file": "gardener.webp",
+      "source_quadrant": 3,
+      "width": 340,
+      "height": 429,
+      "sha256": "1214c8725db6e8eddfed0c5fd34ed6551161eb9405b5d5a9101fc8bedbaee175"
+    }
+  ]
+}

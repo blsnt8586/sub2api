@@ -37,7 +37,7 @@ import (
 )
 
 const (
-	// 以下三个旧接口仅保留兼容测试；默认数据源见 codexradar_bench.go。
+	// 以下三个旧接口仅保留兼容路径；默认数据源见 codexradar_leaderboard.go。
 	// CodexRadarRecommendationsURL 是原站旧版「站长推荐」接口。
 	CodexRadarRecommendationsURL = "https://codexradar.com/api/radar-insights"
 	// CodexRadarIntelligenceURL 是原站「软件工程能力」（deep-swe 基准）数据接口。
@@ -299,11 +299,11 @@ func (s *CodexRadarService) forceRefresh(ctx context.Context) {
 	})
 }
 
-// fetch 默认拉取 RadarBench；benchURL 为空时保留旧结构化接口兼容路径。
+// fetch 默认拉取正式分榜；benchURL 为空时保留旧结构化接口兼容路径。
 // 旧 imageURL/summaryURL 非空时保留兼容抓取，但默认服务不会设置它们。
 func (s *CodexRadarService) fetch(ctx context.Context, prev *codexRadarSnapshot) *codexRadarSnapshot {
 	if s.benchURL != "" {
-		return s.fetchBench(ctx, prev)
+		return s.fetchLeaderboard(ctx, prev)
 	}
 	fetchCtx, cancel := context.WithTimeout(ctx, codexRadarFetchTimeout)
 	defer cancel()
@@ -546,7 +546,7 @@ type CodexRadarDataResult struct {
 	Available       bool
 }
 
-// DataSnapshot 返回缓存 JSON，不触发网络；RadarBench 使用 Intelligence 字段。
+// DataSnapshot 返回缓存 JSON，不触发网络；正式分榜使用 Intelligence 字段。
 func (s *CodexRadarService) DataSnapshot() CodexRadarDataResult {
 	snap, _ := s.cache.Load().(*codexRadarSnapshot)
 	if snap == nil || (len(snap.recommendationsBytes) == 0 && len(snap.intelligenceBytes) == 0) {

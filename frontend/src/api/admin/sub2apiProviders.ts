@@ -98,6 +98,7 @@ export interface Sub2APIProviderRemoteGroupRate {
 export interface Sub2APIProviderRemoteOverview {
   provider_id: number
   available: boolean
+  remote_today_available: boolean
   balance: number
   groups: Sub2APIProviderRemoteGroupRate[]
   rate_overrides_available: boolean
@@ -110,6 +111,9 @@ export interface Sub2APIProviderRemoteOverview {
   usage?: Sub2APIProviderRemoteUsageStats | null
   local_usage?: Sub2APIProviderRemoteUsageStats | null
   profit?: Sub2APIProviderProfitSummary | null
+  local_statistics_updated_at?: string | null
+  local_statistics_refreshing?: boolean
+  local_statistics_error?: string | null
 }
 
 export interface Sub2APIProviderProfitSummary {
@@ -157,6 +161,7 @@ export interface Sub2APIProviderAccountProfit {
   cumulative_gross_profit?: number
   remote_cost_available: boolean
   estimated_cost_available: boolean
+  today_estimated_cost_available: boolean
   cost_source: 'remote' | 'local_estimate' | string
   error?: string | null
 }
@@ -183,12 +188,14 @@ export interface Sub2APIProviderRemoteUsageStats {
   today_tokens: number
   today_cost: number
   today_actual_cost: number
+  today_estimated_upstream_cost: number
+  today_estimated_cost_available: boolean
   average_duration_ms: number
   cache_hit_rate: number
   cache_hit_rate_available: boolean
   cache_hit_rate_error?: string | null
   funding_summary_available: boolean
-  funding_summary_source: 'orders_and_redeems' | 'orders_plus_profile' | 'profile_fallback' | ''
+  funding_summary_source: 'orders_and_redeems' | 'orders_plus_profile' | 'balance_plus_consumed' | 'profile_fallback' | ''
   funding_summary_error?: string | null
   dashboard_available: boolean
   dashboard_error?: string | null
@@ -356,11 +363,11 @@ export interface ProviderAccountHealthPolicy {
   minimum_samples: number
   degraded_latency_ms: number
   timeout_ms: number
+  first_output_timeout_ms: number
   failure_threshold: number
   account_failure_threshold: number
   degraded_threshold: number
   account_degraded_threshold: number
-  session_avoid_seconds: number
   recovery_delay_seconds: number
   probe_interval_seconds: number
   probe_timeout_seconds: number
@@ -393,12 +400,15 @@ export interface ProviderAccountHealthState {
   policy: ProviderAccountHealthPolicy
   revision: number
   phase: 'observing' | 'recovering'
+  health_probation?: boolean
   observe_since: string
   reason: string
   recovery_successes: number
   last_probe_at?: string | null
   last_probe_status: string
   last_probe_latency_ms?: number | null
+  probe_failures?: number
+  probe_failure_class?: string
   next_probe_at?: string | null
 }
 

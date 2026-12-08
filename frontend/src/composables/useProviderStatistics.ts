@@ -9,9 +9,13 @@ export function useProviderStatistics(onOverview: (overview: Sub2APIProviderRemo
   const loaded = ref(false)
   const failed = ref(false)
   let inFlight: Promise<void> | null = null
+  let lastLoadedAt = 0
 
   const refresh = () => {
     if (inFlight) return inFlight
+    // Health polls every 15 seconds; financial totals follow the backend's
+    // separate cadence and reuse the last complete response between polls.
+    if (loaded.value && !failed.value && Date.now() - lastLoadedAt < 30_000) return Promise.resolve()
     inFlight = (async () => {
       try {
         // Explicit empty status includes paused platforms too; the endpoint
@@ -31,6 +35,7 @@ export function useProviderStatistics(onOverview: (overview: Sub2APIProviderRemo
         Object.values(snapshots).forEach(onOverview)
         loaded.value = true
         failed.value = false
+        lastLoadedAt = Object.values(snapshots).some(overview => overview.local_statistics_refreshing && !overview.local_statistics_updated_at) ? 0 : Date.now()
       } catch {
         failed.value = true
       }

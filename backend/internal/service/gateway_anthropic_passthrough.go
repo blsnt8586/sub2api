@@ -109,7 +109,7 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 			input.Body = input.Parsed.Body.Bytes()
 		}
 
-		resp, err = s.httpUpstream.DoWithTLS(upstreamReq, proxyURL, account.ID, account.Concurrency, s.tlsFPProfileService.ResolveTLSProfile(account))
+		resp, err = withProviderFirstOutputTimeout(s.httpUpstream, s.rateLimitService, c, account).DoWithTLS(upstreamReq, proxyURL, account.ID, account.Concurrency, s.tlsFPProfileService.ResolveTLSProfile(account))
 		if err != nil {
 			if resp != nil && resp.Body != nil {
 				_ = resp.Body.Close()
@@ -118,6 +118,13 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 				UpstreamURL: safeUpstreamURL(upstreamReq.URL.String()),
 				Passthrough: true,
 			})
+		}
+
+		if failover := s.anthropicAccountConcurrencyFailover(c, account, resp, true); failover != nil {
+			return nil, failover
+		}
+		if failoverErr := s.modelUnavailableFailoverForResponse(c, account, resp); failoverErr != nil {
+			return nil, failoverErr
 		}
 
 		// 透传分支禁止 400 请求体降级重试（该重试会改写请求体）
@@ -174,6 +181,9 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 		return nil, errors.New("upstream request failed: empty response")
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if failoverErr := s.modelUnavailableFailoverForResponse(c, account, resp); failoverErr != nil {
+		return nil, failoverErr
+	}
 
 	if resp.StatusCode >= 400 && s.shouldRetryUpstreamError(account, resp.StatusCode) {
 		if s.shouldFailoverUpstreamError(resp.StatusCode) {
@@ -300,6 +310,7 @@ func (s *GatewayService) buildUpstreamRequestAnthropicAPIKeyPassthrough(
 	token string,
 ) (*http.Request, []byte, error) {
 	body = stripDeferredToolCacheControl(body)
+	body = applyGroupAnthropicCacheTTL(ctx, account, body)
 	// 与 buildUpstreamRequest 同源的 base 协议化：CN/多协议账号按协议 base 拼
 	// /v1/messages（无 ?beta=true）；classic anthropic 保持
 	// GetBaseURL()+"/v1/messages?beta=true"。认证 / clamp 与本次实际选用的 base 同源。
@@ -508,6 +519,7 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 		keepaliveTimer.Reset(keepaliveInterval)
 	}
 	inPartialEvent := false
+	pendingErrorEvent := ""
 	clientModel := compositeClientModel(ctx, "")
 
 	for {
@@ -517,7 +529,7 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 				queueBudget.release(len(ev.line))
 			}
 			if !ok {
-				if !clientDisconnected {
+				if !clientDisconnected && c.Writer.Written() {
 					// 兜底补刷，确保最后一个未以空行结尾的事件也能及时送达客户端。
 					flusher.Flush()
 				}
@@ -525,10 +537,10 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 					if clientDisconnected && streamInterval > 0 {
 						lastRead := time.Unix(0, atomic.LoadInt64(&lastReadAt))
 						if time.Since(lastRead) >= streamInterval {
-							return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: true}, fmt.Errorf("stream usage incomplete after timeout")
+							return anthropicStreamFailure(ctx, c, &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: true}, errors.New("stream usage incomplete after timeout"))
 						}
 					}
-					return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnected}, fmt.Errorf("stream usage incomplete: missing terminal event")
+					return anthropicStreamFailure(ctx, c, &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnected}, errAnthropicStreamMissingTerminal)
 				}
 				return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnected}, nil
 			}
@@ -537,22 +549,41 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 					return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnected}, nil
 				}
 				if clientDisconnected {
-					return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: true}, fmt.Errorf("stream usage incomplete after disconnect: %w", ev.err)
+					return anthropicStreamFailure(ctx, c, &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: true}, fmt.Errorf("stream usage incomplete after disconnect: %w", ev.err))
 				}
-				if errors.Is(ev.err, context.Canceled) || errors.Is(ev.err, context.DeadlineExceeded) {
-					return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: true}, fmt.Errorf("stream usage incomplete: %w", ev.err)
+				if ctx.Err() != nil {
+					return anthropicStreamFailure(ctx, c, &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: true}, fmt.Errorf("stream usage incomplete: %w", ev.err))
 				}
 				if errors.Is(ev.err, bufio.ErrTooLong) {
 					logger.LegacyPrintf("service.gateway", "[Anthropic passthrough] SSE line too long: account=%d max_size=%d error=%v", account.ID, maxLineSize, ev.err)
 					return &streamingResult{usage: usage, firstTokenMs: firstTokenMs}, ev.err
 				}
-				return &streamingResult{usage: usage, firstTokenMs: firstTokenMs}, fmt.Errorf("stream read error: %w", ev.err)
+				return anthropicStreamReadFailure(ctx, c, &streamingResult{usage: usage, firstTokenMs: firstTokenMs}, ev.err)
 			}
 
 			line := ev.line
+			// Hold an initial error header until its typed payload is known. A
+			// bare event: error line must not commit HTTP 200 and block internal
+			// failover before any semantic output or usage has been observed.
+			if pendingErrorEvent == "" && strings.TrimSpace(line) == "event: error" && !c.Writer.Written() && !usage.hasObservedTokens() {
+				pendingErrorEvent = line + "\n"
+				inPartialEvent = true
+				continue
+			}
 			if data, ok := extractAnthropicSSEDataLine(line); ok {
 				trimmed := strings.TrimSpace(data)
 				observer.ObserveAnthropic([]byte(trimmed))
+				if gjson.Get(trimmed, "type").String() == "error" {
+					failure := s.sseStreamErrorEventFailover(ctx, c, account, resp, trimmed, model, c.Writer.Written())
+					if (UsesProviderAccountFailover(ctx, account) || failure.Reason == UpstreamModelUnavailableReason) && (c.Writer.Written() || usage.hasObservedTokens()) {
+						// The upstream event: error line was already forwarded. Forward
+						// its data line too, so the committed SSE response terminates.
+						_, _ = io.WriteString(w, line+"\n\n")
+						flusher.Flush()
+						return &streamingResult{usage: usage, firstTokenMs: firstTokenMs}, newAnthropicStreamEventError(trimmed, failure.StatusCode)
+					}
+					return nil, failure
+				}
 				if anthropicStreamEventIsTerminal("", trimmed) {
 					sawTerminalEvent = true
 				}
@@ -575,7 +606,8 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 			}
 
 			if !clientDisconnected {
-				restored := reverseToolNamesIfPresentString(c, line)
+				restored := pendingErrorEvent + reverseToolNamesIfPresentString(c, line)
+				pendingErrorEvent = ""
 				if _, err := io.WriteString(w, restored); err != nil {
 					clientDisconnected = true
 					logger.LegacyPrintf("service.gateway", "[Anthropic passthrough] Client disconnected during streaming, continue draining upstream for usage: account=%d", account.ID)
@@ -599,13 +631,13 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 				continue
 			}
 			if clientDisconnected {
-				return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: true}, fmt.Errorf("stream usage incomplete after timeout")
+				return anthropicStreamFailure(ctx, c, &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: true}, errors.New("stream usage incomplete after timeout"))
 			}
 			logger.LegacyPrintf("service.gateway", "[Anthropic passthrough] Stream data interval timeout: account=%d model=%s interval=%s", account.ID, model, streamInterval)
 			if s.rateLimitService != nil {
 				s.rateLimitService.HandleStreamTimeout(ctx, account, model)
 			}
-			return &streamingResult{usage: usage, firstTokenMs: firstTokenMs}, fmt.Errorf("stream data interval timeout")
+			return anthropicStreamFailure(ctx, c, &streamingResult{usage: usage, firstTokenMs: firstTokenMs}, errAnthropicNativeStreamIdle)
 
 		case <-keepaliveCh:
 			if clientDisconnected {

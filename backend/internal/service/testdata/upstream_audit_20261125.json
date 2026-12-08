@@ -1,0 +1,106 @@
+{
+  "provenance": {
+    "source": "server45 read-only ops and timing audit",
+    "window_start": "2026-11-24T20:53:39+08:00",
+    "window_end": "2026-11-25T20:53:39+08:00",
+    "sanitization": "Only HTTP status, allowlisted error fields, timing values and health policy retained. Identities, URLs, request IDs, response IDs, conversations and credentials removed. Missing bodies remain null."
+  },
+  "policy": {
+    "enabled": true,
+    "timeout_ms": 30000,
+    "window_seconds": 300,
+    "minimum_samples": 3,
+    "failure_threshold": 2,
+    "degraded_threshold": 2,
+    "recovery_successes": 2,
+    "degraded_latency_ms": 15000,
+    "probe_timeout_seconds": 60,
+    "session_avoid_seconds": 300,
+    "probe_interval_seconds": 60,
+    "recovery_delay_seconds": 300,
+    "account_failure_threshold": 3,
+    "account_degraded_threshold": 5
+  },
+  "errors": [
+    {
+      "name": "sample_1",
+      "status": 404,
+      "message": "The requested model or endpoint is unavailable.",
+      "body": {
+        "error": {
+          "code": "not_found",
+          "type": "not_found_error",
+          "message": "The requested model or endpoint is unavailable."
+        }
+      },
+      "body_available": true
+    },
+    {
+      "name": "sample_2",
+      "status": 503,
+      "message": "The requested model is unavailable. Please select a supported model.",
+      "body": {
+        "error": {
+          "code": "model_not_found",
+          "type": "not_found_error",
+          "message": "The requested model is unavailable. Please select a supported model."
+        }
+      },
+      "body_available": true
+    },
+    {
+      "name": "sample_3",
+      "status": 502,
+      "message": "The origin web server returned an invalid or incomplete response to Cloudflare. This typically indicates the origin is overloaded or misconfigured.",
+      "body": null,
+      "body_available": false
+    },
+    {
+      "name": "sample_4",
+      "status": 503,
+      "message": "Billing service temporarily unavailable. Please retry later.",
+      "body": null,
+      "body_available": false
+    },
+    {
+      "name": "sample_5",
+      "status": 503,
+      "message": "The requested model is unavailable. Please select a supported model.",
+      "body": {
+        "error": {
+          "code": "model_not_found",
+          "type": "not_found_error",
+          "message": "The requested model is unavailable. Please select a supported model."
+        }
+      },
+      "body_available": true
+    },
+    {
+      "name": "sample_6",
+      "status": 429,
+      "message": "The service is busy. Please retry later.",
+      "body": {
+        "type": "response.failed",
+        "response": {
+          "status": "failed",
+          "error": {
+            "code": "rate_limit_exceeded",
+            "type": "rate_limit_error",
+            "message": "The service is busy. Please retry later."
+          }
+        }
+      },
+      "body_available": true
+    }
+  ],
+  "timings": [
+    {
+      "ttft_ms": 76569,
+      "duration_ms": 76628
+    },
+    {
+      "ttft_ms": 23130,
+      "duration_ms": 24049
+    }
+  ]
+}

@@ -338,6 +338,24 @@ describe('EditAccountModal', () => {
 
   afterEach(() => vi.useRealTimers())
 
+  it('removes saved error policy selectors and explains automatic user isolation', async () => {
+    const account = buildAccount()
+    Object.assign(account.credentials, {
+      custom_error_codes_enabled: true, custom_error_codes: [502, 503], custom_error_policy: 'hard_stop'
+    })
+    updateAccountMock.mockReset().mockResolvedValue(account)
+    const wrapper = mountModal(account)
+    expect(wrapper.find('[data-testid="custom-error-policy"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="user-health-isolation-hint"]').text()).toContain('admin.accounts.userHealthIsolationHint')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(updateAccountMock.mock.calls[0]?.[1]?.credentials).toMatchObject({
+      custom_error_codes_enabled: true, custom_error_codes: [502, 503]
+    })
+    expect(updateAccountMock.mock.calls[0]?.[1]?.credentials).not.toHaveProperty('custom_error_policy')
+    wrapper.unmount()
+  })
+
   it('uses the saved connection until the administrator changes the upstream', async () => {
     const account = buildAccount()
     account.notes = 'local notes'

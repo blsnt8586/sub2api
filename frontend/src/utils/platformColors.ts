@@ -188,6 +188,9 @@ const TEXT_STRONG: Record<Platform, string> = {
   opencode_go: 'text-amber-700 dark:text-amber-400',
   typesafe: 'text-sky-700 dark:text-sky-400',
   composite: 'text-cyan-700 dark:text-cyan-300',
+  command_code: 'text-neutral-700 dark:text-neutral-400',
+  cline: 'text-violet-700 dark:text-violet-400',
+  ollama_cloud: 'text-stone-700 dark:text-stone-400',
 }
 const TEXT_STRONG_DEFAULT = 'text-blue-700 dark:text-blue-400'
 
@@ -269,6 +272,9 @@ const TAG: Record<Platform, string> = {
   opencode_go: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
   typesafe: 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400',
   composite: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400',
+  command_code: 'bg-neutral-100 text-neutral-700 dark:bg-neutral-900/30 dark:text-neutral-400',
+  cline: 'bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400',
+  ollama_cloud: 'bg-stone-100 text-stone-700 dark:bg-stone-900/30 dark:text-stone-400',
 }
 const TAG_DEFAULT = 'bg-gray-100 text-gray-700 dark:bg-gray-900/30 dark:text-gray-400'
 
@@ -287,6 +293,9 @@ const TAG_SOFT: Record<Platform, string> = {
   opencode_go: 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400',
   typesafe: 'bg-sky-100 text-sky-600 dark:bg-sky-900/30 dark:text-sky-400',
   composite: 'bg-cyan-100 text-cyan-600 dark:bg-cyan-900/30 dark:text-cyan-400',
+  command_code: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-900/30 dark:text-neutral-400',
+  cline: 'bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400',
+  ollama_cloud: 'bg-stone-100 text-stone-600 dark:bg-stone-900/30 dark:text-stone-400',
 }
 const TAG_SOFT_DEFAULT = 'bg-gray-100 text-gray-600 dark:bg-gray-900/30 dark:text-gray-400'
 
@@ -306,6 +315,9 @@ const BADGE_STANDARD: Record<Platform, string> = {
   opencode_go: 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400',
   typesafe: 'bg-sky-50 text-sky-700 dark:bg-sky-900/20 dark:text-sky-400',
   composite: 'bg-cyan-50 text-cyan-800 dark:bg-cyan-900/20 dark:text-cyan-300',
+  command_code: 'bg-neutral-50 text-neutral-700 dark:bg-neutral-900/20 dark:text-neutral-400',
+  cline: 'bg-violet-50 text-violet-700 dark:bg-violet-900/20 dark:text-violet-400',
+  ollama_cloud: 'bg-stone-50 text-stone-700 dark:bg-stone-900/20 dark:text-stone-400',
 }
 const BADGE_STANDARD_DEFAULT = 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
 
@@ -324,6 +336,9 @@ const LABEL_SUBSCRIPTION: Record<Platform, string> = {
   opencode_go: 'bg-amber-200/60 text-amber-800 dark:bg-amber-800/40 dark:text-amber-300',
   typesafe: 'bg-sky-200/60 text-sky-800 dark:bg-sky-800/40 dark:text-sky-300',
   composite: 'bg-cyan-200/70 text-cyan-900 dark:bg-cyan-900/50 dark:text-cyan-300',
+  command_code: 'bg-neutral-200/60 text-neutral-800 dark:bg-neutral-800/40 dark:text-neutral-300',
+  cline: 'bg-violet-200/60 text-violet-800 dark:bg-violet-800/40 dark:text-violet-300',
+  ollama_cloud: 'bg-stone-200/60 text-stone-800 dark:bg-stone-800/40 dark:text-stone-300',
 }
 const LABEL_SUBSCRIPTION_DEFAULT = 'bg-violet-200/60 text-violet-800 dark:bg-violet-800/40 dark:text-violet-300'
 
@@ -343,6 +358,9 @@ const BADGE_SUBSCRIPTION: Record<Platform, string> = {
   opencode_go: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
   typesafe: 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400',
   composite: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-300',
+  command_code: 'bg-neutral-100 text-neutral-700 dark:bg-neutral-900/30 dark:text-neutral-400',
+  cline: 'bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400',
+  ollama_cloud: 'bg-stone-100 text-stone-700 dark:bg-stone-900/30 dark:text-stone-400',
 }
 const BADGE_SUBSCRIPTION_DEFAULT = 'bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400'
 

@@ -120,6 +120,8 @@ func TestIsOpenAICompatibleModelNotFound400(t *testing.T) {
 		want bool
 	}{
 		{name: "structured code", body: `{"error":{"code":"model_not_found","message":"No such deployment"}}`, want: true},
+		{name: "explicit model rejection code", body: `{"error":{"code":"model_not_supported","message":"Unsupported model"}}`, want: true},
+		{name: "unrelated unsupported code is not enough", body: `{"error":{"code":"unsupported_model","message":"Unsupported model"}}`, want: false},
 		{name: "unknown provider", body: `{"error":{"message":"Unknown provider for model claude-x"}}`, want: true},
 		{name: "model not found", body: `{"error":{"message":"Model not found: claude-x"}}`, want: true},
 		{name: "unknown model", body: `{"error":{"message":"unknown model: claude-x"}}`, want: true},

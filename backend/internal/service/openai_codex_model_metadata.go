@@ -244,7 +244,7 @@ func groupCodexModelMetadata(
 			}
 			lookupModel = account.GetMappedModel(modelID)
 		} else {
-			if !account.IsModelSupported(upstreamModel) {
+			if !accountCanAttemptMappedModel(account, upstreamModel) {
 				continue
 			}
 			lookupModel = account.GetMappedModel(upstreamModel)

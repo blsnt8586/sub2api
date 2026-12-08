@@ -8,6 +8,13 @@ import (
 	"time"
 )
 
+func listProviderAccountsForProfit(ctx context.Context, repo Sub2APIAccountRepository, providerID int64) ([]Account, error) {
+	if historical, ok := repo.(Sub2APIProviderProfitAccountRepository); ok {
+		return historical.ListByProviderIDForProfit(ctx, providerID)
+	}
+	return repo.ListByProviderID(ctx, providerID)
+}
+
 // collectProviderProfitSnapshot summarizes only local request revenue and
 // upstream group multiplier estimates. It never reads remote financial data.
 func collectProviderProfitSnapshot(
@@ -89,11 +96,16 @@ func readProviderDailySnapshots(ctx context.Context, providerID int64, accounts 
 }
 
 func providerDailyUsageSnapshot(snapshots map[int64]ProviderDailySnapshot) *Sub2APIProviderRemoteUsageStats {
-	usage := &Sub2APIProviderRemoteUsageStats{UsageSource: "provider_daily_snapshots", DashboardAvailable: true}
+	usage := &Sub2APIProviderRemoteUsageStats{
+		UsageSource: "provider_daily_snapshots", DashboardAvailable: true,
+		TodayEstimatedCostAvailable: true,
+	}
 	for _, snapshot := range snapshots {
 		usage.TodayTokens += snapshot.TodayTokens
 		usage.TotalTokens += snapshot.TotalTokens
 		usage.TodayActualCost += snapshot.TodayRevenue
+		usage.TodayEstimatedUpstreamCost += snapshot.TodayEstimatedUpstreamCost
+		usage.TodayEstimatedCostAvailable = usage.TodayEstimatedCostAvailable && snapshot.TodayEstimatedCostAvailable
 		usage.TotalActualCost += snapshot.TotalRevenue
 	}
 	return usage
@@ -130,6 +142,7 @@ func buildProviderProfitSummary(accounts []Account, localByAccount map[int64]Pro
 			GrossProfit:        local.CumulativeProfit, TodayGrossProfit: local.TodayProfit,
 			MonthGrossProfit: local.MonthProfit, CumulativeGrossProfit: local.CumulativeProfit,
 			EstimatedCostAvailable: costAvailable, CostSource: source,
+			TodayEstimatedCostAvailable: exists && (local.TodayCostAvailable || local.CostAvailable),
 		}
 		if !costAvailable {
 			message := "historical request cost or daily cost snapshot is unavailable"

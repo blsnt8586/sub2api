@@ -9,13 +9,17 @@ const headerSource = readFileSync(resolve(dir, '../AppHeader.vue'), 'utf8')
 const homeViewSource = readFileSync(resolve(dir, '../../../views/HomeView.vue'), 'utf8')
 const keyUsageViewSource = readFileSync(resolve(dir, '../../../views/KeyUsageView.vue'), 'utf8')
 
-describe('doc_url sanitization', () => {
-  it('AppHeader imports sanitizeUrl', () => {
-    expect(headerSource).toContain("import { sanitizeUrl } from '@/utils/url'")
-  })
-
-  it('AppHeader applies sanitizeUrl to docUrl', () => {
-    expect(headerSource).toContain('sanitizeUrl(appStore.docUrl)')
+describe('usage documentation routing and doc_url sanitization', () => {
+  it('opens usage documentation inside the authenticated application layout', () => {
+    const docsLink = headerSource.match(/<!-- Docs Link -->([\s\S]*?)<\/router-link>/)?.[1] || ''
+    const routeSource = readFileSync(resolve(dir, '../../../router/index.ts'), 'utf8')
+    const viewSource = readFileSync(resolve(dir, '../../../views/user/UsageDocsView.vue'), 'utf8')
+    expect(docsLink).toContain('to="/usage-docs"')
+    expect(docsLink).not.toContain('target=')
+    expect(routeSource).toContain("path: '/usage-docs'")
+    expect(routeSource).toContain("component: () => import('@/views/user/UsageDocsView.vue')")
+    expect(viewSource).toContain('<AppLayout>')
+    expect(viewSource).not.toContain('<iframe')
   })
 
   it('HomeView imports sanitizeUrl', () => {

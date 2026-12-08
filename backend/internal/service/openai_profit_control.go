@@ -351,15 +351,21 @@ func (s *OpenAIGatewayService) bindOpenAIStickySessionDuringSelection(ctx contex
 // BindStickySessionAfterProfitAdmission records the terminally admitted
 // account. Without a profit gate it preserves the pre-existing eager binding
 // behavior at the handler bind points. With a gate it never overwrites a
-// different binding that already exists, so a temporarily ineligible account
-// remains sticky and becomes eligible again automatically after its rate
-// recovers.
+// different healthy binding. A pending health rotation instead replaces only
+// the affected binding, using a compare operation to preserve newer owners.
 func (s *OpenAIGatewayService) BindStickySessionAfterProfitAdmission(ctx context.Context, groupID *int64, sessionHash string, accountID int64) error {
+	sessionHash = s.providerUserRoutingSession(ctx, groupID, sessionHash)
 	if sessionHash == "" || accountID <= 0 {
 		return nil
 	}
 	if preserveOpenAIGuardianParentBinding(ctx, sessionHash) {
 		return nil
+	}
+	if s.rateLimitService != nil {
+		if pending := s.rateLimitService.providerHealth.pendingUserRotations(ctx, accountID); len(pending) > 0 {
+			_, err := s.bindProviderUserRotation(ctx, groupID, sessionHash, accountID, providerRotationAccountIDs(pending))
+			return err
+		}
 	}
 	if !gatewayProfitControlGateActive(ctx) {
 		return s.BindStickySession(ctx, groupID, sessionHash, accountID)

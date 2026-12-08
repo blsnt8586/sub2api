@@ -34,13 +34,16 @@ func TestGatewayRoutesRejectConflictingFieldsMountedOnEveryGatewayRoute(t *testi
 
 	// 带合成路由改写的链：歧义拒绝必须在改写之前。
 	for _, chain := range []string{
-		`gateway.Use(rejectConflictingFields)` + "\n\t" + `gateway.Use(compositeTarget)`,
+		`gateway.Use(rejectConflictingFields)`,
 		`gemini.Use(rejectConflictingFields)` + "\n\t" + `gemini.Use(compositeGeminiTarget)`,
 		`groupModelAllowlist, rejectConflictingFields, compositeTarget, requireGroupAnthropic, handler)`,
 		`groupModelAllowlist, rejectConflictingFields, compositeTarget, requireGroupAnthropic)`,
 	} {
 		require.Contains(t, source, chain)
 	}
+	// The fork registers metadata GETs between these middleware calls.
+	// Preserve the ordering guarantee even though the calls are not adjacent.
+	require.Less(t, strings.Index(source, "gateway.Use(rejectConflictingFields)"), strings.Index(source, "gateway.Use(compositeTarget)"))
 }
 
 // TestGatewayRoutesRejectConflictingFieldsCoversGatewayRoutes 用没有开启白名单
@@ -60,6 +63,8 @@ func TestGatewayRoutesRejectConflictingFieldsCoversGatewayRoutes(t *testing.T) {
 		{"/embeddings", `{` + duplicate + `}`},
 		{"/images/generations", `{` + duplicate + `}`},
 		{"/videos/generations", `{` + duplicate + `}`},
+		{"/audio/generations", `{` + duplicate + `}`},
+		{"/tasks/images", `{` + duplicate + `}`},
 		{"/messages/count_tokens", `{` + duplicate + `}`},
 		{"/tts", `{` + duplicate + `}`},
 		{"/alpha/search", `{` + duplicate + `}`},
@@ -70,6 +75,8 @@ func TestGatewayRoutesRejectConflictingFieldsCoversGatewayRoutes(t *testing.T) {
 		{"/v1/embeddings", `{` + duplicate + `}`},
 		{"/v1/images/generations", `{` + duplicate + `}`},
 		{"/v1/videos/generations", `{` + duplicate + `}`},
+		{"/v1/audio/generations", `{` + duplicate + `}`},
+		{"/v1/tasks/images", `{` + duplicate + `}`},
 		{"/v1/systemone", `{` + duplicate + `}`},
 		{"/v1/contents/generations/tasks", `{` + duplicate + `}`},
 		{"/api/v3/contents/generations/tasks", `{` + duplicate + `}`},

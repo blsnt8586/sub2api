@@ -157,6 +157,8 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		TokenParkRewardEnabled:                                 settings.TokenParkRewardEnabled,
 		TokenParkMinBalanceUSD:                                 settings.TokenParkMinBalanceUSD,
 		TokenParkGameRewardsUSD:                                settings.TokenParkGameRewardsUSD,
+		TokenParkVisibleGames:                                  settings.TokenParkVisibleGames,
+		CyberShrineReward:                                      settings.CyberShrineReward,
 		SMTPHost:                                               settings.SMTPHost,
 		SMTPPort:                                               settings.SMTPPort,
 		SMTPUsername:                                           settings.SMTPUsername,

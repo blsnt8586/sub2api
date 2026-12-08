@@ -211,7 +211,7 @@ func TestGPT55RetirementSchedulerAndDiagnosis(t *testing.T) {
 	scheduler := &defaultOpenAIAccountScheduler{}
 	ok, reason := scheduler.isAccountRequestCompatibleReason(ctx, &oauth, OpenAIAccountScheduleRequest{RequestedModel: "gpt-6.1-sol", RequireCompact: true})
 	require.False(t, ok)
-	require.Equal(t, "model_not_supported", reason)
+	require.Equal(t, "retired_subscription_model", reason)
 	svc := &OpenAIGatewayService{cfg: &config.Config{Gateway: config.GatewayConfig{OpenAICompactModel: "gpt-6.1-sol"}}}
 	require.Empty(t, svc.resolveOpenAICompactFallbackModel(&oauth, "gpt-6.1-sol"), "native compact retries must not use a retired explicit target")
 	oauth.Credentials = map[string]any{"compact_model_mapping": map[string]any{"gpt-5.5": "gpt-6.1-sol"}}

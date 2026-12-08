@@ -174,19 +174,6 @@
             <PlatformIcon platform="grok" size="sm" />
             Grok
           </button>
-          <button
-            type="button"
-            @click="form.platform = 'canvas'"
-            :class="[
-              'flex flex-1 items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-all',
-              form.platform === 'canvas'
-                ? 'bg-white text-zinc-900 shadow-sm dark:bg-dark-600 dark:text-zinc-100'
-                : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
-            ]"
-          >
-            <PlatformIcon platform="canvas" size="sm" />
-            {{ t('admin.accounts.canvas.name') }}
-          </button>
           <button type="button"
             @click="selectTypeSafePlatform()"
             :class="[
@@ -548,51 +535,6 @@
             <div>
               <span class="block text-sm font-medium text-gray-900 dark:text-white">API Key</span>
               <span class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.types.responsesApi') }}</span>
-            </div>
-          </button>
-        </div>
-      </div>
-
-      <!-- Account Type (Canvas — API Key 通用 or AVI2API 专用) -->
-      <div v-if="form.platform === 'canvas'">
-        <label class="input-label">{{ t('admin.accounts.accountType') }}</label>
-        <div class="mt-2 grid grid-cols-2 gap-3">
-          <!-- 通用 API Key -->
-          <button
-            type="button"
-            @click="canvasVendor = ''"
-            :class="[
-              'flex items-center gap-3 rounded-lg border-2 p-3 text-left transition-all',
-              canvasVendor === ''
-                ? 'border-purple-500 bg-purple-50 dark:bg-purple-900/20'
-                : 'border-gray-200 hover:border-purple-300 dark:border-dark-600 dark:hover:border-purple-700'
-            ]"
-          >
-            <div :class="['flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', canvasVendor === '' ? 'bg-purple-500 text-white' : 'bg-gray-100 text-gray-500 dark:bg-dark-600 dark:text-gray-400']">
-              <Icon name="key" size="sm" />
-            </div>
-            <div>
-              <span class="block text-sm font-medium text-gray-900 dark:text-white">API Key</span>
-              <span class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.types.upstreamDesc') }}</span>
-            </div>
-          </button>
-          <!-- AVI2API 专用 -->
-          <button
-            type="button"
-            @click="canvasVendor = 'avi2api'"
-            :class="[
-              'flex items-center gap-3 rounded-lg border-2 p-3 text-left transition-all',
-              canvasVendor === 'avi2api'
-                ? 'border-purple-500 bg-purple-50 dark:bg-purple-900/20'
-                : 'border-gray-200 hover:border-purple-300 dark:border-dark-600 dark:hover:border-purple-700'
-            ]"
-          >
-            <div :class="['flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', canvasVendor === 'avi2api' ? 'bg-purple-500 text-white' : 'bg-gray-100 text-gray-500 dark:bg-dark-600 dark:text-gray-400']">
-              <Icon name="play" size="sm" />
-            </div>
-            <div>
-              <span class="block text-sm font-medium text-gray-900 dark:text-white">AVI2API</span>
-              <span class="text-xs text-gray-500 dark:text-gray-400">图像 + 视频 + 音频生成</span>
             </div>
           </button>
         </div>
@@ -2105,6 +2047,7 @@
             <button
               type="button"
               @click="customErrorCodesEnabled = !customErrorCodesEnabled"
+              data-testid="custom-error-codes-toggle"
               :class="[
                 'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
                 customErrorCodesEnabled ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
@@ -2126,6 +2069,10 @@
                 {{ t('admin.accounts.customErrorCodesWarning') }}
               </p>
             </div>
+            <p class="text-xs text-gray-500 dark:text-gray-400" data-testid="user-health-isolation-hint">
+              {{ t('admin.accounts.userHealthIsolationHint') }}
+            </p>
+
 
             <!-- Error Code Buttons -->
             <div class="flex flex-wrap gap-2">
@@ -4516,7 +4463,6 @@ const baseUrlHint = computed(() => {
   if (form.platform === 'openai') return t('admin.accounts.openai.baseUrlHint')
   if (form.platform === 'gemini') return t('admin.accounts.gemini.baseUrlHint')
   if (form.platform === 'grok') return ''
-  if (form.platform === 'canvas') return t('admin.accounts.canvas.baseUrlHint')
   return t('admin.accounts.baseUrlHint')
 })
 
@@ -4525,7 +4471,6 @@ const apiKeyHint = computed(() => {
   if (form.platform === 'gemini') return t('admin.accounts.gemini.apiKeyHint')
   // Grok 与多协议供应商没有对应的说明文案；通用文案指 Claude Console Key。
   if (form.platform === 'grok' || isMultiProtocolPlatform.value) return ''
-  if (form.platform === 'canvas') return t('admin.accounts.canvas.apiKeyHint')
   return t('admin.accounts.apiKeyHint')
 })
 
@@ -4541,8 +4486,6 @@ const apiKeyBaseUrlPlaceholder = computed(() => {
       return 'https://generativelanguage.googleapis.com'
     case 'grok':
       return 'https://api.x.ai/v1'
-    case 'canvas':
-      return 'https://api.example.com/v1'
     case 'typesafe':
       return 'https://api.typesafe.ai'
     default:
@@ -4657,7 +4600,6 @@ const accountCategory = ref<'oauth-based' | 'apikey' | 'bedrock' | 'service_acco
 const addMethod = ref<AddMethod>('oauth') // For oauth-based: 'oauth' or 'setup-token'
 const apiKeyBaseUrl = ref('https://api.anthropic.com')
 const apiKeyValue = ref('')
-const canvasVendor = ref('avi2api')
 const upstreamGroupSyncEnabled = ref(false)
 function setUpstreamGroupSync(enabled: boolean) {
   upstreamGroupSyncEnabled.value = enabled
@@ -5381,10 +5323,6 @@ const isOAuthFlow = computed(() => {
   if (form.platform === 'anthropic' && accountCategory.value === 'bedrock') {
     return false
   }
-  // Canvas仅支持 api_key，不需要 OAuth 流程
-  if (form.platform === 'canvas') {
-    return false
-  }
   return accountCategory.value === 'oauth-based'
 })
 
@@ -5451,11 +5389,6 @@ watch(
 watch(
   [accountCategory, addMethod, antigravityAccountType, () => form.platform],
   ([category, method, agType]) => {
-    // Jimeng 仅支持 api_key 第三方端点
-    if (form.platform === 'canvas') {
-      form.type = 'apikey'
-      return
-    }
     // Antigravity upstream 类型（实际创建为 apikey）
     if (form.platform === 'antigravity' && agType === 'upstream') {
       form.type = 'apikey'
@@ -5484,8 +5417,6 @@ watch(
     // Reset base URL based on platform
     if (isMultiProtocolApiKeyPlatform(newPlatform)) {
       apiKeyBaseUrl.value = defaultCNBaseUrl(newPlatform, currentOpenCodeOrCNMode(), apiProtocol.value)
-    } else if (newPlatform === 'canvas') {
-      apiKeyBaseUrl.value = ''
     } else {
       apiKeyBaseUrl.value =
         (newPlatform === 'openai')
@@ -5990,8 +5921,7 @@ const resetForm = () => {
   adaptiveBaseUrls.value = { chat_completions: '', anthropic: '', responses: '' }
   apiKeyBaseUrl.value = 'https://api.anthropic.com'
   apiKeyValue.value = ''
-	canvasVendor.value = 'avi2api'
-	upstreamRequestIdHeader.value = ''
+  upstreamRequestIdHeader.value = ''
   upstreamBillingAutoProbeEnabled.value = true
   upstreamGroupSyncEnabled.value = false
   createSchedulingThresholdOverrideEnabled.value = false
@@ -6503,12 +6433,6 @@ const handleSubmit = async () => {
   if (form.platform === 'gemini' && isOfficialGeminiBaseUrl(apiKeyBaseUrl.value)) {
     credentials.tier_id = geminiTierAIStudio.value
   }
-  // Canvas 平台上游子类型（vendor），未来新增上游时在此追加
-  if (form.platform === 'canvas' && canvasVendor.value) {
-    credentials.vendor = canvasVendor.value
-  }
-
-
   // 多协议 API Key 供应商：账号模式 + 协议 + 对应端点写入凭据；后端按 account_mode 路由
   // 额度/余额探测，按 api_protocol 路由转发端点与格式。注意这些 apikey 平台走本函数的
   // 通用路径（直接 doCreateAccount），不经过 createAccountAndFinish。

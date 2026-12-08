@@ -53,13 +53,13 @@ func TestResolveAccountUpstreamModel_Antigravity(t *testing.T) {
 	require.Equal(t, "claude-sonnet-4-6", got)
 }
 
-func TestResolveAccountUpstreamModel_Antigravity_Unsupported(t *testing.T) {
+func TestResolveAccountUpstreamModel_Antigravity_UnmappedPreservesRequestedModel(t *testing.T) {
 	t.Parallel()
 	account := &Account{
 		Platform: PlatformAntigravity,
 	}
 	got := resolveAccountUpstreamModel(account, "totally-unknown-model")
-	require.Equal(t, "", got, "unsupported model should return empty")
+	require.Equal(t, "totally-unknown-model", got, "mapping misses use the same original model as forwarding")
 }
 
 func TestResolveAccountUpstreamModel_NonAntigravity(t *testing.T) {
@@ -278,7 +278,7 @@ func TestIsUpstreamModelRestrictedByChannel_Allowed(t *testing.T) {
 		"upstream model claude-sonnet-4-6 IS in pricing → allowed")
 }
 
-func TestIsUpstreamModelRestrictedByChannel_UnsupportedModel(t *testing.T) {
+func TestIsUpstreamModelRestrictedByChannel_UnmappedModelRemainsRestricted(t *testing.T) {
 	t.Parallel()
 	ch := Channel{
 		ID:             1,
@@ -293,7 +293,7 @@ func TestIsUpstreamModelRestrictedByChannel_UnsupportedModel(t *testing.T) {
 	svc := &GatewayService{channelService: channelSvc}
 
 	account := &Account{Platform: PlatformAntigravity}
-	// totally-unknown-model 不在 DefaultAntigravityModelMapping 中 → 映射结果为空
-	require.False(t, svc.isUpstreamModelRestrictedByChannel(context.Background(), 10, account, "totally-unknown-model"),
-		"unmappable model → upstream model empty → not restricted (account filter handles this)")
+	// 映射未命中后实际转发原名，仍必须执行渠道的显式定价模型限制。
+	require.True(t, svc.isUpstreamModelRestrictedByChannel(context.Background(), 10, account, "totally-unknown-model"),
+		"unmapped forwarding fallback must not bypass explicit channel model restrictions")
 }

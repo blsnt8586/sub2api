@@ -109,6 +109,19 @@ describe('BulkEditAccountModal', () => {
     )
   })
 
+  it('批量保存错误码且不再提供兼容策略选择', async () => {
+    const wrapper = mountModal({ selectedPlatforms: ['openai'] })
+    await wrapper.get('#bulk-edit-custom-error-codes-enabled').setValue(true)
+    expect(wrapper.find('[data-testid="custom-error-policy"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="user-health-isolation-hint"]').text()).toContain('admin.accounts.userHealthIsolationHint')
+    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(vi.mocked(adminAPI.accounts.bulkUpdate).mock.calls[0]?.[1]?.credentials).toMatchObject({
+      custom_error_codes_enabled: true
+    })
+    wrapper.unmount()
+  })
+
   it('后端拒绝修改同步账号倍率时展示专用错误', async () => {
     vi.mocked(adminAPI.accounts.bulkUpdate).mockRejectedValueOnce({
       status: 409,

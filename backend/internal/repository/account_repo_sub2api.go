@@ -85,7 +85,7 @@ func (r *sub2APIAccountRepository) UpdateProviderLink(ctx context.Context, accou
 			     remote_group_id = NULL, remote_group_name = NULL,
 			     remote_group_multiplier = NULL, remote_group_synced_at = NULL,
 			     sub2api_optimize_group_id = NULL,
-			     extra = COALESCE(extra, '{}'::jsonb) - 'sub2api_optimize_group_ids',
+			     extra = (COALESCE(extra, '{}'::jsonb) - 'sub2api_optimize_group_ids') || CASE WHEN provider_id IS DISTINCT FROM $1 OR provider_api_key_id IS DISTINCT FROM $2 OR remote_group_id IS NOT NULL THEN jsonb_build_object('sub2api_provider_account_binding_generation',md5(random()::text || clock_timestamp()::text)) ELSE '{}'::jsonb END,
 			     updated_at = NOW()
 			 WHERE id = $3 AND deleted_at IS NULL`,
 		providerID, providerAPIKeyID, accountID)
@@ -113,7 +113,7 @@ func (r *sub2APIAccountRepository) ClearProviderLink(ctx context.Context, accoun
 			     proxy_id = NULL, proxy_fallback_origin_id = NULL,
 			     remote_group_id = NULL, remote_group_name = NULL, remote_group_multiplier = NULL, remote_group_synced_at = NULL,
 		     sub2api_optimize_enabled = FALSE, sub2api_optimize_group_id = NULL,
-		     extra = COALESCE(extra, '{}'::jsonb) - 'sub2api_optimize_group_ids',
+		     extra = (COALESCE(extra, '{}'::jsonb) - 'sub2api_optimize_group_ids') || jsonb_build_object('sub2api_provider_account_binding_generation',md5(random()::text || clock_timestamp()::text)),
 		     updated_at = NOW()
 		 WHERE id = $1 AND provider_id = $2 AND deleted_at IS NULL`,
 		accountID, providerID)
@@ -178,7 +178,8 @@ func (r *sub2APIAccountRepository) UpdateRemoteGroupBinding(ctx context.Context,
 	result, err := r.sql.ExecContext(ctx,
 		`UPDATE accounts
 		 SET remote_group_id = $1, remote_group_name = $2, remote_group_multiplier = $3,
-		     remote_group_synced_at = NOW(), updated_at = NOW()
+		     extra = COALESCE(extra,'{}'::jsonb) || CASE WHEN remote_group_id IS DISTINCT FROM $1 THEN jsonb_build_object('sub2api_provider_account_binding_generation',md5(random()::text || clock_timestamp()::text)) ELSE '{}'::jsonb END,
+			     remote_group_synced_at = NOW(), updated_at = NOW()
 		 WHERE id = $4 AND deleted_at IS NULL`,
 		groupID, groupName, multiplier, accountID)
 	if err != nil {
@@ -198,7 +199,8 @@ func (r *sub2APIAccountRepository) UpdateRemoteGroupIdentity(ctx context.Context
 	result, err := r.sql.ExecContext(ctx,
 		`UPDATE accounts
 		 SET remote_group_id = $1, remote_group_name = NULL, remote_group_multiplier = NULL,
-		     remote_group_synced_at = NOW(), updated_at = NOW()
+		     extra = COALESCE(extra,'{}'::jsonb) || CASE WHEN remote_group_id IS DISTINCT FROM $1 THEN jsonb_build_object('sub2api_provider_account_binding_generation',md5(random()::text || clock_timestamp()::text)) ELSE '{}'::jsonb END,
+			     remote_group_synced_at = NOW(), updated_at = NOW()
 		 WHERE id = $2 AND deleted_at IS NULL`,
 		groupID, accountID)
 	if err != nil {
@@ -223,6 +225,7 @@ func (r *sub2APIAccountRepository) ClearRemoteGroupBinding(ctx context.Context, 
 		`UPDATE accounts
 		 SET remote_group_id = NULL, remote_group_name = NULL,
 		     remote_group_multiplier = NULL, remote_group_synced_at = NOW(),
+		     extra = COALESCE(extra,'{}'::jsonb) || CASE WHEN remote_group_id IS NOT NULL THEN jsonb_build_object('sub2api_provider_account_binding_generation',md5(random()::text || clock_timestamp()::text)) ELSE '{}'::jsonb END,
 		     updated_at = NOW()
 		 WHERE id = $1 AND deleted_at IS NULL`,
 		accountID)
@@ -305,17 +308,27 @@ func (r *sub2APIAccountRepository) UpdateSub2APIOptimizeSettingsWithGroupIDs(ctx
 
 // ListByProviderID 获取关联到指定 Provider 的所有 Account（含远端分组信息）
 func (r *sub2APIAccountRepository) ListByProviderID(ctx context.Context, providerID int64) ([]service.Account, error) {
-	rows, err := r.sql.QueryContext(ctx, `
+	return r.listByProviderID(ctx, providerID, false)
+}
+
+func (r *sub2APIAccountRepository) ListByProviderIDForProfit(ctx context.Context, providerID int64) ([]service.Account, error) {
+	return r.listByProviderID(ctx, providerID, true)
+}
+
+func (r *sub2APIAccountRepository) listByProviderID(ctx context.Context, providerID int64, includeDeleted bool) ([]service.Account, error) {
+	query := `
 		SELECT id, name, platform, status, extra,
 		       provider_id, provider_api_key_id, remote_group_id,
 		       remote_group_name, remote_group_multiplier, remote_group_synced_at,
 		       sub2api_optimize_enabled, sub2api_min_multiplier, sub2api_max_multiplier, sub2api_test_model,
 		       sub2api_optimize_group_id
 		  FROM accounts
-		 WHERE provider_id = $1
-		   AND deleted_at IS NULL
-		 ORDER BY id ASC`,
-		providerID)
+		 WHERE provider_id = $1`
+	if !includeDeleted {
+		query += ` AND deleted_at IS NULL`
+	}
+	query += ` ORDER BY id ASC`
+	rows, err := r.sql.QueryContext(ctx, query, providerID)
 	if err != nil {
 		return nil, err
 	}

@@ -140,6 +140,11 @@ export default defineConfig(({ mode }) => {
               return 'vendor-stripe'
             }
 
+            // 三维农场引擎只随场景加载，避免进入首页公共依赖。
+            if (id.includes('/three/')) {
+              return 'vendor-three'
+            }
+
             // 其他小型第三方库合并
             return 'vendor-misc'
           }

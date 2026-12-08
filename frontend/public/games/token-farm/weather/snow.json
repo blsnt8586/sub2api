@@ -1,0 +1,12 @@
+{
+  "provenance": "AI-generated project artwork",
+  "provider": "Gugugaga",
+  "model": "gpt-image-2.6",
+  "quality": "high",
+  "size": "1024x1024",
+  "source": "output/imagegen/farm-snow/source.png",
+  "source_sha256": "af139750d53aa8da7318b6e490962d8cf5d13a4899bad74939a8fd1cc1a1bd28",
+  "prompt": "One isolated winter weather HUD icon for a cozy miniature 3D farming game. One broad softly layered, sculpted, bluish ivory snow cloud, slightly darker slate underside, with three bold separate pale icy blue six-point snow crystals falling beneath. The crystals have short thick rounded arms readable at 32px. Gentle painterly light from the upper left, matte handmade miniature style. Compact balanced silhouette centered in the middle 76 percent of a square. Flat pure magenta #FF00FF background for chroma key, no ground, shadow, glow, text, borders, faces, raindrops, sun or lightning.",
+  "processing": "Magenta key and edge unmixing, centered 192px RGBA WebP",
+  "sha256": "64d77583caea53b0da5038045588623ebd0801e4518eaa024cb54e54d0f103f5"
+}

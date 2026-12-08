@@ -67,10 +67,16 @@ func TestPrepareGrokImageEditSourceLimit(t *testing.T) {
 				require.Equal(t, "application/json", outputType)
 				if format == "json" {
 					require.Len(t, gjson.GetBytes(out, "images").Array(), count-1)
+					require.NotEmpty(t, gjson.GetBytes(out, "image.url").String())
 				} else {
 					require.Len(t, gjson.GetBytes(out, "images").Array(), count)
+					// Multipart conversion uses only images for multiple sources,
+					// avoiding a duplicate first source in the singular field.
+					require.False(t, gjson.GetBytes(out, "image").Exists())
+					for _, image := range gjson.GetBytes(out, "images").Array() {
+						require.NotEmpty(t, image.Get("url").String())
+					}
 				}
-				require.NotEmpty(t, gjson.GetBytes(out, "image.url").String())
 				require.NotEmpty(t, gjson.GetBytes(out, "mask.url").String())
 			})
 		}

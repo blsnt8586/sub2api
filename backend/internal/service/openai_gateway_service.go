@@ -281,7 +281,9 @@ type OpenAIForwardResult struct {
 	// UpstreamTerminalEvent is the normalized terminal event observed on an
 	// upstream Responses WebSocket turn. Empty preserves legacy/non-WS success.
 	UpstreamTerminalEvent string
-	ResponseHeaders       http.Header
+	// UpstreamFailurePayload contains bounded semantic error metadata only.
+	UpstreamFailurePayload []byte
+	ResponseHeaders        http.Header
 	// ResponseBody is populated only for buffered OpenAI video create/status
 	// responses. The handler commits it after task affinity and billing state are stored.
 	ResponseBody        []byte

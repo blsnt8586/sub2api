@@ -64,6 +64,14 @@ func TestOpenAIGatewayService_APIKeyPassthrough_InvalidEncryptedContentPreserves
 
 	_, err := svc.Forward(context.Background(), c, account, []byte(`{"model":"gpt-5.4","store":false,"input":[{"type":"reasoning","encrypted_content":"x"}]}`))
 
+	var failover *UpstreamFailoverError
+	require.ErrorAs(t, err, &failover)
+	require.Equal(t, OpenAIInvalidEncryptedContentReason, failover.Reason)
+	require.Equal(t, 1, failover.MaxAccountSwitches)
+	require.False(t, c.Writer.Written())
+	// The fork tries one alternate account before writing an error. Exercise
+	// the upstream structured envelope separately at its rendering boundary.
+	err = svc.handleErrorResponsePassthrough(context.Background(), svc.httpUpstream.(*httpUpstreamRecorder).resp, c, account, nil, []byte(upstreamBody))
 	require.Error(t, err)
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 
@@ -106,6 +114,14 @@ func TestOpenAIGatewayService_APIKeyPassthrough_InvalidEncryptedContentRedactsUp
 		}
 
 		_, err := svc.Forward(context.Background(), c, account, []byte(`{"model":"gpt-5.4","input":"hi"}`))
+		var failover *UpstreamFailoverError
+		require.ErrorAs(t, err, &failover)
+		require.Equal(t, OpenAIInvalidEncryptedContentReason, failover.Reason)
+		require.False(t, c.Writer.Written())
+		resp := svc.httpUpstream.(*httpUpstreamRecorder).resp
+		responseBody, readErr := io.ReadAll(resp.Body)
+		require.NoError(t, readErr)
+		err = svc.handleErrorResponsePassthrough(context.Background(), resp, c, account, nil, responseBody)
 		require.Error(t, err)
 		require.Equal(t, http.StatusBadRequest, rec.Code)
 		body := rec.Body.String()
@@ -352,6 +368,12 @@ func forwardOpenAIPassthroughErrorForTest(t *testing.T, c *gin.Context, upstream
 		Extra:       map[string]any{"openai_passthrough": true}, Status: StatusActive, Schedulable: true,
 	}
 	_, err := svc.Forward(context.Background(), c, account, []byte(`{"model":"gpt-5.4","input":"hi"}`))
+	if isOpenAIInvalidEncryptedContentHTTPError(upstreamStatus, []byte(upstreamBody)) {
+		var failover *UpstreamFailoverError
+		require.ErrorAs(t, err, &failover)
+		require.False(t, c.Writer.Written())
+		err = svc.handleErrorResponsePassthrough(context.Background(), svc.httpUpstream.(*httpUpstreamRecorder).resp, c, account, nil, []byte(upstreamBody))
+	}
 	require.Error(t, err)
 }
 

@@ -18,10 +18,10 @@ func TestSub2APIAccountRepositoryReturnsNotFoundForStaleWrites(t *testing.T) {
 		expectExec string
 		run        func(*sub2APIAccountRepository) error
 	}{
-		{name: "link", expectExec: "extra = COALESCE\\(extra, '\\{\\}'::jsonb\\) - 'sub2api_optimize_group_ids'", run: func(repo *sub2APIAccountRepository) error {
+		{name: "link", expectExec: "extra = \\(COALESCE\\(extra, '\\{\\}'::jsonb\\) - 'sub2api_optimize_group_ids'\\) \\|\\| CASE", run: func(repo *sub2APIAccountRepository) error {
 			return repo.UpdateProviderLink(context.Background(), 11, 21, 31)
 		}},
-		{name: "unlink", expectExec: "extra = COALESCE\\(extra, '\\{\\}'::jsonb\\) - 'sub2api_optimize_group_ids'", run: func(repo *sub2APIAccountRepository) error {
+		{name: "unlink", expectExec: "extra = \\(COALESCE\\(extra, '\\{\\}'::jsonb\\) - 'sub2api_optimize_group_ids'\\) \\|\\| jsonb_build_object", run: func(repo *sub2APIAccountRepository) error {
 			return repo.ClearProviderLink(context.Background(), 11, 21)
 		}},
 		{name: "remote binding", expectExec: "UPDATE accounts", run: func(repo *sub2APIAccountRepository) error {

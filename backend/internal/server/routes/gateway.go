@@ -398,11 +398,11 @@ func RegisterGatewayRoutes(
 	})
 	// 视频路由（Grok、Canvas canvas 等）——新增视频平台只需修改 gateway_video.go。
 	// compositeTarget 与图片路由一致地挂在根路径别名上，让 composite 分组按 model 解析目标平台。
-	registerVideoRoutes(gateway, r, h, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupModelAllowlist, compositeTarget, requireGroupAnthropic)
+	registerVideoRoutes(gateway, r, h, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupModelAllowlist, rejectConflictingFields, compositeTarget, requireGroupAnthropic)
 
 	// 音频路由（Canvas canvas 等）——新增音频平台只需修改 gateway_audio.go。
-	registerAudioRoutes(gateway, r, h, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupModelAllowlist, compositeTarget, requireGroupAnthropic)
-	registerTaskRoutes(gateway, r, h, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupModelAllowlist, compositeTarget, requireGroupAnthropic)
+	registerAudioRoutes(gateway, r, h, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupModelAllowlist, rejectConflictingFields, compositeTarget, requireGroupAnthropic)
+	registerTaskRoutes(gateway, r, h, bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupModelAllowlist, rejectConflictingFields, compositeTarget, requireGroupAnthropic)
 
 	rootVoiceHandler := func(endpoint string) gin.HandlerFunc {
 		return func(c *gin.Context) {

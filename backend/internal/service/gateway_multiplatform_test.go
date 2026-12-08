@@ -972,7 +972,7 @@ func TestGatewayService_SelectAccountForModelWithPlatform_RoutedFallbackToNormal
 	require.Equal(t, int64(1), acc.ID)
 }
 
-func TestGatewayService_SelectAccountForModelWithPlatform_NoModelSupport(t *testing.T) {
+func TestGatewayService_SelectAccountForModelWithPlatform_MappingMissIsFiltered(t *testing.T) {
 	ctx := context.Background()
 
 	repo := &mockAccountRepoForPlatform{
@@ -1003,7 +1003,6 @@ func TestGatewayService_SelectAccountForModelWithPlatform_NoModelSupport(t *test
 	acc, err := svc.selectAccountForModelWithPlatform(ctx, nil, "", "claude-3-5-sonnet-20241022", nil, PlatformAnthropic)
 	require.Error(t, err)
 	require.Nil(t, acc)
-	require.Contains(t, err.Error(), "supporting model")
 }
 
 func TestGatewayService_SelectAccountForModelWithPlatform_GeminiPreferOAuth(t *testing.T) {
@@ -1034,7 +1033,7 @@ func TestGatewayService_SelectAccountForModelWithPlatform_GeminiPreferOAuth(t *t
 	require.Equal(t, int64(2), acc.ID)
 }
 
-func TestGatewayService_SelectAccountForModelWithPlatform_GeminiAPIKeyModelMappingFilter(t *testing.T) {
+func TestGatewayService_SelectAccountForModelWithPlatform_GeminiAPIKeyMappingMissSkipsToMatchingAccount(t *testing.T) {
 	ctx := context.Background()
 
 	repo := &mockAccountRepoForPlatform{
@@ -1075,10 +1074,13 @@ func TestGatewayService_SelectAccountForModelWithPlatform_GeminiAPIKeyModelMappi
 	acc, err := svc.selectAccountForModelWithPlatform(ctx, nil, "", "gemini-2.5-flash", nil, PlatformGemini)
 	require.NoError(t, err)
 	require.NotNil(t, acc)
-	require.Equal(t, int64(2), acc.ID, "应过滤不支持请求模型的 APIKey 账号")
+	require.Equal(t, int64(2), acc.ID, "映射未命中应跳过高优先级账号，继续选择匹配账号")
 
 	acc, err = svc.selectAccountForModelWithPlatform(ctx, nil, "", "gemini-3-pro-preview", nil, PlatformGemini)
 	require.Error(t, err)
+	require.Nil(t, acc)
+	acc, err = svc.selectAccountForModelWithPlatform(ctx, nil, "", "gemini-3-pro-preview", map[int64]struct{}{1: {}, 2: {}}, PlatformGemini)
+	require.Error(t, err, "all request-local exclusions must still exhaust the candidate pool")
 	require.Nil(t, acc)
 	require.Contains(t, err.Error(), "supporting model")
 }
@@ -1114,7 +1116,7 @@ func TestGatewayService_SelectAccountForModelWithPlatform_StickyInGroup(t *testi
 	require.Equal(t, int64(1), acc.ID)
 }
 
-func TestGatewayService_SelectAccountForModelWithPlatform_StickyModelMismatchFallback(t *testing.T) {
+func TestGatewayService_SelectAccountForModelWithPlatform_StickyMappingMissSelectsAnotherAccount(t *testing.T) {
 	ctx := context.Background()
 
 	repo := &mockAccountRepoForPlatform{
@@ -1146,6 +1148,10 @@ func TestGatewayService_SelectAccountForModelWithPlatform_StickyModelMismatchFal
 	}
 
 	acc, err := svc.selectAccountForModelWithPlatform(ctx, nil, "session-miss", "claude-3-5-sonnet-20241022", nil, PlatformAnthropic)
+	require.NoError(t, err)
+	require.NotNil(t, acc)
+	require.Equal(t, int64(2), acc.ID, "a sticky binding must not bypass model permissions")
+	acc, err = svc.selectAccountForModelWithPlatform(ctx, nil, "session-miss", "claude-3-5-sonnet-20241022", map[int64]struct{}{1: {}}, PlatformAnthropic)
 	require.NoError(t, err)
 	require.NotNil(t, acc)
 	require.Equal(t, int64(2), acc.ID)

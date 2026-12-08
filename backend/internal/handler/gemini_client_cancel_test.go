@@ -17,6 +17,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 )
 
 // clientCancelUpstream 模拟上游尚未响应时客户端断开：Do 期间取消请求 context，
@@ -95,7 +96,8 @@ func (f *geminiClientCancelFixture) serve(t *testing.T, route, path, body string
 	return rec, OpsErrorLogQueueLength()
 }
 
-// 原生入口：上游响应前客户端断开，响应未提交，标记 499；纯客户端取消不落 ops 错误日志。
+// 原生入口：上游响应前客户端断开，响应未提交，标记 499；
+// 开启所有错误会话保存时保留诊断，但不能补写 502 或重新发送上游请求。
 func TestGeminiV1BetaModels_ClientCancelBeforeUpstreamResponseMarks499(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	f := newGeminiClientCancelFixture(t)
@@ -110,7 +112,10 @@ func TestGeminiV1BetaModels_ClientCancelBeforeUpstreamResponseMarks499(t *testin
 	require.Equal(t, int32(1), f.upstream.calls.Load())
 	require.Equal(t, statusClientClosedRequest, rec.Code)
 	require.Zero(t, rec.Body.Len())
-	require.Zero(t, opsQueued)
+	require.EqualValues(t, 1, opsQueued)
+	entry := (<-opsErrorLogQueue).entry
+	require.Equal(t, statusClientClosedRequest, entry.StatusCode)
+	require.Equal(t, "hi", gjson.Get(entry.SessionSnapshot, "request_context.contents.0.parts.0.text").Str)
 }
 
 // Chat Completions 兼容入口（Gemini 分组）：同一场景标记 499，不再补写 502。
@@ -128,5 +133,8 @@ func TestGatewayChatCompletions_GeminiClientCancelBeforeUpstreamResponseMarks499
 	require.Equal(t, int32(1), f.upstream.calls.Load())
 	require.Equal(t, statusClientClosedRequest, rec.Code)
 	require.Zero(t, rec.Body.Len())
-	require.Zero(t, opsQueued)
+	require.EqualValues(t, 1, opsQueued)
+	entry := (<-opsErrorLogQueue).entry
+	require.Equal(t, statusClientClosedRequest, entry.StatusCode)
+	require.Equal(t, "hi", gjson.Get(entry.SessionSnapshot, "request_context.messages.0.content").Str)
 }

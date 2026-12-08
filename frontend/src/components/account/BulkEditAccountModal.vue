@@ -576,6 +576,9 @@
               {{ t('admin.accounts.customErrorCodesWarning') }}
             </p>
           </div>
+          <p class="text-xs text-gray-500 dark:text-gray-400" data-testid="user-health-isolation-hint">
+            {{ t('admin.accounts.userHealthIsolationHint') }}
+          </p>
 
           <!-- Error Code Buttons -->
           <div class="flex flex-wrap gap-2">

@@ -4,9 +4,11 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
@@ -72,33 +74,89 @@ func TestNewAPIProviderIdentity(t *testing.T) {
 }
 
 func TestNewAPIProviderOverviewUsesActualConsumption(t *testing.T) {
+	for _, tc := range []struct {
+		name, quota, usedQuota               string
+		divisor, balance, consumed, credited float64
+	}{
+		{"custom divisor", "1000000", "750000", 2, 1, .75, 1.75},
+		{"wallet screenshot", "10020000", "69980000", 1, 20.04, 139.96, 160},
+		{"empty wallet", "0", "0", 1, 0, 0, 0},
+		{"exhausted wallet", "0", "80000000", 1, 0, 160, 160},
+		{"overdraft", "-500000", "1500000", 1, -1, 3, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var profileRequests int
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/status":
+					_, _ = w.Write([]byte(`{"success":true,"data":{"quota_per_unit":500000}}`))
+				case "/api/user/self":
+					profileRequests++
+					require.Equal(t, "Bearer management-secret", r.Header.Get("Authorization"))
+					_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": map[string]any{"id": 42, "quota": json.Number(tc.quota), "used_quota": json.Number(tc.usedQuota)}})
+				case "/api/user/self/groups":
+					_, _ = w.Write([]byte(`{"success":true,"data":{"default":{"ratio":0.3,"desc":"effective"}}}`))
+				default:
+					t.Errorf("unexpected path %s", r.URL.Path)
+					w.WriteHeader(404)
+				}
+			}))
+			defer server.Close()
+			encrypted := "encrypted:management-secret"
+			p := &ent.Sub2APIProvider{ID: 5, ProviderType: domain.ProviderTypeNewAPI, BaseURL: server.URL, Email: "42", AuthMode: "access_token", AccessTokenEncrypted: &encrypted}
+			client, err := newAuthedSub2APIProviderClient(context.Background(), p, &providerAuthTestRepo{}, sub2api.NewTokenCache(), providerAuthTestEncryptor{})
+			require.NoError(t, err)
+			groups, err := client.GetGroups(context.Background(), "")
+			require.NoError(t, err)
+			before := profileRequests
+			overview, err := collectSub2APIProviderRemoteOverview(context.Background(), p.ID, client, groups, tc.divisor, "test", p.CreatedAt)
+			require.NoError(t, err)
+			require.Equal(t, before+1, profileRequests, "one coherent wallet snapshot per refresh")
+			require.InDelta(t, tc.balance, overview.Balance, 1e-9)
+			require.InDelta(t, tc.consumed, overview.Usage.TotalConsumed, 1e-9)
+			require.InDelta(t, tc.credited, overview.Usage.TotalRecharged, 1e-9, "balance + lifetime consumption, with one currency divisor")
+			require.True(t, overview.Usage.FundingSummaryAvailable)
+			require.Equal(t, "balance_plus_consumed", overview.Usage.FundingSummarySource)
+			require.Nil(t, overview.Usage.FundingSummaryError)
+			require.Zero(t, overview.Usage.OrderRecharged)
+			require.Zero(t, overview.Usage.RedeemRecharged)
+			require.False(t, overview.Usage.DashboardAvailable)
+			require.Equal(t, .3, overview.Groups[0].EffectiveMultiplier)
+		})
+	}
+}
+
+func TestNewAPIProviderCreditedAmountTracksWalletRefresh(t *testing.T) {
+	quota, used := 20.04, 139.96
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/status":
 			_, _ = w.Write([]byte(`{"success":true,"data":{"quota_per_unit":500000}}`))
 		case "/api/user/self":
-			require.Equal(t, "Bearer management-secret", r.Header.Get("Authorization"))
-			_, _ = w.Write([]byte(`{"success":true,"data":{"id":42,"quota":1000000,"used_quota":750000}}`))
-		case "/api/user/self/groups":
-			_, _ = w.Write([]byte(`{"success":true,"data":{"default":{"ratio":0.3,"desc":"effective"}}}`))
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": map[string]any{"id": 42, "quota": quota * 500000, "used_quota": used * 500000}})
 		default:
 			t.Errorf("unexpected path %s", r.URL.Path)
-			w.WriteHeader(404)
+			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
 	defer server.Close()
-	encrypted := "encrypted:management-secret"
-	p := &ent.Sub2APIProvider{ID: 5, ProviderType: domain.ProviderTypeNewAPI, BaseURL: server.URL, Email: "42", AuthMode: "access_token", AccessTokenEncrypted: &encrypted}
-	client, err := newAuthedSub2APIProviderClient(context.Background(), p, &providerAuthTestRepo{}, sub2api.NewTokenCache(), providerAuthTestEncryptor{})
-	require.NoError(t, err)
-	groups, err := client.GetGroups(context.Background(), "")
-	require.NoError(t, err)
-	overview, err := collectSub2APIProviderRemoteOverview(context.Background(), p.ID, client, groups, 2, "test", p.CreatedAt)
-	require.NoError(t, err)
-	require.Equal(t, 1.0, overview.Balance)
-	require.Equal(t, .75, overview.Usage.TotalConsumed)
-	require.Zero(t, overview.Usage.TotalRecharged)
-	require.False(t, overview.Usage.FundingSummaryAvailable)
-	require.False(t, overview.Usage.DashboardAvailable)
-	require.Equal(t, .3, overview.Groups[0].EffectiveMultiplier)
+	client := sub2api.NewClient(server.URL, "42", "")
+	require.NoError(t, client.ConfigureNewAPI("management-secret"))
+	read := func() *Sub2APIProviderRemoteOverview {
+		t.Helper()
+		result, err := collectSub2APIProviderRemoteOverview(context.Background(), 5, client, nil, 1, "control_probe", time.Now())
+		require.NoError(t, err)
+		return result
+	}
+	first := read()
+	require.InDelta(t, 160, first.Usage.TotalRecharged, 1e-9)
+	quota, used = 10.04, 149.96
+	afterConsumption := read()
+	require.InDelta(t, 10.04, afterConsumption.Balance, 1e-9)
+	require.InDelta(t, 149.96, afterConsumption.Usage.TotalConsumed, 1e-9)
+	require.InDelta(t, 160, afterConsumption.Usage.TotalRecharged, 1e-9, "consumption alone does not change lifetime funding")
+	quota = 50.04
+	afterRecharge := read()
+	require.InDelta(t, 200, afterRecharge.Usage.TotalRecharged, 1e-9, "new credit appears on the next ordinary wallet refresh")
+	require.InDelta(t, 160, first.Usage.TotalRecharged, 1e-9, "refresh must not mutate previously cached snapshots")
 }

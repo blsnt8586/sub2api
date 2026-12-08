@@ -92,6 +92,20 @@ func TestForwardOpenAIVideoCreateUsesOfficialProtocol(t *testing.T) {
 	require.JSONEq(t, `{"id":"video_123","status":"queued"}`, recorder.Body.String())
 }
 
+func TestDafeiyangSeedancePreservesVideoGenerationFields(t *testing.T) {
+	const model = "seedance2.0-fast-A"
+	for _, duration := range []string{`"seconds":5`, `"duration":5`} {
+		body := []byte(`{"model":"client-alias","prompt":"waves","resolution":"720p","aspect_ratio":"16:9",` + duration + `}`)
+		c, _ := openAIVideoGinContext(http.MethodPost, "/v1/videos", body)
+		upstream := &openAIVideoUpstreamStub{response: &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"id":"task_1","status":"queued"}`))}}
+		r, err := openAIVideoTestService(upstream).ForwardOpenAIVideo(context.Background(), c, openAIVideoTestAccount(), OpenAIVideoEndpointCreate, "", body, "application/json", model)
+		require.NoError(t, err)
+		require.JSONEq(t, `{"model":"seedance2.0-fast-A","prompt":"waves","seconds":5,"resolution":"720p","aspect_ratio":"16:9"}`, string(upstream.body))
+		require.Equal(t, 5, r.VideoDurationSeconds)
+		require.Equal(t, VideoBillingResolution720P, r.VideoResolution)
+	}
+}
+
 func TestForwardOpenAIVideoCreateNormalizesMultipartProtocol(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	var requestBody bytes.Buffer
@@ -286,4 +300,22 @@ func TestSelectBoundOpenAIVideoAccountForControlRejectsInactiveAccount(t *testin
 
 	require.ErrorIs(t, err, ErrNoAvailableAccounts)
 	require.Nil(t, selection)
+}
+
+func TestMiniMaxH3VideoForwardingAndBillingTier(t *testing.T) {
+	const model = "MiniMax-H3"
+	for _, duration := range []string{`"seconds":"5"`, `"seconds":5`, `"duration":5`} {
+		body := []byte(`{"model":"client-alias","prompt":"waves","resolution":"768P","aspect_ratio":"16:9",` + duration + `}`)
+		c, _ := openAIVideoGinContext(http.MethodPost, "/v1/videos", body)
+		upstream := &openAIVideoUpstreamStub{response: &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"id":"task_1"}`))}}
+		r, err := openAIVideoTestService(upstream).ForwardOpenAIVideo(context.Background(), c, openAIVideoTestAccount(), OpenAIVideoEndpointCreate, "", body, "application/json", model)
+		require.NoError(t, err)
+		require.JSONEq(t, `{"model":"MiniMax-H3","prompt":"waves","seconds":"5","resolution":"768P"}`, string(upstream.body))
+		require.Equal(t, 5, r.VideoDurationSeconds)
+		require.Equal(t, VideoBillingResolution768P, r.VideoResolution)
+	}
+	group := &Group{VideoModelPrices: NormalizeVideoModelPrices(map[string]map[string]float64{model: {"768P": 0.08, "2K": 0.2}})}
+	billing := &BillingService{}
+	require.InDelta(t, 0.40, billing.CalculateVideoCost(model, "768P", 1, 5, group.VideoPriceConfig(), 1).ActualCost, 1e-9)
+	require.InDelta(t, 1.0, billing.CalculateVideoCost(model, "2K", 1, 5, group.VideoPriceConfig(), 1).ActualCost, 1e-9)
 }

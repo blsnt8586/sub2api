@@ -127,8 +127,10 @@ type Client struct {
 	providerID int64
 	tokenCache *TokenCache
 
-	disablePasswordLogin bool
-	onTokenPairUpdated   func(context.Context, TokenPair) error
+	disablePasswordLogin    bool
+	onTokenPairUpdated      func(context.Context, TokenPair) error
+	beforeCredentialRefresh func(context.Context) error
+	afterCredentialRefresh  func(context.Context, error)
 }
 
 // NewClient 创建 Sub2API 客户端
@@ -281,7 +283,11 @@ type RefreshTokenResponse struct {
 
 // Refresh 使用 Refresh Token 轮换新的 Token 对。新版上游会同时返回新的
 // Refresh Token；若兼容实现未返回，则继续保留当前 Refresh Token。
-func (c *Client) Refresh(ctx context.Context) error {
+func (c *Client) Refresh(ctx context.Context) (refreshErr error) {
+	if err := c.beginCredentialRefresh(ctx); err != nil {
+		return err
+	}
+	defer func() { c.endCredentialRefresh(ctx, refreshErr) }()
 	if c.RefreshToken == "" {
 		return fmt.Errorf("refresh token is empty")
 	}
@@ -293,7 +299,7 @@ func (c *Client) Refresh(ctx context.Context) error {
 		return fmt.Errorf("refresh request failed: %w", err)
 	}
 	if resp.Code != 0 {
-		return fmt.Errorf("refresh failed: code=%d, message=%s", resp.Code, resp.Message)
+		return fmt.Errorf("refresh failed: code=%d", resp.Code)
 	}
 	if resp.Data.AccessToken == "" {
 		return fmt.Errorf("refresh response missing access_token")
@@ -356,9 +362,12 @@ type Group struct {
 // remote Sub2API instance for the authenticated Provider account.
 type CurrentUserProfile struct {
 	// TotalConsumed is available when the upstream exposes usage independently of funding.
-	TotalConsumed  *float64 `json:"-"`
-	Balance        float64  `json:"balance"`
-	TotalRecharged float64  `json:"total_recharged"`
+	TotalConsumed *float64 `json:"-"`
+	// FundingSummarySource identifies a complete credited-amount total derived
+	// from this same wallet snapshot, without requiring recharge history.
+	FundingSummarySource string  `json:"-"`
+	Balance              float64 `json:"balance"`
+	TotalRecharged       float64 `json:"total_recharged"`
 }
 
 // CurrentUserBalance is kept as an alias for callers that only need the wallet
@@ -895,6 +904,9 @@ func (c *Client) makeRequest(ctx context.Context, method, path string, body, res
 	}
 
 	if err := classifyHTTPResponseError(resp, respBody); err != nil {
+		if path == "/api/v1/auth/refresh" {
+			return &CredentialRefreshError{StatusCode: resp.StatusCode, Code: safeCredentialRefreshCode(respBody), RetryAfter: refreshRetryAfter(resp.Header, time.Now())}
+		}
 		return err
 	}
 
@@ -903,6 +915,9 @@ func (c *Client) makeRequest(ctx context.Context, method, path string, body, res
 			return newUnexpectedResponseError(resp)
 		}
 		if err := json.Unmarshal(respBody, result); err != nil {
+			if path == "/api/v1/auth/refresh" {
+				return fmt.Errorf("invalid credential refresh response: HTTP %d", resp.StatusCode)
+			}
 			return fmt.Errorf("unmarshal response: %w, body=%s", err, httputil.TruncateBody(respBody, 512))
 		}
 	}
@@ -978,6 +993,8 @@ func (c *Client) authenticate(ctx context.Context, force bool, rejectedAccessTok
 		authClient.tokenCache = c.tokenCache
 		authClient.disablePasswordLogin = c.disablePasswordLogin
 		authClient.onTokenPairUpdated = c.onTokenPairUpdated
+		authClient.beforeCredentialRefresh = c.beforeCredentialRefresh
+		authClient.afterCredentialRefresh = c.afterCredentialRefresh
 		authClient.RefreshToken = cached.RefreshToken
 		if authClient.RefreshToken == "" {
 			authClient.RefreshToken = c.RefreshToken
@@ -1077,6 +1094,9 @@ func (c *Client) doRequestWithAuth(ctx context.Context, method, path string, bod
 	}
 
 	if err := classifyHTTPResponseError(resp, respBody); err != nil {
+		if path == "/api/v1/auth/refresh" {
+			return &CredentialRefreshError{StatusCode: resp.StatusCode, Code: safeCredentialRefreshCode(respBody), RetryAfter: refreshRetryAfter(resp.Header, time.Now())}
+		}
 		return err
 	}
 
@@ -1085,6 +1105,9 @@ func (c *Client) doRequestWithAuth(ctx context.Context, method, path string, bod
 			return newUnexpectedResponseError(resp)
 		}
 		if err := json.Unmarshal(respBody, result); err != nil {
+			if path == "/api/v1/auth/refresh" {
+				return fmt.Errorf("invalid credential refresh response: HTTP %d", resp.StatusCode)
+			}
 			return fmt.Errorf("unmarshal response: %w, body=%s", err, httputil.TruncateBody(respBody, 512))
 		}
 	}

@@ -1,0 +1,1358 @@
+{
+  "date": "2026-11-17",
+  "ownership": "AI-generated for this project using the user-authorized image API",
+  "provider": "https://gugugaga.bbroot.com/v1",
+  "model": "gpt-image-2.6",
+  "mode": "imagegen skill CLI fallback",
+  "source_size": "1024x1024",
+  "quality": "high",
+  "prompts": "crop-illustration-prompts.json",
+  "generator": "frontend/tools/prepare-farm-crop-illustrations.py",
+  "processing": "Edge-connected ivory background removal (RGB distance <=20); preserve enclosed pale details; crop to subject; fit 286px within transparent 320px; Lanczos; WebP quality90 method6",
+  "assets": [
+    {
+      "id": "lettuce",
+      "file": "lettuce.webp",
+      "sha256": "831e3053922f9dd72f8b227c3e5fd7476e9670f053f77eb476e09a41be2170ea",
+      "bytes": 26316,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "lettuce-source.png",
+      "source_sha256": "0d04c7979019037c5c56672d50bdd16832831a276e2540544930f040f36f5c20",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          249.0,
+          237.0
+        ],
+        "source_bounds": [
+          42,
+          97,
+          984,
+          920
+        ],
+        "foreground_fraction": 0.5481
+      }
+    },
+    {
+      "id": "radish",
+      "file": "radish.webp",
+      "sha256": "5582cc6564af62d61f5825416fdb4f01229f956e0ba3669f93b7048fcbf33262",
+      "bytes": 26510,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "radish-source.png",
+      "source_sha256": "dee0b94be707807ca1bf514c9a5ac0f3281a6253dfc25029026cf6b3658379c2",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          254.0,
+          249.0,
+          236.0
+        ],
+        "source_bounds": [
+          24,
+          51,
+          988,
+          973
+        ],
+        "foreground_fraction": 0.4658
+      }
+    },
+    {
+      "id": "potato",
+      "file": "potato.webp",
+      "sha256": "0a32c150c441218ce7b224767269a7018911b4b9f876eca976e772a08b2c81f5",
+      "bytes": 19426,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "potato-source.png",
+      "source_sha256": "83034b0acadce8d8e0aa8db392bdaaaa7b303099402b5008236eab1ebbf5af5c",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          248.0,
+          233.0
+        ],
+        "source_bounds": [
+          46,
+          121,
+          985,
+          886
+        ],
+        "foreground_fraction": 0.457
+      }
+    },
+    {
+      "id": "pea",
+      "file": "pea.webp",
+      "sha256": "d3a5548c2a9c7dc40d3f82c4d6626bd5065c9da3ed67e39e5b789334e85f5a2f",
+      "bytes": 25022,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "pea-source.png",
+      "source_sha256": "1e1796d0203f34b2d305ce40ec35765454fe816979c0f3ebd74106623a2b9e8b",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          250.0,
+          237.0
+        ],
+        "source_bounds": [
+          45,
+          67,
+          979,
+          955
+        ],
+        "foreground_fraction": 0.4291
+      }
+    },
+    {
+      "id": "cucumber",
+      "file": "cucumber.webp",
+      "sha256": "e32a14ea4b0b6464a5acfa2f88285975150335999661bc9106cd9c985e3ce25f",
+      "bytes": 24260,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "cucumber-source.png",
+      "source_sha256": "2f3742ef010deb5f7685a0918f20ac2e8d196790176cbe72e00f9dcf6d079ead",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          249.0,
+          236.0
+        ],
+        "source_bounds": [
+          50,
+          125,
+          981,
+          918
+        ],
+        "foreground_fraction": 0.4278
+      }
+    },
+    {
+      "id": "eggplant",
+      "file": "eggplant.webp",
+      "sha256": "376490ea71e823ab2e5a46269ba7d0fa74849d8371b7126dcb05dd5377eaaa0a",
+      "bytes": 18402,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "eggplant-source.png",
+      "source_sha256": "307bf12ca947f67e595cbd23ddab818d4ca9bb49ed07b65311a79916a8ee408d",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          254.0,
+          250.0,
+          234.0
+        ],
+        "source_bounds": [
+          162,
+          89,
+          831,
+          934
+        ],
+        "foreground_fraction": 0.3168
+      }
+    },
+    {
+      "id": "pepper",
+      "file": "pepper.webp",
+      "sha256": "257b45b228e6ff6ce169640c57f92ddf83f2e2312f436e1457c5d43e12440a48",
+      "bytes": 22558,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "pepper-source.png",
+      "source_sha256": "f6507f50754b9b26ec00a8801548e61d45a7bdd8b252abc6cea46b1b3bb055e8",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          249.0,
+          237.0
+        ],
+        "source_bounds": [
+          60,
+          108,
+          964,
+          915
+        ],
+        "foreground_fraction": 0.4908
+      }
+    },
+    {
+      "id": "broccoli",
+      "file": "broccoli.webp",
+      "sha256": "fa4557e9d73d69a57636202b6392b091bd1cf665666d75b286ef91184ab8aaa1",
+      "bytes": 37116,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "broccoli-source.png",
+      "source_sha256": "4162158d08d680262d0250b048ab84ee61d409297cebd6256131c989e150a4d8",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          254.0,
+          248.0,
+          234.0
+        ],
+        "source_bounds": [
+          72,
+          86,
+          960,
+          950
+        ],
+        "foreground_fraction": 0.4691
+      }
+    },
+    {
+      "id": "daisy",
+      "file": "daisy.webp",
+      "sha256": "92d7a36fc65a1105b3e523d99191a52986e3c27b63cff83c98fafc893c15287c",
+      "bytes": 36014,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "daisy-source.png",
+      "source_sha256": "8ae0ca8877d7a9ea2aeb2665727a4970da45a03f435771a0aacab47c899eba1a",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          249.0,
+          238.0
+        ],
+        "source_bounds": [
+          84,
+          49,
+          954,
+          982
+        ],
+        "foreground_fraction": 0.4912
+      }
+    },
+    {
+      "id": "marigold",
+      "file": "marigold.webp",
+      "sha256": "26a733828e7b515b9a93878a51e15139f7c3b60a00fae69d733b01f58fc0e22f",
+      "bytes": 32128,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "marigold-source.png",
+      "source_sha256": "d95d2544440657f6fc8c34befaf22269b2fe295117642b963155e1cf788a4b77",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          249.0,
+          238.0
+        ],
+        "source_bounds": [
+          69,
+          56,
+          960,
+          966
+        ],
+        "foreground_fraction": 0.4678
+      }
+    },
+    {
+      "id": "cosmos",
+      "file": "cosmos.webp",
+      "sha256": "24b87612d7871108acf93b59a687c4e8cdd5131a6024fa732ce586ac3985f441",
+      "bytes": 37410,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "cosmos-source.png",
+      "source_sha256": "e9208e6e805e1bd15779d177ab752e286d6186e83bccdae030c55fb048abfe17",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          249.0,
+          235.0
+        ],
+        "source_bounds": [
+          56,
+          44,
+          976,
+          967
+        ],
+        "foreground_fraction": 0.4876
+      }
+    },
+    {
+      "id": "hyacinth",
+      "file": "hyacinth.webp",
+      "sha256": "ed1337d3b1afc52c4c6704e84536034b93379a333cdf54a06bfff6e26f825aff",
+      "bytes": 30804,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "hyacinth-source.png",
+      "source_sha256": "d57a59a54b8c916f0135e086fab3e7f40debb8e8bf127527998db1ac96797917",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          249.0,
+          238.0
+        ],
+        "source_bounds": [
+          88,
+          30,
+          932,
+          990
+        ],
+        "foreground_fraction": 0.4928
+      }
+    },
+    {
+      "id": "lily",
+      "file": "lily.webp",
+      "sha256": "7cd390ca54fd9657319ab601d670027012f54ced3092b4b275b859d31977dc3c",
+      "bytes": 30242,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "lily-source.png",
+      "source_sha256": "950dbd3fa4aec57a1b6f31d4096b427bd47545c3c25b1c15020ec59da3fd7f87",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          254.0,
+          249.0,
+          236.0
+        ],
+        "source_bounds": [
+          62,
+          34,
+          976,
+          969
+        ],
+        "foreground_fraction": 0.4949
+      }
+    },
+    {
+      "id": "hydrangea",
+      "file": "hydrangea.webp",
+      "sha256": "dd3fcd7835b697bdcf93ea750bde2efe18d15af609b44c46373b548ce63818ce",
+      "bytes": 33466,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "hydrangea-source.png",
+      "source_sha256": "f4dd83b90bbfddce0389c0eb3c950419fa11b66f6eef8355e38d4392a21749d5",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          254.0,
+          248.0,
+          237.0
+        ],
+        "source_bounds": [
+          41,
+          77,
+          985,
+          947
+        ],
+        "foreground_fraction": 0.5184
+      }
+    },
+    {
+      "id": "peony",
+      "file": "peony.webp",
+      "sha256": "a6288fef41805dc00c6fc8f902f170ce30277d2d43cf09e83e18c1ae3edd3af4",
+      "bytes": 33142,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "peony-source.png",
+      "source_sha256": "4622cdd8b7636d476fdca3a50130e80ecd245b7ccc0754d44b2f608efc2ff926",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          248.0,
+          234.0
+        ],
+        "source_bounds": [
+          31,
+          86,
+          999,
+          963
+        ],
+        "foreground_fraction": 0.5388
+      }
+    },
+    {
+      "id": "dahlia",
+      "file": "dahlia.webp",
+      "sha256": "775e4bac121344009ab61bac35537306e8ef0467ab4dc54efb362a3a76fec696",
+      "bytes": 34184,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "dahlia-source.png",
+      "source_sha256": "f4c1aaa7e6245af896124209f9705fc5fa31c33d93b0f140550164a3e8ffd113",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          247.0,
+          234.0
+        ],
+        "source_bounds": [
+          61,
+          41,
+          968,
+          983
+        ],
+        "foreground_fraction": 0.5538
+      }
+    },
+    {
+      "id": "bokchoy",
+      "file": "bokchoy.webp",
+      "sha256": "8298fda120b42bab1272c741aa80241f24ab2872fd5d6fc2b417aad3ce2b6b47",
+      "bytes": 24614,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "bokchoy-source.png",
+      "source_sha256": "81e61aab932de0a9f9ea3f1ea6f955bfbb00b1cd3a39aeae63ad2e4f25de51a6",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          250.0,
+          235.0
+        ],
+        "source_bounds": [
+          24,
+          67,
+          1011,
+          947
+        ],
+        "foreground_fraction": 0.5516
+      }
+    },
+    {
+      "id": "spinach",
+      "file": "spinach.webp",
+      "sha256": "625a504bc8beaaad574ab51193a626de00aca204547131981b21f09c2738b75c",
+      "bytes": 28158,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "spinach-source.png",
+      "source_sha256": "d3df209feec84a1d22858e6a09ebec0d0a20b9f3fcbf9906081f30fe32d5b5ad",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          249.0,
+          237.0
+        ],
+        "source_bounds": [
+          43,
+          39,
+          994,
+          972
+        ],
+        "foreground_fraction": 0.5219
+      }
+    },
+    {
+      "id": "leek",
+      "file": "leek.webp",
+      "sha256": "13692e739b51439009aeae5d57725d889a8b3c728c8b9bfb2da9074756383057",
+      "bytes": 28744,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "leek-source.png",
+      "source_sha256": "e264ec788822136ee13c7bc04f369e5f8ffbf72858c447cda29975d5d99e8b36",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          249.0,
+          237.0
+        ],
+        "source_bounds": [
+          68,
+          41,
+          990,
+          968
+        ],
+        "foreground_fraction": 0.3137
+      }
+    },
+    {
+      "id": "celery",
+      "file": "celery.webp",
+      "sha256": "99d0374154e5b2ce5d461f73e044435b66605e054e134bd910c2b52c95cea767",
+      "bytes": 26040,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "celery-source.png",
+      "source_sha256": "58c2e2dcef3b0aec284b339d95b86ad95337a4b81e169bbbd00ed986eebbd185",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          249.0,
+          236.0
+        ],
+        "source_bounds": [
+          151,
+          32,
+          964,
+          984
+        ],
+        "foreground_fraction": 0.4236
+      }
+    },
+    {
+      "id": "beet",
+      "file": "beet.webp",
+      "sha256": "1279997ccb381dccb519b0d0d525200ed1b54ae6d5f1e00b8be0a52cea9fc31e",
+      "bytes": 34786,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "beet-source.png",
+      "source_sha256": "9b312c47865987076876e9d8cadf4e5d2ad88e45e9116440b6703eb65f2ce26d",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          247.0,
+          232.0
+        ],
+        "source_bounds": [
+          36,
+          24,
+          999,
+          984
+        ],
+        "foreground_fraction": 0.6096
+      }
+    },
+    {
+      "id": "garlic",
+      "file": "garlic.webp",
+      "sha256": "58f148af45891a5054d930dab1b0edbb9ba3c0479ebd2ea81c6d853a68c179f2",
+      "bytes": 20448,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "garlic-source.png",
+      "source_sha256": "5608296296c9a3c97a1bee2de9d3989faef9613bec6b1f6a7f7bce6e430fd9c1",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          254.0,
+          250.0,
+          237.0
+        ],
+        "source_bounds": [
+          54,
+          93,
+          970,
+          898
+        ],
+        "foreground_fraction": 0.4575
+      }
+    },
+    {
+      "id": "onion",
+      "file": "onion.webp",
+      "sha256": "d07cdfbdb0a0079efaf71fa43db6efafbe9eaa1a9334be550eba727f31cb6462",
+      "bytes": 25600,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "onion-source.png",
+      "source_sha256": "72d2f1dc35dc2ad473b7c1ebb0549009819b35122e944c7f7cee478870564db8",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          247.0,
+          236.0
+        ],
+        "source_bounds": [
+          56,
+          60,
+          965,
+          935
+        ],
+        "foreground_fraction": 0.4998
+      }
+    },
+    {
+      "id": "bean",
+      "file": "bean.webp",
+      "sha256": "bdde753a582a8155903d9a9238f629fffffdb92ebcfbde110ae5960ebc373279",
+      "bytes": 24436,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "bean-source.png",
+      "source_sha256": "5c07ccb989e4520fdaa4f63a3c5dc6baa80e5f507de677e4f05e9d5088744c30",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          254.0,
+          250.0,
+          236.0
+        ],
+        "source_bounds": [
+          96,
+          49,
+          929,
+          953
+        ],
+        "foreground_fraction": 0.2735
+      }
+    },
+    {
+      "id": "okra",
+      "file": "okra.webp",
+      "sha256": "ae99ae97e2fec1609594503bb7e430f4eea998758e7034c6bcca93e53675c085",
+      "bytes": 24470,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "okra-source.png",
+      "source_sha256": "3017ad1efc92a7bd47a409ff61d38902da5c6994d0d0ef99e7b5f9d5f44c388a",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          249.0,
+          236.0
+        ],
+        "source_bounds": [
+          45,
+          130,
+          995,
+          895
+        ],
+        "foreground_fraction": 0.3848
+      }
+    },
+    {
+      "id": "zucchini",
+      "file": "zucchini.webp",
+      "sha256": "c016a884d5c32483a7111fbe2409e1a04dcea70f7bff5717a4a1a12c630e4740",
+      "bytes": 26710,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "zucchini-source.png",
+      "source_sha256": "23da78f7bf73cb0a62eb2029c7e2961753fe5d048fab4be3f7443b786748f1ad",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          254.0,
+          250.0,
+          237.0
+        ],
+        "source_bounds": [
+          46,
+          108,
+          992,
+          909
+        ],
+        "foreground_fraction": 0.4636
+      }
+    },
+    {
+      "id": "sweetpotato",
+      "file": "sweetpotato.webp",
+      "sha256": "4e32da7a25521bc2a801d5f2c750f9e7c2153eefe0387d4c46dd98224ccce611",
+      "bytes": 21750,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "sweetpotato-source.png",
+      "source_sha256": "74c7bade04ed6aeb798c45907a598280acfaa9cb2021725c35ee75f4047f1b08",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          248.0,
+          237.0
+        ],
+        "source_bounds": [
+          29,
+          124,
+          995,
+          869
+        ],
+        "foreground_fraction": 0.4618
+      }
+    },
+    {
+      "id": "cauliflower",
+      "file": "cauliflower.webp",
+      "sha256": "b930d93a8b9ac68d916af4e196ce827cf6b6598de0bde344a63326f10fe3aad8",
+      "bytes": 30926,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "cauliflower-source.png",
+      "source_sha256": "5a94abfa755929764d26a0fded2eed000e63df94a1d1d8935ad7c9d891757127",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          254.0,
+          249.0,
+          236.0
+        ],
+        "source_bounds": [
+          32,
+          67,
+          992,
+          971
+        ],
+        "foreground_fraction": 0.6104
+      }
+    },
+    {
+      "id": "asparagus",
+      "file": "asparagus.webp",
+      "sha256": "1c46aa914e80db822fe773de08050ad06f40692d89071b6329bd3ff0f0ebe0da",
+      "bytes": 24744,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "asparagus-source.png",
+      "source_sha256": "8e3b0fb51f26438f664d2f6240b2150893b88bdb82ae464f71f0dfe169e5fa55",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          249.0,
+          237.0
+        ],
+        "source_bounds": [
+          232,
+          31,
+          791,
+          992
+        ],
+        "foreground_fraction": 0.369
+      }
+    },
+    {
+      "id": "artichoke",
+      "file": "artichoke.webp",
+      "sha256": "3953159ae6c32d928a45bf9236760a7a5f797af9e4450d6dbc3f9c4520f4b7e3",
+      "bytes": 33570,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "artichoke-source.png",
+      "source_sha256": "e2e298cfc7354e157feb44fb3abc3bb998a0a5999fc62f65290bf098b64a7a7d",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          254.0,
+          248.0,
+          232.0
+        ],
+        "source_bounds": [
+          68,
+          121,
+          960,
+          926
+        ],
+        "foreground_fraction": 0.4866
+      }
+    },
+    {
+      "id": "blueberry",
+      "file": "blueberry.webp",
+      "sha256": "65158246e913f9358e1232c90453b34b155e1a25ed60bdecbedf8bd1e169fbd4",
+      "bytes": 28732,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "blueberry-source.png",
+      "source_sha256": "dd59485a4f85558e7a17d607286b2ec8a1ce4fd8ac9a646776dfd13206c9e787",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          254.0,
+          250.0,
+          238.0
+        ],
+        "source_bounds": [
+          84,
+          125,
+          935,
+          888
+        ],
+        "foreground_fraction": 0.4422
+      }
+    },
+    {
+      "id": "raspberry",
+      "file": "raspberry.webp",
+      "sha256": "764569c9288919d606da1c54a0e9de293983fea8ded4d3440d7dabe2c39c159e",
+      "bytes": 32018,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "raspberry-source.png",
+      "source_sha256": "6e5f92c0d7cae9429b85ce3bfb1e89fb99a215e2a2dd3f814bdc64f9d85a2bf5",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          250.0,
+          237.0
+        ],
+        "source_bounds": [
+          71,
+          127,
+          953,
+          887
+        ],
+        "foreground_fraction": 0.4546
+      }
+    },
+    {
+      "id": "honeydew",
+      "file": "honeydew.webp",
+      "sha256": "48ea135751703dfd8709b887f1c2c846764f9a74e8885385607a9e4ea0a3a53b",
+      "bytes": 23754,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "honeydew-source.png",
+      "source_sha256": "6f0a108a137968e01c7e833038924409245046beece52d8ace6408d699bb981f",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          250.0,
+          237.0
+        ],
+        "source_bounds": [
+          61,
+          31,
+          974,
+          964
+        ],
+        "foreground_fraction": 0.542
+      }
+    },
+    {
+      "id": "grape",
+      "file": "grape.webp",
+      "sha256": "550aab98d82338464fe2eebccc346c126a26279c51396c7b038dba8fc8a9c339",
+      "bytes": 23676,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "grape-source.png",
+      "source_sha256": "fa408a054adf6ee76870623f6a1c831f889cfbaa250604d25ec4a715fcada111",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          254.0,
+          250.0,
+          237.0
+        ],
+        "source_bounds": [
+          173,
+          39,
+          879,
+          982
+        ],
+        "foreground_fraction": 0.3909
+      }
+    },
+    {
+      "id": "cantaloupe",
+      "file": "cantaloupe.webp",
+      "sha256": "de7cb156f95b82f770297a58d3175ae40c16813731b9b151c7e9a3e6309a31db",
+      "bytes": 29702,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "cantaloupe-source.png",
+      "source_sha256": "189187f49b1e7988edf844cece4eb56d44eb94d72cc8e2cf97c1e28bce58a734",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          249.0,
+          236.0
+        ],
+        "source_bounds": [
+          93,
+          98,
+          943,
+          889
+        ],
+        "foreground_fraction": 0.4189
+      }
+    },
+    {
+      "id": "cranberry",
+      "file": "cranberry.webp",
+      "sha256": "f0ce8085c86629c570d3ff8e58862ca9c1d772aa7651c8af3e00179cf7cadd0b",
+      "bytes": 26596,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "cranberry-source.png",
+      "source_sha256": "b449ed2120b972c7bf6d2aa511c95fd0108bfb557f098e4cd4d72072ac158066",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          247.0,
+          234.0
+        ],
+        "source_bounds": [
+          84,
+          77,
+          951,
+          933
+        ],
+        "foreground_fraction": 0.4359
+      }
+    },
+    {
+      "id": "pineapple",
+      "file": "pineapple.webp",
+      "sha256": "c6af65c2d4723c0d27072e2a68c0d88ad2a1a238e3607a26ed850581ffd08dfd",
+      "bytes": 30236,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "pineapple-source.png",
+      "source_sha256": "9a9b7447614047e37ce89dcc58f69c5698e56e0b484c90d3abfebadf2f73bfeb",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          250.0,
+          239.0
+        ],
+        "source_bounds": [
+          205,
+          23,
+          840,
+          997
+        ],
+        "foreground_fraction": 0.3996
+      }
+    },
+    {
+      "id": "passionfruit",
+      "file": "passionfruit.webp",
+      "sha256": "c394e91cf0cd1c616016b95497075c78f382488abb315fef1f22d0ffbc5c9af0",
+      "bytes": 31308,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "passionfruit-source.png",
+      "source_sha256": "7591143988be08d3dbeceb9505941f47eb6e68f996a377741f9ec8928c568741",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          248.0,
+          236.0
+        ],
+        "source_bounds": [
+          66,
+          81,
+          998,
+          904
+        ],
+        "foreground_fraction": 0.5273
+      }
+    },
+    {
+      "id": "kiwi",
+      "file": "kiwi.webp",
+      "sha256": "b3cd1b06127a7c893da0de0015b8dd17b7be830dca79f523023eff45f479d615",
+      "bytes": 28472,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "kiwi-source.png",
+      "source_sha256": "7bfaf3ce1f3747b5a024c3d73a6e6b751373254f3e4899bd826c6434d8e53f73",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          249.0,
+          236.0
+        ],
+        "source_bounds": [
+          55,
+          107,
+          968,
+          909
+        ],
+        "foreground_fraction": 0.4811
+      }
+    },
+    {
+      "id": "dragonfruit",
+      "file": "dragonfruit.webp",
+      "sha256": "d030a46ada8a975691a9e23f62a1502d13eed1b0a7b2cc1c7a4fbe6df679b2bb",
+      "bytes": 30124,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "dragonfruit-source.png",
+      "source_sha256": "f7941b224d86fb88ab381c71787afd99ce73eeb25543a992c999c1486658c40b",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          250.0,
+          237.0
+        ],
+        "source_bounds": [
+          51,
+          31,
+          977,
+          972
+        ],
+        "foreground_fraction": 0.4972
+      }
+    },
+    {
+      "id": "poppy",
+      "file": "poppy.webp",
+      "sha256": "811d0d2f31eeb42b4817c254acddbeb8258215cf62c2998993a3599a2201e98c",
+      "bytes": 28778,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "poppy-source.png",
+      "source_sha256": "4dda3ff066ca4023b46860a0a7d9f4c4d032106c3daa43a64ebbf08aedee31b6",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          248.0,
+          236.0
+        ],
+        "source_bounds": [
+          85,
+          39,
+          940,
+          981
+        ],
+        "foreground_fraction": 0.4529
+      }
+    },
+    {
+      "id": "daffodil",
+      "file": "daffodil.webp",
+      "sha256": "4e8dd93f47223914ab4c952a61d03cad591299a2c967b1c23945ac506e831f13",
+      "bytes": 21978,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "daffodil-source.png",
+      "source_sha256": "c7008f9a46b63ca0cb1a55a325e5571af5364a6499548757c33baabc7b672fe1",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          254.0,
+          250.0,
+          236.0
+        ],
+        "source_bounds": [
+          133,
+          25,
+          892,
+          990
+        ],
+        "foreground_fraction": 0.3649
+      }
+    },
+    {
+      "id": "carnation",
+      "file": "carnation.webp",
+      "sha256": "5f49204cac2962c160ae8b0a6d68b8ce0f5987a571146071053e202eb3c6534e",
+      "bytes": 31896,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "carnation-source.png",
+      "source_sha256": "7e4d5a6841416bc1b0aa308b96e3b1d9b5dab9d168e60e0bb6f6d08e12785ec1",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          249.0,
+          234.0
+        ],
+        "source_bounds": [
+          95,
+          44,
+          942,
+          982
+        ],
+        "foreground_fraction": 0.4055
+      }
+    },
+    {
+      "id": "gerbera",
+      "file": "gerbera.webp",
+      "sha256": "7694b8b89e72ad7e2c3187899804b0750d58ea8578ea737e2e71567abcc0725c",
+      "bytes": 33822,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "gerbera-source.png",
+      "source_sha256": "8e8c60c644e7078450026f3fc1fba754ac1aa7657252c4ab92d41befe6ef7422",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          248.0,
+          236.0
+        ],
+        "source_bounds": [
+          34,
+          41,
+          996,
+          984
+        ],
+        "foreground_fraction": 0.5843
+      }
+    },
+    {
+      "id": "iris",
+      "file": "iris.webp",
+      "sha256": "1ab18f2ab9794a89c9425bed15e1b8764d713b7cf1127596dada154e89973c0c",
+      "bytes": 28210,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "iris-source.png",
+      "source_sha256": "471a778f0bbf8f86b929c28b6fb8b96c1e3e201ced33ca9665b20f5fa2990a81",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          249.0,
+          235.0
+        ],
+        "source_bounds": [
+          110,
+          40,
+          939,
+          997
+        ],
+        "foreground_fraction": 0.4074
+      }
+    },
+    {
+      "id": "orchid",
+      "file": "orchid.webp",
+      "sha256": "58c30e59e5e849a3aa0ae781bff9d9ac0c8c74f6e86409eec2370562bc7cea69",
+      "bytes": 27888,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "orchid-source.png",
+      "source_sha256": "d753ac08473c17f774d3b361b6e72db49dda8f7e0fe816c98aa8df373b18d352",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          254.0,
+          250.0,
+          238.0
+        ],
+        "source_bounds": [
+          69,
+          44,
+          962,
+          981
+        ],
+        "foreground_fraction": 0.4651
+      }
+    },
+    {
+      "id": "hibiscus",
+      "file": "hibiscus.webp",
+      "sha256": "f503da896d31661953633bd97791ffb5a34dda05583de9fe0ad09f909a9982d9",
+      "bytes": 32600,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "hibiscus-source.png",
+      "source_sha256": "95533efb83914d0bb41dc92c7c97d102609e565dfdfd3efc97776592db053537",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          253.0,
+          249.0,
+          237.0
+        ],
+        "source_bounds": [
+          35,
+          58,
+          987,
+          968
+        ],
+        "foreground_fraction": 0.5467
+      }
+    },
+    {
+      "id": "lisianthus",
+      "file": "lisianthus.webp",
+      "sha256": "cb37d501c3084f934f5af6f8c0c7835212f2c09bc85da0d6b73709bf1a127938",
+      "bytes": 31490,
+      "source": "AI-generated botanical inventory illustration",
+      "source_file": "lisianthus-source.png",
+      "source_sha256": "a82951584f26a2ad113d696f0e0325400c816e057ca22710bc2d2e5372008ef0",
+      "model": "gpt-image-2.6",
+      "size": [
+        320,
+        320
+      ],
+      "matte": {
+        "background_rgb": [
+          254.0,
+          250.0,
+          237.0
+        ],
+        "source_bounds": [
+          71,
+          53,
+          938,
+          982
+        ],
+        "foreground_fraction": 0.4921
+      }
+    }
+  ]
+}

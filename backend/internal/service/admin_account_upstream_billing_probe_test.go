@@ -216,7 +216,7 @@ func TestUpdateAccountPreservesProbeOwnershipWhenErrorStatusIsResubmitted(t *tes
 }
 
 func TestUpdateAccountDoesNotRewriteProbeOwnedErrorStatus(t *testing.T) {
-	for _, requestedStatus := range []string{"active", "inactive", StatusError} {
+	for _, requestedStatus := range []string{"active", StatusError} {
 		t.Run(requestedStatus, func(t *testing.T) {
 			accountID := int64(158)
 			repo := &upstreamBillingProbeAccountRepo{accounts: map[int64]*Account{
@@ -297,7 +297,7 @@ func TestUpdateAccountDoesNotReleaseProbeOwnershipWhenActiveBecomesError(t *test
 	require.Equal(t, true, updated.Extra[Sub2APIProbeManagedAccountStatusExtraKey])
 }
 
-func TestSetAccountSchedulableDoesNotReleaseProbeOwnershipForErrorAccount(t *testing.T) {
+func TestSetAccountSchedulableReleasesProbeOwnershipForErrorAccount(t *testing.T) {
 	accountID := int64(157)
 	repo := &upstreamBillingProbeAccountRepo{accounts: map[int64]*Account{
 		accountID: {
@@ -316,8 +316,8 @@ func TestSetAccountSchedulableDoesNotReleaseProbeOwnershipForErrorAccount(t *tes
 	_, err := (&adminServiceImpl{accountRepo: repo}).SetAccountSchedulable(context.Background(), accountID, false)
 
 	require.NoError(t, err)
-	require.Equal(t, true, repo.accounts[accountID].Extra[Sub2APIProbeManagedAccountStatusExtraKey])
-	require.Equal(t, "probe-generation", repo.accounts[accountID].Extra[Sub2APIAdminAccountStateGenerationExtraKey])
+	require.Equal(t, false, repo.accounts[accountID].Extra[Sub2APIProbeManagedAccountStatusExtraKey])
+	require.NotEqual(t, "probe-generation", repo.accounts[accountID].Extra[Sub2APIAdminAccountStateGenerationExtraKey])
 }
 
 func TestAdminProbeOwnershipReleaseRules(t *testing.T) {
@@ -328,12 +328,12 @@ func TestAdminProbeOwnershipReleaseRules(t *testing.T) {
 	require.True(t, shouldReleaseAdminProbeOwnershipOnStatusChange(activeSchedulable, "inactive"))
 	require.False(t, shouldReleaseAdminProbeOwnershipOnStatusChange(activeSchedulable, StatusActive))
 	require.False(t, shouldReleaseAdminProbeOwnershipOnStatusChange(activeSchedulable, StatusError))
-	require.False(t, shouldReleaseAdminProbeOwnershipOnStatusChange(errorAccount, "inactive"))
+	require.True(t, shouldReleaseAdminProbeOwnershipOnStatusChange(errorAccount, "inactive"))
 	require.False(t, shouldReleaseAdminProbeOwnershipOnStatusChange(errorAccount, StatusError))
 
 	require.True(t, shouldReleaseAdminProbeOwnershipOnSchedulableChange(activeSchedulable, false))
-	require.False(t, shouldReleaseAdminProbeOwnershipOnSchedulableChange(activeStopped, false))
-	require.False(t, shouldReleaseAdminProbeOwnershipOnSchedulableChange(errorAccount, false))
+	require.True(t, shouldReleaseAdminProbeOwnershipOnSchedulableChange(activeStopped, false))
+	require.True(t, shouldReleaseAdminProbeOwnershipOnSchedulableChange(errorAccount, false))
 }
 
 func TestUpdateAccountPreservesGrokBillingSnapshotForUnrelatedEdit(t *testing.T) {

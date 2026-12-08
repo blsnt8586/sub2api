@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/antigravity"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/gemini"
@@ -375,7 +376,16 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		return
 	}
 
+	if action == "generateContent" && apiKey.Group != nil && apiKey.Group.RequireStream {
+		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalPolicyDenied)
+		googleError(c, http.StatusBadRequest, "This group only accepts streaming requests. Use streamGenerateContent.")
+		return
+	}
 	stream := action == "streamGenerateContent"
+	trackProviderHealth := action == "generateContent" || stream
+	if trackProviderHealth {
+		c.Request = c.Request.WithContext(service.WithProviderRequestHealth(c.Request.Context()))
+	}
 	reqLog = reqLog.With(zap.String("model", modelName), zap.String("action", action), zap.Bool("stream", stream))
 
 	body, err := pkghttputil.ReadRequestBodyWithPrealloc(c.Request)
@@ -733,7 +743,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 				googleError(c, http.StatusServiceUnavailable, geminiCachedContentUnavailableMessage)
 				return
 			}
-			if fs.RecordProfitVeto(account.ID) == FailoverExhausted {
+			if fs.RecordProfitVeto(account.ID) == FailoverExhausted && !service.UsesProviderAccountFailover(c.Request.Context(), account) {
 				reqLog.Warn("gemini.profit_veto_attempts_exhausted", zap.Int("profit_veto_count", fs.ProfitVetoCount()))
 				markOpsRoutingCapacityLimited(c)
 				googleError(c, http.StatusServiceUnavailable, profitVetoExhaustedMessage)
@@ -754,6 +764,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		accountReleaseFunc = wrapReleaseOnDone(c.Request.Context(), accountReleaseFunc)
 
 		// 5) forward (根据平台分流)
+		providerHealthStart := time.Now()
 		var result *service.ForwardResult
 		requestCtx := c.Request.Context()
 		if fs.SwitchCount > 0 {
@@ -774,6 +785,9 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 			)
 		} else {
 			result, err = h.geminiCompatService.ForwardNative(requestCtx, c, account, modelName, action, stream, body)
+		}
+		if trackProviderHealth {
+			h.gatewayService.ObserveProviderRequestHealth(requestCtx, c, account, apiKey.GroupID, sessionKey, providerHealthStart, result, err)
 		}
 		if accountReleaseFunc != nil {
 			accountReleaseFunc()
@@ -920,6 +934,16 @@ func (h *GatewayHandler) handleGeminiFailoverExhausted(c *gin.Context, failoverE
 			googleErrorWithType(c, respCode, "", "", msg)
 			return
 		}
+	}
+
+	if failoverErr.Reason == service.UpstreamModelUnavailableReason {
+		message := service.SanitizeUpstreamErrorMessage(service.ExtractUpstreamErrorMessage(responseBody))
+		if message == "" {
+			message = "The requested model is unavailable on all eligible upstream accounts"
+		}
+		service.SetOpsUpstreamError(c, statusCode, message, "")
+		googleErrorWithType(c, http.StatusNotFound, "model_not_found", "model_not_found", message)
+		return
 	}
 
 	// 记录原始上游状态码，以便 ops 错误日志捕获真实的上游错误

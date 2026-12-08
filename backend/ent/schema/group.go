@@ -280,6 +280,13 @@ func (Group) Fields() []ent.Field {
 		field.Bool("allow_live").
 			Default(false).
 			Comment("是否允许此 OpenAI 分组访问 Live 接口"),
+		field.String("anthropic_cache_ttl").
+			MaxLen(2).
+			Default("").
+			Comment("Anthropic 出站缓存 TTL：空字符串不覆写，5m 或 1h"),
+		field.Bool("require_stream").
+			Default(false).
+			Comment("分组生成接口仅允许流式请求"),
 		field.Bool("force_openai_fast").
 			Default(false).
 			Comment("是否强制此 OpenAI/Composite 分组请求使用 service_tier=priority"),

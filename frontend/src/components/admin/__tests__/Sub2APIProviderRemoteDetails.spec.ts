@@ -7,7 +7,7 @@ import Sub2APIProviderRemoteDetails from '../Sub2APIProviderRemoteDetails.vue'
 
 function overview(): Sub2APIProviderRemoteOverview {
   return {
-    provider_id: 18, available: true, balance: 12.3,
+    provider_id: 18, available: true, remote_today_available: true, balance: 12.3,
     rate_overrides_available: true, sampled_at: '2026-11-03T08:00:00Z', source: 'manual',
     last_attempted_at: '2026-11-03T08:00:00Z', last_attempt_source: 'manual',
     groups: [
@@ -23,7 +23,7 @@ function overview(): Sub2APIProviderRemoteOverview {
       accounts: [{
         account_id: 396, account_name: '乔然 AI', revenue: 100, remote_cost: 0, estimated_cost: 50, gross_profit: 50, gross_margin: 0.5,
         today_revenue: 10, today_remote_cost: 0, today_estimated_cost: 12, today_gross_profit: -2, today_gross_margin: -0.2,
-        remote_cost_available: false, estimated_cost_available: true, cost_source: 'local_request_logs',
+        remote_cost_available: false, estimated_cost_available: true, today_estimated_cost_available: true, cost_source: 'local_request_logs',
       }],
     },
   }
@@ -65,12 +65,33 @@ describe('Sub2APIProviderRemoteDetails', () => {
   it('keeps unknown cost distinct from zero while preserving known revenue', () => {
     const data = overview()
     data.profit!.available = false
+    data.profit!.month_profit_available = false
+    data.profit!.cumulative_profit_available = false
+    data.profit!.accounts[0]!.today_estimated_cost_available = false
     data.profit!.accounts[0]!.estimated_cost_available = false
     const wrapper = render(data)
     expect(wrapper.text()).toContain('利润汇总暂不可用')
     expect(wrapper.findAll('tbody td').map(cell => cell.text())).toEqual(['$10.00', '—', '—', '—'])
-    expect(wrapper.get('tbody').text()).toContain('缺少上游倍率')
+    expect(wrapper.get('tbody').text()).toContain('请求成本数据不完整')
     expect(wrapper.text()).not.toContain('$50.00')
+  })
+
+  it('keeps month and cumulative profit visible when today alone is unavailable', () => {
+    const data = overview()
+    data.profit!.available = false
+    const wrapper = render(data)
+    expect(wrapper.text()).toContain('$20.00')
+    expect(wrapper.text()).toContain('$50.00')
+  })
+
+  it('shows valid today account costs even when historical costs are incomplete', async () => {
+    const data = overview()
+    data.profit!.cumulative_profit_available = false
+    data.profit!.accounts[0]!.estimated_cost_available = false
+    const wrapper = render(data)
+    expect(wrapper.findAll('tbody td').map(cell => cell.text())).toEqual(['$10.00', '$12.00', '$-2.00', '-20.0%'])
+    await wrapper.findAll('button').find(button => button.text() === '累计')!.trigger('click')
+    expect(wrapper.findAll('tbody td').map(cell => cell.text())).toEqual(['$100.00', '—', '—', '—'])
   })
 
   it('filters groups by platform and description and keeps multiplier precision', async () => {

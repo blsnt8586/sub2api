@@ -169,6 +169,10 @@ func (s *antigravityCompatStreamSession) finish() (*antigravityStreamResult, err
 	mergeAntigravityCompatUsage(s.usage, usage)
 	s.consumeClaudeEvents(finalEvents)
 	if !s.hasMeaningfulData() && !s.writer.Disconnected() {
+		if s.usage.hasObservedTokens() {
+			s.adapter.WriteError(s.writer, "empty_stream")
+			return s.result(false), &upstreamStreamReadError{cause: errors.New("Antigravity stream ended after usage without content")}
+		}
 		if s.preContentKeepaliveSent {
 			s.adapter.WriteError(s.writer, "empty_stream")
 			return s.result(false), newAntigravityCompatCommittedNoContentError("empty Antigravity compatibility stream after keepalive")
@@ -381,6 +385,7 @@ func (s *AntigravityGatewayService) handleAntigravityCompatStreamWithTiming(
 		}
 		return nil, antigravityCompatEmptyStreamError()
 	}
+	var modelGuard geminiModelStreamGuard
 
 	for {
 		select {
@@ -401,8 +406,20 @@ func (s *AntigravityGatewayService) handleAntigravityCompatStreamWithTiming(
 				return s.handleAntigravityCompatReadError(c, session, event.err, maxLineSize, prefix)
 			}
 			resetAntigravityCompatTimer(timeoutTimer, timeout)
-			s.observeAntigravityGeminiSSELine(c, event.line)
-			session.consume(event.line)
+			line, ready, failure := modelGuard.observeLine(c, event.line)
+			if failure != nil {
+				var failover *UpstreamFailoverError
+				if !errors.As(failure, &failover) {
+					writeAntigravityCompatStreamError(c, adapter, writer, "upstream_model_unavailable")
+				}
+				mergeObservedGeminiModelUsage(session.usage, &modelGuard.usage)
+				return session.result(writer.Disconnected()), failure
+			}
+			if !ready {
+				continue
+			}
+			s.observeAntigravityGeminiSSELine(c, line)
+			session.consume(line)
 
 		case <-timeoutCh:
 			if writer.Disconnected() {
@@ -436,6 +453,11 @@ func (s *AntigravityGatewayService) handleAntigravityCompatStreamWithTiming(
 }
 
 func handleAntigravityCompatEmptyStream(c *gin.Context, session *antigravityCompatStreamSession) (*antigravityStreamResult, error) {
+	result := session.collectResult(false)
+	if result.usage.hasObservedTokens() {
+		writeAntigravityCompatStreamError(c, session.adapter, session.writer, "empty_stream")
+		return result, &upstreamStreamReadError{cause: errors.New("Antigravity stream ended after usage without content")}
+	}
 	if session.preContentKeepaliveSent {
 		writeAntigravityCompatStreamError(c, session.adapter, session.writer, "empty_stream")
 		return session.collectResult(false), newAntigravityCompatCommittedNoContentError("empty Antigravity compatibility stream after keepalive")
@@ -480,6 +502,8 @@ func (s *AntigravityGatewayService) startAntigravityCompatScanner(
 		}
 		if err := scanner.Err(); err != nil {
 			send(antigravityCompatScanEvent{err: err})
+		} else {
+			send(antigravityCompatScanEvent{line: ""}) // Flush a final event without a trailing separator.
 		}
 	}()
 	return events, func() { close(done) }, maxLineSize, queueBudget

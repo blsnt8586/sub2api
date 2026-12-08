@@ -343,6 +343,21 @@ func (h *Sub2APIProviderHandler) HealthOverview(c *gin.Context) {
 	response.Success(c, overviews)
 }
 
+func (h *Sub2APIProviderHandler) QualityOverview(c *gin.Context) {
+	accounts, accountsOK := parseProviderHealthOverviewIDs(c.Query("account_ids"))
+	providers, providersOK := parseProviderHealthOverviewIDs(c.Query("provider_ids"))
+	if !accountsOK || !providersOK {
+		response.BadRequest(c, "each ID list must contain at most 100 unique positive integers")
+		return
+	}
+	snapshot, err := h.probeService.AdminQuality(c.Request.Context(), accounts, providers, time.Now().UTC())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, snapshot)
+}
+
 // PassiveHealthPolicy exposes thresholds separately from the legacy probe
 // configuration. Reading this endpoint is local-only and never contacts an
 // upstream provider.

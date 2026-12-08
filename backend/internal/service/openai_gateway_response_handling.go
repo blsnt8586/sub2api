@@ -17,6 +17,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/xai"
 	"github.com/Wei-Shaw/sub2api/internal/util/responseheaders"
 	"github.com/gin-gonic/gin"
@@ -61,7 +62,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 	}
 	firstOutputTimeout := time.Duration(0)
 	if account != nil && account.Platform == PlatformOpenAI {
-		firstOutputTimeout = s.openAIFirstOutputTimeout(reasoningEffort)
+		firstOutputTimeout = s.openAIHTTPFirstOutputTimeout(ctx, account, reasoningEffort)
 	}
 	guardFirstOutput := firstOutputTimeout > 0
 	stageFirstOutput := account != nil && account.Platform == PlatformOpenAI
@@ -261,7 +262,8 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 	failedMessage := ""
 	var failedPayload []byte
 	clientOutputStarted := false
-	codexFailureTerminal := account != nil && account.IsOpenAIOAuthLike()
+	codexFailureTerminal := account != nil && account.Platform == PlatformOpenAI &&
+		(account.IsOpenAIOAuthLike() || openai.IsCodexOfficialClientByHeaders(c.GetHeader("User-Agent"), c.GetHeader("originator")))
 	upstreamRequestID := strings.TrimSpace(resp.Header.Get("x-request-id"))
 	var streamEarlyErr error
 	terminalFailurePending := false
@@ -389,7 +391,6 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 		}
 		if codexFailureTerminal && sawBareError && !sawResponseFailed && bareErrorAccountSideEffectsPending {
 			s.handleOpenAIStreamTerminalAccountSideEffects(c, account, bareErrorPayload, failedMessage, resp.Header, mappedModel)
-			s.recordOpenAIStreamUpstreamError(c, account, false, upstreamRequestID, "stream_failed", bareErrorPayload, failedMessage)
 			bareErrorAccountSideEffectsPending = false
 			if !afterOutputFailureRecorded {
 				// The bare error is the only failure signal when the upstream ends
@@ -401,6 +402,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 		}
 		if codexFailureTerminal && sawBareError && !sawResponseFailed && !clientDisconnected {
 			applyAttemptResponseHeaders()
+			recordOpenAIResponsesFailureBeforeFlush(ctx, firstTokenMs, bareErrorPayload, failedMessage)
 			if _, err := writePendingString(buildOpenAIResponseFailedSSE(responseID, originalModel, createdAtStamper.Value(), bareErrorPayload, failedMessage)); err != nil {
 				handlePendingWriteError(err)
 			} else {
@@ -422,10 +424,12 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 		}
 		flushPending("Client disconnected during final flush, returning collected usage")
 		if !sawTerminalEvent {
+			missingTerminal := errors.New("stream usage incomplete: missing terminal event")
 			if openAIStreamClientOutputStarted(c, clientOutputStarted) && !clientDisconnected {
-				s.recordOpenAIProxyStreamDisconnect(account, errors.New("stream ended before terminal event"), upstreamRequestID)
+				s.recordOpenAIProxyStreamDisconnect(account, missingTerminal, upstreamRequestID)
+				return resultWithUsage(), newOpenAICommittedStreamInterruption(missingTerminal)
 			}
-			return resultWithUsage(), fmt.Errorf("stream usage incomplete: missing terminal event")
+			return resultWithUsage(), missingTerminal
 		}
 		if sawFailedEvent {
 			return resultWithUsage(), newOpenAICommittedStreamFailure(failedPayload, failedMessage)
@@ -508,8 +512,10 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 		}
 		s.recordOpenAIProxyStreamDisconnect(account, scanErr, upstreamRequestID)
 		code, message := classifyOpenAIUpstreamStreamReadError(scanErr)
+		committed := newOpenAICommittedStreamReadError(scanErr)
+		recordOpenAIResponsesRetryBeforeFlush(ctx, firstTokenMs, committed)
 		sendErrorEvent(code, message)
-		return resultWithUsage(), newOpenAICommittedStreamReadError(scanErr), true
+		return resultWithUsage(), committed, true
 	}
 	// Upstream keepalive events bypass the first-output stage the same way the
 	// comment keepalive does: Codex resets its stream idle timer only on parsed
@@ -620,7 +626,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 						UpstreamOutTok: usage.OutputTokens,
 					})
 				}
-				outputStarted := openAIStreamClientOutputStarted(c, clientOutputStarted)
+				outputStarted := openAIStreamClientOutputStarted(c, clientOutputStarted) || (UsesProviderAccountFailover(ctx, account) && (openAIUsageHasTokens(usage) || imageCounter.Count() > 0 || searchCounter > 0))
 				if !outputStarted && !cyberHit {
 					if compactErr := newOpenAICompactFallbackSignal(c, dataBytes, failedMessage); compactErr != nil {
 						sawFailedEvent = true
@@ -639,6 +645,9 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 						bareErrorAccountSideEffectsPending = false
 					}
 					if (eventType == "response.failed" || !codexFailureTerminal) && !afterOutputFailureRecorded {
+						if !clientDisconnected {
+							recordOpenAIResponsesFailureBeforeFlush(ctx, firstTokenMs, dataBytes, failedMessage)
+						}
 						// Once semantic output is committed, failover replay is unsafe. Keep
 						// the terminal event on the existing stream, but retain the upstream
 						// request ID and payload for operations diagnostics.
@@ -784,6 +793,14 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 
 			// 写入客户端（客户端断开后继续 drain 上游）
 			if !clientDisconnected && !failureDelivered && !suppressCurrentEvent {
+				if !sawFailedEvent && (eventType == "response.completed" || eventType == "response.done") {
+					latency := firstTokenMs
+					if latency == nil && startsTTFTOutput {
+						ms := int(time.Since(startTime).Milliseconds())
+						latency = &ms
+					}
+					recordOpenAIResponsesSuccessBeforeFlush(ctx, true, latency)
+				}
 				shouldFlush := queueDrained && (clientOutputStarted || startsClientOutput)
 				if firstTokenMs == nil && startsVisibleOutput {
 					// 保证首个 token 事件尽快出站，避免影响 TTFT。
@@ -1050,6 +1067,19 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 				// HandleStreamTimeout to every account it touches.
 				failoverErr.SafeToFailoverAfterWrite = true
 				return resultWithUsage(), failoverErr
+			}
+			if account != nil && account.Platform == PlatformOpenAI {
+				const message = "Upstream response stream timed out"
+				committed := newOpenAICommittedStreamReadError(openAIStreamIdleTimeoutError{})
+				recordOpenAIResponsesRetryBeforeFlush(ctx, firstTokenMs, committed)
+				s.recordOpenAIStreamUpstreamError(c, account, false, upstreamRequestID, "stream_timeout", nil, message)
+				applyAttemptResponseHeaders()
+				if _, err := writePendingString("\n" + buildOpenAIResponseFailedSSE(responseID, originalModel, createdAtStamper.Value(), []byte(openAIStreamRetryErrorSource), message)); err != nil {
+					handlePendingWriteError(err)
+				} else if err := flushBuffered(); err == nil {
+					MarkResponseCommitted(c)
+				}
+				return resultWithUsage(), committed
 			}
 			// Grok: short cool + account failover when no client-visible bytes
 			// were committed yet (pre-commit). After output started we keep the
@@ -1967,6 +1997,7 @@ func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, r
 		c.Writer.Header().Set("Content-Type", contentType)
 	}
 
+	recordOpenAIResponsesSuccessBeforeFlush(ctx, false, nil)
 	if !writeOpenAICompactSSEBridge(c, resp.StatusCode, body) {
 		c.Data(resp.StatusCode, contentType, body)
 	}
@@ -2079,6 +2110,7 @@ func (s *OpenAIGatewayService) handleSSEToJSON(resp *http.Response, c *gin.Conte
 			contentType = "text/event-stream"
 		}
 	}
+	recordOpenAIResponsesSuccessBeforeFlush(c.Request.Context(), false, nil)
 	if !writeOpenAICompactSSEBridge(c, resp.StatusCode, body) {
 		// 上游的 Content-Type（text/event-stream）已复制到响应头，而 c.Data
 		// 不会覆盖已存在的 Content-Type，这里需显式设置为聚合后的类型。
@@ -2139,6 +2171,9 @@ func buildOpenAIResponseFailedSSE(responseID, model string, createdAt int64, sou
 	code := strings.TrimSpace(gjson.GetBytes(source, "error.code").String())
 	if code == "" {
 		code = strings.TrimSpace(gjson.GetBytes(source, "response.error.code").String())
+	}
+	if isOpenAIUpstreamCapacityShedEvent(source) && (code == "" || strings.EqualFold(code, "server_is_overloaded") || strings.EqualFold(code, "slow_down")) {
+		code = openAICapacityShedRetryableClientCode
 	}
 	if code == "" {
 		code = "upstream_error"

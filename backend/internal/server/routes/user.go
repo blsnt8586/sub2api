@@ -33,10 +33,15 @@ func RegisterUserRoutes(
 	authenticated.Use(gin.HandlerFunc(auditLog))
 	{
 		// 用户接口
+		authenticated.GET("/cyber-shrine", h.CyberShrine.Status)
+		authenticated.POST("/cyber-shrine/offerings", h.CyberShrine.Offer)
 		tokenPark := authenticated.Group("/token-park")
 		{
+			tokenPark.GET("/profile", h.TokenPark.GetProfile)
+			tokenPark.PUT("/profile", h.TokenPark.SaveProfile)
 			tokenPark.GET("/status", h.TokenPark.Status)
 			tokenPark.GET("/leaderboard", h.TokenPark.Leaderboard)
+			tokenPark.GET("/farm/leaderboard", h.TokenPark.FarmLeaderboard)
 			tokenPark.GET("/games/:game/progress", h.TokenPark.GetProgress)
 			tokenPark.PUT("/games/:game/progress", h.TokenPark.SaveProgress)
 			tokenPark.DELETE("/games/:game/progress", h.TokenPark.DeleteProgress)

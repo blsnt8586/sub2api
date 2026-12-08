@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -908,7 +909,7 @@ func TestAntigravityCompatEmptyStreamTriggersFailover(t *testing.T) {
 	}
 }
 
-func TestAntigravityCompatUsageOnlyStreamTriggersFailover(t *testing.T) {
+func TestAntigravityCompatUsageOnlyStreamPreservesUsageWithoutReplay(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	tests := []struct {
@@ -932,7 +933,7 @@ func TestAntigravityCompatUsageOnlyStreamTriggersFailover(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := newAntigravityCompatService(config.GatewayConfig{MaxLineSize: defaultMaxLineSize}, nil)
-			c, recorder := newAntigravityCompatContext(http.MethodPost, "/", nil)
+			c, _ := newAntigravityCompatContext(http.MethodPost, "/", nil)
 			resp := &http.Response{
 				StatusCode: http.StatusOK,
 				Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
@@ -943,17 +944,16 @@ func TestAntigravityCompatUsageOnlyStreamTriggersFailover(t *testing.T) {
 
 			result, err := tt.run(svc, c, resp)
 
-			require.Nil(t, result)
+			require.NotNil(t, result)
+			require.Equal(t, 8, result.usage.InputTokens)
+			require.Error(t, err)
 			var failoverErr *UpstreamFailoverError
-			require.ErrorAs(t, err, &failoverErr)
-			require.True(t, failoverErr.RetryableOnSameAccount)
-			require.Empty(t, recorder.Body.String())
-			require.Empty(t, recorder.Header().Get("Content-Type"))
+			require.False(t, errors.As(err, &failoverErr), "observed usage must never be replayed")
 		})
 	}
 }
 
-func TestAntigravityCompatUsageOnlyNonStreamingTriggersFailover(t *testing.T) {
+func TestAntigravityCompatUsageOnlyNonStreamingPreservesUsageWithoutReplay(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	tests := []struct {
@@ -990,7 +990,7 @@ func TestAntigravityCompatUsageOnlyNonStreamingTriggersFailover(t *testing.T) {
 				)),
 			}}}
 			svc := newAntigravityCompatService(config.GatewayConfig{MaxLineSize: defaultMaxLineSize}, upstream)
-			c, recorder := newAntigravityCompatContext(http.MethodPost, tt.path, tt.body)
+			c, _ := newAntigravityCompatContext(http.MethodPost, tt.path, tt.body)
 
 			result, err := tt.call(
 				svc,
@@ -1000,12 +1000,11 @@ func TestAntigravityCompatUsageOnlyNonStreamingTriggersFailover(t *testing.T) {
 				tt.body,
 			)
 
-			require.Nil(t, result)
+			require.NotNil(t, result)
+			require.Equal(t, 8, result.Usage.InputTokens)
+			require.Error(t, err)
 			var failoverErr *UpstreamFailoverError
-			require.ErrorAs(t, err, &failoverErr)
-			require.True(t, failoverErr.RetryableOnSameAccount)
-			require.Empty(t, recorder.Body.String())
-			require.Empty(t, recorder.Header().Get("Content-Type"))
+			require.False(t, errors.As(err, &failoverErr), "observed usage must never be replayed")
 		})
 	}
 }

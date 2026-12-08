@@ -119,12 +119,20 @@
             :key="item.path"
             :to="item.path"
             class="sidebar-link mb-1"
-            :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCollapsed }"
+            :class="[
+              { 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCollapsed },
+              item.accent ? `sidebar-feature sidebar-feature-${item.accent}` : ''
+            ]"
             :title="sidebarCollapsed ? item.label : undefined"
+            :aria-label="sidebarCollapsed ? item.label : undefined"
+            :aria-current="isActive(item.path) ? 'page' : undefined"
             :data-tour="item.path === '/keys' ? 'sidebar-my-keys' : undefined"
             @click="handleMenuItemClick(item.path)"
           >
-            <span v-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
+            <span v-if="item.accent" class="sidebar-feature-icon" aria-hidden="true">
+              <component :is="item.icon" class="h-5 w-5" />
+            </span>
+            <span v-else-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
             <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
             <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">{{ item.label }}</span>
           </router-link>
@@ -139,12 +147,20 @@
             :key="item.path"
             :to="item.path"
             class="sidebar-link mb-1"
-            :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCollapsed }"
+            :class="[
+              { 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCollapsed },
+              item.accent ? `sidebar-feature sidebar-feature-${item.accent}` : ''
+            ]"
             :title="sidebarCollapsed ? item.label : undefined"
+            :aria-label="sidebarCollapsed ? item.label : undefined"
+            :aria-current="isActive(item.path) ? 'page' : undefined"
             :data-tour="item.path === '/keys' ? 'sidebar-my-keys' : undefined"
             @click="handleMenuItemClick(item.path)"
           >
-            <span v-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
+            <span v-if="item.accent" class="sidebar-feature-icon" aria-hidden="true">
+              <component :is="item.icon" class="h-5 w-5" />
+            </span>
+            <span v-else-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
             <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
             <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">{{ item.label }}</span>
           </router-link>
@@ -193,6 +209,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/sidebar-features.css'
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -211,6 +228,7 @@ interface NavItem {
   label: string
   icon: unknown
   iconSvg?: string
+  accent?: 'affiliate' | 'feedback' | 'radar' | 'downloads' | 'arcade'
   hideInSimpleMode?: boolean
   children?: NavItem[]
   /**
@@ -761,12 +779,12 @@ function buildSelfNavItems(withDashboard: boolean): NavItem[] {
     { path: '/purchase', label: purchaseNavLabel.value, icon: RechargeSubscriptionIcon, hideInSimpleMode: true, featureFlag: flagPayment },
     { path: '/orders', label: t('nav.myOrders'), icon: OrderListIcon, hideInSimpleMode: true, featureFlag: flagPayment },
     { path: '/redeem', label: t('nav.redeem'), icon: GiftIcon, hideInSimpleMode: true },
-    { path: '/affiliate', label: t('nav.affiliate'), icon: UsersIcon, hideInSimpleMode: true, featureFlag: flagAffiliate },
     { path: '/profile', label: t('nav.profile'), icon: UserIcon },
-    { path: '/feedback', label: t('nav.feedback'), icon: TicketIcon },
-    { path: '/codex-radar', label: t('nav.codexRadar'), icon: CodexRadarIcon, hideInSimpleMode: true, featureFlag: flagCodexRadar },
-    { path: '/tool-downloads', label: t('nav.toolDownloads'), icon: { render: () => h(Icon, { name: 'download' }) } },
-    { path: '/arcade', label: t('nav.arcade'), icon: { render: () => h(Icon, { name: 'gamepad' }) }, hideInSimpleMode: true },
+    { path: '/affiliate', label: t('nav.affiliate'), icon: UsersIcon, accent: 'affiliate', hideInSimpleMode: true, featureFlag: flagAffiliate },
+    { path: '/feedback', label: t('nav.feedback'), icon: TicketIcon, accent: 'feedback' },
+    { path: '/codex-radar', label: t('nav.codexRadar'), icon: CodexRadarIcon, accent: 'radar', hideInSimpleMode: true, featureFlag: flagCodexRadar },
+    { path: '/tool-downloads', label: t('nav.toolDownloads'), icon: { render: () => h(Icon, { name: 'download' }) }, accent: 'downloads' },
+    { path: '/arcade', label: t('nav.arcade'), icon: { render: () => h(Icon, { name: 'gamepad' }) }, accent: 'arcade', hideInSimpleMode: true },
     { path: '/settings/mcp', label: t('mcp.title'), icon: MCPIcon, featureFlag: flagMCP },
     ...customMenuItemsForUser.value.map((item): NavItem => ({
       path: `/custom/${item.id}`,

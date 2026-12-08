@@ -50,6 +50,7 @@ type modelNotFoundManagedAccountRepo struct{ AccountRepository }
 func TestOpenAICompatibleModelNotFound400FailoverScope(t *testing.T) {
 	svc := &OpenAIGatewayService{accountRepo: &modelNotFoundManagedAccountRepo{}}
 	body := []byte(`{"error":{"code":"model_not_found","message":"model not found"}}`)
+	unsupportedBody := []byte(`{"error":{"code":"model_not_supported","message":"model not supported"}}`)
 
 	for _, tc := range []struct {
 		name    string
@@ -74,6 +75,12 @@ func TestOpenAICompatibleModelNotFound400FailoverScope(t *testing.T) {
 		"Invalid value for temperature",
 		[]byte(`{"error":{"code":"invalid_request_error","message":"Invalid value for temperature"}}`),
 	))
+	require.True(t, svc.shouldFailoverOpenAIUpstreamResponse(
+		&Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey},
+		http.StatusBadRequest,
+		"model not supported",
+		unsupportedBody,
+	), "an explicit upstream model rejection should try another group account")
 }
 
 func TestOpenAICompatibleModelNotFound400WithoutManagedCandidatesRemainsTerminal(t *testing.T) {
@@ -103,6 +110,8 @@ func TestFailoverOpenAIUpstreamHTTPError_ModelNotFoundIsNextAccountEligible(t *t
 	require.Equal(t, http.StatusBadRequest, failoverErr.StatusCode)
 	require.Equal(t, body, failoverErr.ResponseBody)
 	require.True(t, failoverErr.ShouldRetryNextAccount())
+	require.Equal(t, OpenAIModelUnavailableReason, failoverErr.Reason)
+	require.False(t, failoverErr.ShouldReportAccountScheduleFailure(), "model availability must not be treated as account health")
 	require.False(t, IsResponseCommitted(c), "failover must remain eligible before writing downstream")
 }
 

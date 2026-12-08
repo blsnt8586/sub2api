@@ -244,7 +244,11 @@ func (n *newAPIClient) refresh(ctx context.Context) error {
 	return nil
 }
 
-func (n *newAPIClient) refreshSession(ctx context.Context) error {
+func (n *newAPIClient) refreshSession(ctx context.Context) (refreshErr error) {
+	if err := n.client.beginCredentialRefresh(ctx); err != nil {
+		return err
+	}
+	defer func() { n.client.endCredentialRefresh(ctx, refreshErr) }()
 	if strings.TrimSpace(n.session.RefreshCookie) == "" {
 		return errors.New("New API refresh cookie is missing; re-import browser credentials")
 	}
@@ -403,7 +407,20 @@ func (n *newAPIClient) profileRequest(ctx context.Context, retry bool) (CurrentU
 	}
 	n.session.UserGroup = user.Group
 	used := *user.UsedQuota / unit
-	return CurrentUserProfile{Balance: *user.Quota / unit, TotalConsumed: &used}, nil
+	balance := *user.Quota / unit
+	if math.IsNaN(balance) || math.IsInf(balance, 0) || math.IsNaN(used) || math.IsInf(used, 0) {
+		return CurrentUserProfile{}, errors.New("New API profile has invalid quota amounts")
+	}
+	profile := CurrentUserProfile{Balance: balance, TotalConsumed: &used}
+	// Provider recharge means lifetime credited quota, including redemption and
+	// gifts. Use balance + consumption from one response, not limited orders or
+	// retention-limited local request logs. The service applies its divisor once.
+	total := balance + used
+	if used >= 0 && total >= 0 && !math.IsInf(total, 0) {
+		profile.TotalRecharged = total
+		profile.FundingSummarySource = "balance_plus_consumed"
+	}
+	return profile, nil
 }
 
 // IDs must remain stable across requests, map iteration order and restarts, and

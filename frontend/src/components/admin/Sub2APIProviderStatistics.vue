@@ -23,8 +23,10 @@
           {{ formatValue(metric) }}
         </dd>
         <dd class="mt-1 min-h-4 text-xs" :class="metric.available < metric.total ? 'text-amber-700 dark:text-amber-400' : 'text-gray-500 dark:text-dark-400'">
-          <template v-if="loaded && metric.available < metric.total">{{ t('admin.sub2apiProviders.statistics.partial', { count: metric.available, total: metric.total }) }}</template>
+          <template v-if="loaded && metric.key === 'todayConsumed' && metric.estimated > 0">{{ t('admin.sub2apiProviders.statistics.consumptionSources', { remote: metric.available - metric.estimated, estimated: metric.estimated, total: metric.total }) }}</template>
+          <template v-else-if="loaded && metric.available < metric.total">{{ t('admin.sub2apiProviders.statistics.partial', { count: metric.available, total: metric.total }) }}</template>
           <template v-else-if="loaded">{{ t(`admin.sub2apiProviders.statistics.${metric.key.endsWith('Profit') ? 'estimated' : 'combined'}`) }}</template>
+          <span v-if="loaded && metric.stale > 0" class="block text-amber-700 dark:text-amber-400">{{ t('admin.sub2apiProviders.statistics.staleSources', { count: metric.stale }) }}</span>
         </dd>
       </div>
     </dl>

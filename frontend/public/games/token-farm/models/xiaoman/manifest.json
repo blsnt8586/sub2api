@@ -1,0 +1,11 @@
+{
+  "mesh": "Original character modelling and vertex paint: Xiaoman",
+  "rig": "KayKit Adventurers CC0, ../kaykit-gardener/LICENSE.txt",
+  "animation_source_sha256": "8cedafe926c163b89852ce1d828dd6efd85f9faf0099b45def52849cf3a3f1b3",
+  "linen": "Existing sage linen from ../kaykit-gardener/look/manifest.json",
+  "hat": "indigo-daisy from ../../materials/village-lane/manifest.json",
+  "recipe": "python frontend/tools/build-farm-gardener-study.py xiaoman",
+  "triangles": 27700,
+  "bytes": 1255868,
+  "sha256": "a861db14582afa3a74f8ecd56366e2592e8228d874dcfe7c8c5003c9968af5a1"
+}

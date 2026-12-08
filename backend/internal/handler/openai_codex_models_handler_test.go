@@ -1023,7 +1023,7 @@ func TestCodexModelsDiscoveryProjectsWildcardMappingWithoutAllowlist(t *testing.
 			}
 			first := performCodexModelsRequestForGroup(t, handler, group, "")
 			require.Equal(t, http.StatusOK, first.Code, first.Body.String())
-			require.Equal(t, []string{"gpt-5.4"}, codexHandlerManifestSlugs(t, first))
+			require.Equal(t, []string{"gpt-5.4"}, codexHandlerManifestSlugs(t, first), "account model restrictions still apply when the group allowlist is disabled")
 			require.NotEmpty(t, first.Header().Get("ETag"))
 			second := performCodexModelsRequestForGroup(t, handler, group, first.Header().Get("ETag"))
 			require.Equal(t, http.StatusNotModified, second.Code)

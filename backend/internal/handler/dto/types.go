@@ -189,6 +189,8 @@ type Group struct {
 // 注意：普通用户接口不得返回 model_routing/account_count/account_groups 等内部信息。
 type AdminGroup struct {
 	Group
+	AnthropicCacheTTL string `json:"anthropic_cache_ttl"`
+	RequireStream     bool   `json:"require_stream"`
 	// ForceOpenAIFast 是管理端请求策略，用户侧分组 DTO 无需暴露。
 	ForceOpenAIFast      bool `json:"force_openai_fast"`
 	ForceOpenAIUltrafast bool `json:"force_openai_ultrafast"`
@@ -229,11 +231,13 @@ type AdminGroup struct {
 }
 
 type Account struct {
-	ID       int64   `json:"id"`
-	Name     string  `json:"name"`
-	Notes    *string `json:"notes"`
-	Platform string  `json:"platform"`
-	Type     string  `json:"type"`
+	ProviderID     *int64                               `json:"provider_id"`
+	ProviderHealth *service.ProviderHealthPolicySummary `json:"provider_health,omitempty"`
+	ID             int64                                `json:"id"`
+	Name           string                               `json:"name"`
+	Notes          *string                              `json:"notes"`
+	Platform       string                               `json:"platform"`
+	Type           string                               `json:"type"`
 	// Credentials 经 RedactCredentials 处理后只含非敏感子键；敏感 token / api_key / 私钥
 	// 的存在性通过 CredentialsStatus（has_<key>）暴露，原始值不返回前端。
 	Credentials             map[string]any                 `json:"credentials"`
@@ -358,11 +362,13 @@ type Account struct {
 // repeated account_groups and groups object graphs. Fetch /admin/accounts/:id
 // for the complete Account DTO when editing or inspecting an account.
 type AccountListItem struct {
-	ID       int64   `json:"id"`
-	Name     string  `json:"name"`
-	Notes    *string `json:"notes"`
-	Platform string  `json:"platform"`
-	Type     string  `json:"type"`
+	ProviderID     *int64                               `json:"provider_id"`
+	ProviderHealth *service.ProviderHealthPolicySummary `json:"provider_health,omitempty"`
+	ID             int64                                `json:"id"`
+	Name           string                               `json:"name"`
+	Notes          *string                              `json:"notes"`
+	Platform       string                               `json:"platform"`
+	Type           string                               `json:"type"`
 
 	Credentials       map[string]any                 `json:"credentials,omitempty"`
 	CredentialsStatus map[string]bool                `json:"credentials_status,omitempty"`

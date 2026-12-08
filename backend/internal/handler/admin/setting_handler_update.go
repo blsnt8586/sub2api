@@ -23,26 +23,28 @@ import (
 // UpdateSettingsRequest 更新设置请求
 type UpdateSettingsRequest struct {
 	// 注册设置
-	RegistrationEnabled                 bool                         `json:"registration_enabled"`
-	EmailVerifyEnabled                  bool                         `json:"email_verify_enabled"`
-	RegistrationEmailSuffixWhitelist    []string                     `json:"registration_email_suffix_whitelist"`
-	RegistrationEmailDomainQuotaEnabled *bool                        `json:"registration_email_domain_quota_enabled"` // 非白名单域名限量注册开关（省略=保持现值）
-	PromoCodeEnabled                    bool                         `json:"promo_code_enabled"`
-	PasswordResetEnabled                bool                         `json:"password_reset_enabled"`
-	FrontendURL                         string                       `json:"frontend_url"`
-	InvitationCodeEnabled               bool                         `json:"invitation_code_enabled"`
-	TotpEnabled                         bool                         `json:"totp_enabled"`             // TOTP 双因素认证
-	PasskeyEnabled                      *bool                        `json:"passkey_enabled"`          // Passkey 登录（省略=保持现值）
-	SessionBindingEnabled               *bool                        `json:"session_binding_enabled"`  // 会话 IP/UA 绑定（省略=保持现值）
-	StepUpEnabled                       *bool                        `json:"step_up_enabled"`          // 敏感操作 step-up 2FA（省略=保持现值）
-	AuditLogRetentionDays               int                          `json:"audit_log_retention_days"` // 审计日志保留天数
-	LoginAgreementEnabled               bool                         `json:"login_agreement_enabled"`
-	LoginAgreementMode                  string                       `json:"login_agreement_mode"`
-	LoginAgreementUpdatedAt             string                       `json:"login_agreement_updated_at"`
-	LoginAgreementDocuments             []dto.LoginAgreementDocument `json:"login_agreement_documents"`
-	TokenParkRewardEnabled              bool                         `json:"token_park_reward_enabled"`
-	TokenParkMinBalanceUSD              float64                      `json:"token_park_min_balance_usd"`
-	TokenParkGameRewardsUSD             map[string]float64           `json:"token_park_game_rewards_usd"`
+	RegistrationEnabled                 bool                             `json:"registration_enabled"`
+	EmailVerifyEnabled                  bool                             `json:"email_verify_enabled"`
+	RegistrationEmailSuffixWhitelist    []string                         `json:"registration_email_suffix_whitelist"`
+	RegistrationEmailDomainQuotaEnabled *bool                            `json:"registration_email_domain_quota_enabled"` // 非白名单域名限量注册开关（省略=保持现值）
+	PromoCodeEnabled                    bool                             `json:"promo_code_enabled"`
+	PasswordResetEnabled                bool                             `json:"password_reset_enabled"`
+	FrontendURL                         string                           `json:"frontend_url"`
+	InvitationCodeEnabled               bool                             `json:"invitation_code_enabled"`
+	TotpEnabled                         bool                             `json:"totp_enabled"`             // TOTP 双因素认证
+	PasskeyEnabled                      *bool                            `json:"passkey_enabled"`          // Passkey 登录（省略=保持现值）
+	SessionBindingEnabled               *bool                            `json:"session_binding_enabled"`  // 会话 IP/UA 绑定（省略=保持现值）
+	StepUpEnabled                       *bool                            `json:"step_up_enabled"`          // 敏感操作 step-up 2FA（省略=保持现值）
+	AuditLogRetentionDays               int                              `json:"audit_log_retention_days"` // 审计日志保留天数
+	LoginAgreementEnabled               bool                             `json:"login_agreement_enabled"`
+	LoginAgreementMode                  string                           `json:"login_agreement_mode"`
+	LoginAgreementUpdatedAt             string                           `json:"login_agreement_updated_at"`
+	LoginAgreementDocuments             []dto.LoginAgreementDocument     `json:"login_agreement_documents"`
+	TokenParkRewardEnabled              bool                             `json:"token_park_reward_enabled"`
+	TokenParkMinBalanceUSD              float64                          `json:"token_park_min_balance_usd"`
+	TokenParkGameRewardsUSD             map[string]float64               `json:"token_park_game_rewards_usd"`
+	TokenParkVisibleGames               map[string]bool                  `json:"token_park_visible_games"`
+	CyberShrineReward                   *service.CyberShrineRewardPolicy `json:"cyber_shrine_reward"`
 
 	// 邮件服务设置
 	SMTPHost     string `json:"smtp_host"`
@@ -538,6 +540,12 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	registrationEmailDomainQuotaEnabled := previousSettings.RegistrationEmailDomainQuotaEnabled
 	if req.RegistrationEmailDomainQuotaEnabled != nil {
 		registrationEmailDomainQuotaEnabled = *req.RegistrationEmailDomainQuotaEnabled
+	}
+	tokenParkVisibleGames := req.TokenParkVisibleGames
+	if tokenParkVisibleGames == nil {
+		// Preserve this new option when an already-open or older frontend saves
+		// its full settings payload without knowing the visibility field exists.
+		tokenParkVisibleGames = previousSettings.TokenParkVisibleGames
 	}
 	if passkeyEnabled {
 		configured, _, _ := h.settingService.PasskeyConfiguration()
@@ -1552,6 +1560,8 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		TokenParkRewardEnabled:              req.TokenParkRewardEnabled,
 		TokenParkMinBalanceUSD:              req.TokenParkMinBalanceUSD,
 		TokenParkGameRewardsUSD:             req.TokenParkGameRewardsUSD,
+		TokenParkVisibleGames:               tokenParkVisibleGames,
+		CyberShrineReward:                   req.CyberShrineReward,
 		SMTPHost:                            req.SMTPHost,
 		SMTPPort:                            req.SMTPPort,
 		SMTPUsername:                        req.SMTPUsername,
@@ -2230,6 +2240,8 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		TokenParkRewardEnabled:                                 updatedSettings.TokenParkRewardEnabled,
 		TokenParkMinBalanceUSD:                                 updatedSettings.TokenParkMinBalanceUSD,
 		TokenParkGameRewardsUSD:                                updatedSettings.TokenParkGameRewardsUSD,
+		TokenParkVisibleGames:                                  updatedSettings.TokenParkVisibleGames,
+		CyberShrineReward:                                      updatedSettings.CyberShrineReward,
 		SMTPHost:                                               updatedSettings.SMTPHost,
 		SMTPPort:                                               updatedSettings.SMTPPort,
 		SMTPUsername:                                           updatedSettings.SMTPUsername,

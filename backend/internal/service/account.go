@@ -1077,6 +1077,30 @@ func (a *Account) IsModelSupported(requestedModel string) bool {
 	return supportsOpenAIRequestModel(a, requestedModel, false)
 }
 
+// accountCanAttemptMappedModel applies account model permissions before any
+// upstream attempt. Whitelist entries (source == target) and mapping source
+// keys both admit a request; a nonempty mapping that matches neither must not
+// receive it. Unconfigured accounts retain their platform defaults, and an
+// explicitly unfiltered passthrough account still ignores leftover mappings.
+func accountCanAttemptMappedModel(account *Account, requestedModel string) bool {
+	if account == nil {
+		return false
+	}
+	if strings.TrimSpace(requestedModel) == "" {
+		return true
+	}
+	if account.IsOpenAIPassthroughEnabled() && account.IsOpenAIPassthroughModelFilterEnabled() {
+		return account.IsModelSupported(requestedModel)
+	}
+	if account.IsOpenAICompatible() {
+		return openAIAccountSchedulingModelFailureReason(account, requestedModel, false) == ""
+	}
+	if account.Platform == PlatformAntigravity {
+		requestedModel = strings.TrimPrefix(requestedModel, "models/")
+	}
+	return account.IsModelSupported(requestedModel)
+}
+
 func (a *Account) isModelMappingSupported(requestedModel string) bool {
 	// 透传模式仅替换认证、模型语义交由上游决定，因此除下面 OAuth 的异族厂商模型外放行所有模型。
 	// 该短路必须在 model_mapping 判定之前：账号从"白名单模式"切换到透传后，
@@ -1371,6 +1395,21 @@ func (a *Account) IsCustomErrorCodesEnabled() bool {
 		}
 	}
 	return false
+}
+
+// SchedulingConcurrency preserves the configured limit while recovery admits
+// only one real request. The persisted snapshot also protects a Redis restart;
+// the shared slot script enforces the limit atomically across gateway replicas.
+func (a *Account) SchedulingConcurrency() int {
+	if a == nil {
+		return 0
+	}
+	if state, ok := a.Extra["sub2api_health_probation"].(map[string]any); ok {
+		if token, _ := state["token"].(string); token != "" {
+			return 1
+		}
+	}
+	return a.Concurrency
 }
 
 // IsPoolMode 检查 API Key 账号是否启用池模式。

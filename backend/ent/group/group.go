@@ -132,6 +132,10 @@ const (
 	FieldAllowMessagesDispatch = "allow_messages_dispatch"
 	// FieldAllowLive holds the string denoting the allow_live field in the database.
 	FieldAllowLive = "allow_live"
+	// FieldAnthropicCacheTTL holds the string denoting the anthropic_cache_ttl field in the database.
+	FieldAnthropicCacheTTL = "anthropic_cache_ttl"
+	// FieldRequireStream holds the string denoting the require_stream field in the database.
+	FieldRequireStream = "require_stream"
 	// FieldForceOpenaiFast holds the string denoting the force_openai_fast field in the database.
 	FieldForceOpenaiFast = "force_openai_fast"
 	// FieldForceOpenaiUltrafast holds the string denoting the force_openai_ultrafast field in the database.
@@ -297,6 +301,8 @@ var Columns = []string{
 	FieldSortOrder,
 	FieldAllowMessagesDispatch,
 	FieldAllowLive,
+	FieldAnthropicCacheTTL,
+	FieldRequireStream,
 	FieldForceOpenaiFast,
 	FieldForceOpenaiUltrafast,
 	FieldFreeOpenaiFast,
@@ -426,6 +432,12 @@ var (
 	DefaultAllowMessagesDispatch bool
 	// DefaultAllowLive holds the default value on creation for the "allow_live" field.
 	DefaultAllowLive bool
+	// DefaultAnthropicCacheTTL holds the default value on creation for the "anthropic_cache_ttl" field.
+	DefaultAnthropicCacheTTL string
+	// AnthropicCacheTTLValidator is a validator for the "anthropic_cache_ttl" field. It is called by the builders before save.
+	AnthropicCacheTTLValidator func(string) error
+	// DefaultRequireStream holds the default value on creation for the "require_stream" field.
+	DefaultRequireStream bool
 	// DefaultForceOpenaiFast holds the default value on creation for the "force_openai_fast" field.
 	DefaultForceOpenaiFast bool
 	// DefaultForceOpenaiUltrafast holds the default value on creation for the "force_openai_ultrafast" field.
@@ -732,6 +744,16 @@ func ByAllowMessagesDispatch(opts ...sql.OrderTermOption) OrderOption {
 // ByAllowLive orders the results by the allow_live field.
 func ByAllowLive(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAllowLive, opts...).ToFunc()
+}
+
+// ByAnthropicCacheTTL orders the results by the anthropic_cache_ttl field.
+func ByAnthropicCacheTTL(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAnthropicCacheTTL, opts...).ToFunc()
+}
+
+// ByRequireStream orders the results by the require_stream field.
+func ByRequireStream(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRequireStream, opts...).ToFunc()
 }
 
 // ByForceOpenaiFast orders the results by the force_openai_fast field.

@@ -1216,7 +1216,7 @@ func groupCodexModelSupportsImageInput(
 	candidates := 0
 	for i := range accounts {
 		account := &accounts[i]
-		if account.Platform != platform || !account.IsModelSupported(upstreamModel) {
+		if account.Platform != platform || !accountCanAttemptMappedModel(account, upstreamModel) {
 			continue
 		}
 		candidates++
@@ -1262,7 +1262,7 @@ func groupCodexModelSupportsSearchTool(
 	candidates := 0
 	for i := range accounts {
 		account := &accounts[i]
-		if account.Platform != platform || !account.IsModelSupported(upstreamModel) {
+		if account.Platform != platform || !accountCanAttemptMappedModel(account, upstreamModel) {
 			continue
 		}
 		candidates++

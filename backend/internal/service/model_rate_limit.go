@@ -234,7 +234,9 @@ func OpenAIImagesEndpointFromContext(ctx context.Context) bool {
 func resolveFinalAntigravityModelKey(ctx context.Context, account *Account, requestedModel string) string {
 	modelKey := mapAntigravityModel(account, requestedModel)
 	if modelKey == "" {
-		return ""
+		// Unmapped models are now attempted upstream. Their actual rate limits
+		// must still apply even though no local catalog entry exists yet.
+		modelKey = strings.TrimPrefix(strings.TrimSpace(requestedModel), "models/")
 	}
 	// thinking 会影响 Antigravity 最终模型名（例如 claude-sonnet-4-5 -> claude-sonnet-4-5-thinking）
 	if enabled, ok := ThinkingEnabledFromContext(ctx); ok {

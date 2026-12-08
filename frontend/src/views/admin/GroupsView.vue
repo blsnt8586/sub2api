@@ -523,6 +523,23 @@
           />
           <p class="input-hint">{{ t("admin.groups.platformHint") }}</p>
         </div>
+        <div>
+          <div class="flex items-center justify-between gap-4">
+            <label for="create-group-require-stream" class="input-label mb-0">
+              {{ t("admin.groups.form.streamPolicy") }}
+            </label>
+            <select id="create-group-require-stream" v-model="createForm.require_stream" class="input w-auto">
+              <option :value="false">{{ t("admin.groups.form.streamPolicyAny") }}</option>
+              <option :value="true">{{ t("admin.groups.form.streamPolicyOnly") }}</option>
+            </select>
+          </div>
+          <p class="input-hint">{{ t("admin.groups.form.streamPolicyHint") }}</p>
+        </div>
+        <AnthropicCacheTTLField
+          v-if="createForm.platform === 'anthropic'"
+          id="create-group-anthropic-cache-ttl"
+          v-model="createForm.anthropic_cache_ttl"
+        />
         <!-- 从分组复制账号 -->
         <div v-if="!authStore.isSimpleMode && copyAccountsGroupOptions.length > 0">
           <div class="mb-1.5 flex items-center gap-1">
@@ -2142,6 +2159,23 @@
           />
           <p class="input-hint">{{ t("admin.groups.platformNotEditable") }}</p>
         </div>
+        <div>
+          <div class="flex items-center justify-between gap-4">
+            <label for="edit-group-require-stream" class="input-label mb-0">
+              {{ t("admin.groups.form.streamPolicy") }}
+            </label>
+            <select id="edit-group-require-stream" v-model="editForm.require_stream" class="input w-auto">
+              <option :value="false">{{ t("admin.groups.form.streamPolicyAny") }}</option>
+              <option :value="true">{{ t("admin.groups.form.streamPolicyOnly") }}</option>
+            </select>
+          </div>
+          <p class="input-hint">{{ t("admin.groups.form.streamPolicyHint") }}</p>
+        </div>
+        <AnthropicCacheTTLField
+          v-if="editForm.platform === 'anthropic'"
+          id="edit-group-anthropic-cache-ttl"
+          v-model="editForm.anthropic_cache_ttl"
+        />
         <template v-if="!authStore.isSimpleMode">
         <!-- 从分组复制账号（编辑时） -->
         <div v-if="copyAccountsGroupOptionsForEdit.length > 0">
@@ -4253,6 +4287,7 @@ import { useOnboardingStore } from "@/stores/onboarding";
 import { adminAPI } from "@/api/admin";
 import type {
   AdminGroup,
+  AnthropicCacheTTL,
   CodexModelsManifestConfig,
   CompositeModelRoute,
   CompositeModelRouteInput,
@@ -4283,6 +4318,7 @@ import PlatformIcon from "@/components/common/PlatformIcon.vue";
 import { platformLabel } from "@/utils/platformColors";
 import Icon from "@/components/icons/Icon.vue";
 import GroupI18nField from "@/components/admin/group/GroupI18nField.vue";
+import AnthropicCacheTTLField from "@/components/admin/group/AnthropicCacheTTLField.vue";
 import GroupRateMultipliersModal from "@/components/admin/group/GroupRateMultipliersModal.vue";
 import GroupRPMOverridesModal from "@/components/admin/group/GroupRPMOverridesModal.vue";
 import GroupCapacityBadge from "@/components/common/GroupCapacityBadge.vue";
@@ -4950,6 +4986,8 @@ const createForm = reactive({
   long_context_pricing_enabled: true,
   force_openai_fast: false,
   force_openai_ultrafast: false,
+  require_stream: false,
+  anthropic_cache_ttl: "" as AnthropicCacheTTL,
   free_openai_fast: false,
   model_pricing: [] as PricingFormEntry[],
   // 图片生成计费配置
@@ -5329,6 +5367,8 @@ const editForm = reactive({
   long_context_pricing_enabled: true,
   force_openai_fast: false,
   force_openai_ultrafast: false,
+  require_stream: false,
+  anthropic_cache_ttl: "" as AnthropicCacheTTL,
   free_openai_fast: false,
   model_pricing: [] as PricingFormEntry[],
   // 图片生成计费配置
@@ -5850,6 +5890,8 @@ const closeCreateModal = () => {
   createForm.long_context_pricing_enabled = true;
   createForm.force_openai_fast = false;
   createForm.force_openai_ultrafast = false;
+  createForm.require_stream = false;
+  createForm.anthropic_cache_ttl = "";
   createForm.free_openai_fast = false;
   createForm.model_pricing = [];
   createForm.web_search_price_per_call = null;
@@ -5974,6 +6016,7 @@ const handleCreateGroup = async () => {
     // 构建请求数据，包含模型路由配置
     const requestData = {
       ...createGroupForm,
+      anthropic_cache_ttl: createForm.platform === "anthropic" ? createForm.anthropic_cache_ttl : "",
       // Canvas uses canvas_model_pricing exclusively; never mix in the
       // token-platform model pricing config.
       model_pricing:
@@ -6158,6 +6201,8 @@ const handleEdit = async (group: AdminGroup) => {
     group.long_context_pricing_enabled ?? true;
   editForm.force_openai_fast = group.force_openai_fast ?? false;
   editForm.force_openai_ultrafast = group.force_openai_ultrafast ?? false;
+  editForm.require_stream = group.require_stream ?? false;
+  editForm.anthropic_cache_ttl = group.anthropic_cache_ttl ?? "";
   editForm.free_openai_fast = group.free_openai_fast ?? false;
   editForm.model_pricing = groupPricingFromAPI(group.model_pricing);
   editForm.allow_image_generation = group.allow_image_generation ?? false;
@@ -6305,6 +6350,8 @@ const closeEditModal = () => {
   editForm.long_context_pricing_enabled = true;
   editForm.force_openai_fast = false;
   editForm.force_openai_ultrafast = false;
+  editForm.require_stream = false;
+  editForm.anthropic_cache_ttl = "";
   editForm.free_openai_fast = false;
   editForm.model_pricing = [];
   editForm.web_search_price_per_call = null;
@@ -6363,6 +6410,7 @@ const handleUpdateGroup = async () => {
     // 转换 fallback_group_id: null -> 0 (后端使用 0 表示清除)
     const payload = {
       ...editForm,
+      anthropic_cache_ttl: editForm.platform === "anthropic" ? editForm.anthropic_cache_ttl : "",
       rate_multiplier: editForm.rate_multiplier,
       // Canvas uses canvas_model_pricing exclusively; clear any legacy
       // token-platform pricing when saving a Canvas group.

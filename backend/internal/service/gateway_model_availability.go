@@ -17,8 +17,8 @@ type ModelAvailabilityDiagnosis struct {
 	// eligible account on the queried platform (or, for Anthropic/Gemini, on
 	// the platform plus mixed-scheduled Antigravity accounts).
 	HasAccountsInPool bool
-	// HasModelSupport is true if at least one account's model mapping admits
-	// the requested model.
+	// HasModelSupport is true if at least one account's model permissions and
+	// platform defaults admit the request, ignoring transient health state.
 	HasModelSupport bool
 	// HasRetiredSubscriptionModel records a ChatGPT upstream blocked by model
 	// retirement, so an unsupported request can include migration guidance.
@@ -146,7 +146,7 @@ func (s *GatewayService) DiagnoseModelAvailabilityForPlatform(
 			if poolActive {
 				supported = s.gatewaySchedulingModelSupported(ctx, &accounts[i], requestedModel)
 			} else {
-				supported = s.isModelSupportedByAccountWithContext(ctx, &accounts[i], requestedModel)
+				supported = accountCanAttemptModelWithContext(ctx, &accounts[i], requestedModel)
 			}
 			if supported {
 				diag.HasModelSupport = true

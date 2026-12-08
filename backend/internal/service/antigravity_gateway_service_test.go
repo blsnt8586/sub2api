@@ -970,7 +970,7 @@ func TestAntigravityGatewayService_ForwardGemini_BillsWithMappedModel(t *testing
 	require.Equal(t, mappedModel, result.UpstreamModel)
 }
 
-func TestAntigravityGatewayService_ForwardGemini_FallbackReportsActualUpstreamModel(t *testing.T) {
+func TestAntigravityGatewayService_ForwardGemini_ModelRejectionSwitchesAccountBeforeModelFallback(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	writer := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(writer)
@@ -1023,18 +1023,13 @@ func TestAntigravityGatewayService_ForwardGemini_FallbackReportsActualUpstreamMo
 	}
 
 	result, err := svc.ForwardGemini(context.Background(), c, account, originalModel, "generateContent", true, body, false)
-	require.NoError(t, err)
-	require.NotNil(t, result)
-	require.Equal(t, originalModel, result.Model)
-	require.Equal(t, fallbackModel, result.UpstreamModel)
-	require.Equal(t, fallbackModel, result.UpstreamResponseModel)
-	require.False(t, result.UpstreamResponseModelConflict)
-	mismatch := upstreamModelMismatch(result.UpstreamModel, result.UpstreamResponseModel)
-	require.NotNil(t, mismatch)
-	require.False(t, *mismatch)
-	require.Len(t, upstream.requestBodies, 2)
+	var failover *UpstreamFailoverError
+	require.ErrorAs(t, err, &failover)
+	require.Equal(t, UpstreamModelUnavailableReason, failover.Reason)
+	require.Nil(t, result)
+	require.False(t, c.Writer.Written())
+	require.Len(t, upstream.requestBodies, 1, "a model rejection must try another account without changing the user's model")
 	require.Contains(t, string(upstream.requestBodies[0]), `"model":"`+mappedModel+`"`)
-	require.Contains(t, string(upstream.requestBodies[1]), `"model":"`+fallbackModel+`"`)
 }
 
 func TestAntigravityGatewayService_ForwardGemini_RetriesCorruptedThoughtSignature(t *testing.T) {
@@ -1233,7 +1228,8 @@ func TestStreamUpstreamResponse_UsageAndFirstToken(t *testing.T) {
 	}()
 
 	start := time.Now().Add(-10 * time.Millisecond)
-	result := svc.streamUpstreamResponse(c, resp, start)
+	result, streamErr := svc.streamUpstreamResponse(c, resp, start, nil)
+	require.NoError(t, streamErr)
 	_ = pr.Close()
 
 	require.NotNil(t, result)
@@ -1279,7 +1275,8 @@ func TestStreamUpstreamResponse_NormalComplete(t *testing.T) {
 		fmt.Fprintln(pw, "")
 	}()
 
-	result := svc.streamUpstreamResponse(c, resp, time.Now())
+	result, streamErr := svc.streamUpstreamResponse(c, resp, time.Now(), nil)
+	require.NoError(t, streamErr)
 	_ = pr.Close()
 
 	require.NotNil(t, result)
@@ -1556,7 +1553,8 @@ func TestStreamUpstreamResponse_ClientDisconnectDrainsUsage(t *testing.T) {
 		fmt.Fprintln(pw, "")
 	}()
 
-	result := svc.streamUpstreamResponse(c, resp, time.Now())
+	result, streamErr := svc.streamUpstreamResponse(c, resp, time.Now(), nil)
+	require.NoError(t, streamErr)
 	_ = pr.Close()
 
 	require.NotNil(t, result)
@@ -1581,7 +1579,8 @@ func TestStreamUpstreamResponse_ContextCanceled(t *testing.T) {
 
 	resp := &http.Response{StatusCode: http.StatusOK, Body: cancelReadCloser{}, Header: http.Header{}}
 
-	result := svc.streamUpstreamResponse(c, resp, time.Now())
+	result, streamErr := svc.streamUpstreamResponse(c, resp, time.Now(), nil)
+	require.NoError(t, streamErr)
 
 	require.NotNil(t, result)
 	require.True(t, result.clientDisconnect)
@@ -1603,7 +1602,8 @@ func TestStreamUpstreamResponse_Timeout(t *testing.T) {
 	pr, pw := io.Pipe()
 	resp := &http.Response{StatusCode: http.StatusOK, Body: pr, Header: http.Header{}}
 
-	result := svc.streamUpstreamResponse(c, resp, time.Now())
+	result, streamErr := svc.streamUpstreamResponse(c, resp, time.Now(), nil)
+	require.NoError(t, streamErr)
 	_ = pw.Close()
 	_ = pr.Close()
 
@@ -1633,7 +1633,8 @@ func TestStreamUpstreamResponse_TimeoutAfterClientDisconnect(t *testing.T) {
 		// 不关闭 pw → 等待超时
 	}()
 
-	result := svc.streamUpstreamResponse(c, resp, time.Now())
+	result, streamErr := svc.streamUpstreamResponse(c, resp, time.Now(), nil)
+	require.NoError(t, streamErr)
 	_ = pw.Close()
 	_ = pr.Close()
 

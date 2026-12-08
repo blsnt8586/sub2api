@@ -255,6 +255,7 @@
                   <Icon name="refresh" size="xs" :class="{ 'animate-spin': syncingUpstreamGroup.has(row.id) }" />
                 </button>
               </div>
+              <AccountHealthPolicyBadge :account="row" />
               <span
                 v-if="accountDisplayEmail(row)"
                 class="text-xs text-gray-500 dark:text-gray-400 truncate max-w-[200px]"
@@ -303,6 +304,12 @@
             <div class="flex items-center gap-1.5">
               <AccountStatusIndicator :account="row" @show-temp-unsched="handleShowTempUnsched" />
             </div>
+          </template>
+          <template #cell-quality_score="{ row }">
+            <button type="button" data-test="account-quality" class="inline-flex min-h-11 items-center gap-1 rounded px-1.5 text-left transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:hover:bg-dark-700" :aria-label="`${t('adminQuality.title')} · ${row.name}`" @click="qualityAccount = { id: row.id, name: row.name }">
+              <QualityBadge :score="quality.snapshot.value?.accounts[row.id]" :loading="quality.loading.value" :failed="quality.failed.value" />
+              <Icon name="chevronRight" size="xs" class="shrink-0 text-gray-500 dark:text-dark-400" aria-hidden="true" />
+            </button>
           </template>
           <template #cell-schedulable="{ row }">
             <button @click="handleToggleSchedulable(row)" :disabled="togglingSchedulable === row.id" class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus:ring-offset-dark-800" :class="[row.schedulable ? 'bg-primary-500 hover:bg-primary-600' : 'bg-gray-200 hover:bg-gray-300 dark:bg-dark-600 dark:hover:bg-dark-500']" :title="row.schedulable ? t('admin.accounts.schedulableEnabled') : t('admin.accounts.schedulableDisabled')">
@@ -472,6 +479,10 @@
     <ReAuthAccountModal :show="showReAuth" :account="reAuthAcc" @close="closeReAuthModal" @reauthorized="handleAccountUpdated" />
     <AccountTestModal :show="showTest" :account="testingAcc" @close="closeTestModal" />
     <AccountStatsModal :show="showStats" :account="statsAcc" @close="closeStatsModal" />
+    <QualityDialog :show="qualityAccount !== null" :name="qualityAccount?.name ?? ''"
+      :score="qualityAccount ? quality.snapshot.value?.accounts[qualityAccount.id] : undefined"
+      :as-of="quality.snapshot.value?.as_of" :min-samples="quality.snapshot.value?.min_samples"
+      :loading="quality.loading.value" :failed="quality.failed.value" @close="qualityAccount = null" />
     <ScheduledTestsPanel :show="showSchedulePanel" :account-id="scheduleAcc?.id ?? null" :model-options="scheduleModelOptions" @close="closeSchedulePanel" />
     <AccountActionMenu :show="menu.show" :account="menu.acc" :anchor-rect="menu.anchorRect" @close="menu.show = false" @test="handleTest" @stats="handleViewStats" @schedule="handleSchedule" @duplicate="handleDuplicateAccount" @reauth="handleReAuth" @refresh-token="handleRefresh" @recover-state="handleRecoverState" @reset-quota="handleResetQuota" @set-privacy="handleSetPrivacy" @create-spark-shadow="handleCreateSparkShadow" />
     <SyncFromCrsModal :show="showSync" @close="showSync = false" @synced="reload" />
@@ -503,6 +514,7 @@
 </template>
 
 <script setup lang="ts">
+import AccountHealthPolicyBadge from '@/components/account/AccountHealthPolicyBadge.vue'
 import { ref, reactive, computed, onMounted, onUnmounted, toRaw, watch } from 'vue'
 import { useIntervalFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -530,6 +542,9 @@ import ImportDataModal from '@/components/admin/account/ImportDataModal.vue'
 import ReAuthAccountModal from '@/components/admin/account/ReAuthAccountModal.vue'
 import AccountTestModal from '@/components/admin/account/AccountTestModal.vue'
 import AccountStatsModal from '@/components/admin/account/AccountStatsModal.vue'
+import QualityBadge from '@/components/admin/quality/QualityBadge.vue'
+import QualityDialog from '@/components/admin/quality/QualityDialog.vue'
+import { useAdminQuality } from '@/composables/useAdminQuality'
 import ScheduledTestsPanel from '@/components/admin/account/ScheduledTestsPanel.vue'
 import type { SelectOption } from '@/components/common/Select.vue'
 import AccountStatusIndicator from '@/components/account/AccountStatusIndicator.vue'
@@ -1413,6 +1428,12 @@ const handleSort = (key: string, order: AccountSortOrder) => {
   load()
 }
 
+const quality = useAdminQuality('account_ids')
+const qualityAccount = ref<{ id: number; name: string } | null>(null)
+watch(() => isColumnVisible('quality_score') ? accounts.value.map(account => account.id).join(',') : '', (ids) => {
+  void quality.load(ids ? ids.split(',').map(Number) : [])
+}, { immediate: true })
+
 watch(loading, (isLoading, wasLoading) => {
   if (wasLoading && !isLoading) {
     upstreamBillingNow.value = Date.now()
@@ -1454,6 +1475,7 @@ const isAnyModalOpen = computed(() => {
     showReAuth.value ||
     showTest.value ||
     showStats.value ||
+    qualityAccount.value !== null ||
     showSchedulePanel.value ||
     showErrorPassthrough.value ||
     showTLSFingerprintProfiles.value
@@ -1874,6 +1896,7 @@ const allColumns = computed(() => {
     { key: 'platform_type', label: t('admin.accounts.columns.platformType'), sortable: false },
     { key: 'capacity', label: t('admin.accounts.columns.capacity'), sortable: false },
     { key: 'status', label: t('admin.accounts.columns.status'), sortable: true },
+    { key: 'quality_score', label: t('adminQuality.title'), sortable: false },
     { key: 'schedulable', label: t('admin.accounts.columns.schedulable'), sortable: true },
     { key: 'today_stats', label: t('admin.accounts.columns.todayStats'), sortable: false }
   ]

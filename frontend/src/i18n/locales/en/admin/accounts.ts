@@ -1,5 +1,14 @@
 export default {
     accounts: {
+      healthPolicy: {
+  "manual": "Manual account",
+  "managed": "Provider managed · {name}",
+  "manualHint": "Not bound to provider management. Account error-code and rate-limit settings apply; provider user isolation and multi-user quarantine do not. Independent pool session avoidance may apply.",
+  "enabledHint": "Two-level health isolation is enabled: mark this account pending rotation for the affected user until successful sticky handover; quarantine and probe recovery after {users} distinct failing users within {window}s.",
+  "disabledHint": "Provider bound, but account health monitoring is disabled. Account error-code and rate-limit settings apply.",
+  "unconfiguredHint": "Provider bound, but no account health policy is configured. Two-level isolation is not confirmed.",
+  "unknownHint": "Provider bound; health policy or runtime dependencies are unavailable. Check provider management."
+},
       title: 'Account Management',
       description: 'Manage AI platform accounts and credentials',
       createAccount: 'Create Account',
@@ -877,9 +886,9 @@ export default {
       modelMapping: 'Model Mapping',
       fromModel: 'Request model',
       toModel: 'Target model',
-      selectAllowedModels: 'Select allowed models. Leave empty to support all models.',
+      selectAllowedModels: 'Only requests matching the whitelist or a mapping are scheduled to this account; other requests use another account. Leave both empty to use platform defaults.',
       mapRequestModels:
-        'Map request models to actual models. Left is the requested model, right is the actual model sent to API.',
+        'The left side admits a request model; the right side is its upstream model. Requests matching neither the whitelist nor a mapping skip this account without an upstream attempt.',
       selectedModels: 'Selected {count} model(s)',
       supportsAllModels: '(supports all models)',
       requestModel: 'Request model',
@@ -927,13 +936,14 @@ export default {
       explicitCacheUpstreamMaxTTL: 'Upstream Cache TTL Limit (seconds)',
       explicitCacheUpstreamMaxTTLHint: 'Maximum TTL allowed by the upstream gateway; requests above it are not sent to this account. Leave blank to use this site\'s limit.',
       customErrorCodes: 'Custom Error Codes',
-      customErrorCodesHint: 'Only stop scheduling for selected error codes',
+      customErrorCodesHint: 'Filter account error handling; monitored 5xx errors first isolate the affected user',
+      userHealthIsolationHint: 'For linked accounts with health monitoring enabled, a 5xx first excludes this account for the affected user across sessions and selects an alternative. The account is temporarily paused for everyone only when the number of distinct affected users in the observation window reaches its threshold. Authentication and model availability errors are handled separately.',
       customErrorCodesWarning:
         'Custom error codes only filter normal account-error handling (such as stopping scheduling or marking rate limits). They do not decide whether a request is retried or switched to another account. Unselected errors may still trigger a retry or an account switch, and the status returned to the client depends on the gateway path and error-passthrough rules; it is not always 500. An empty list applies no filtering.',
       customErrorCodes429Warning:
         '429 already has built-in rate limit handling. Adding it to custom error codes will disable the account instead of temporary rate limiting. Are you sure?',
       customErrorCodes529Warning:
-        '529 already has built-in overload handling. Adding it to custom error codes will disable the account instead of temporary overload marking. Are you sure?',
+        'Monitored accounts first isolate the affected user on 529. Adding this code will stop scheduling for other accounts. Are you sure?',
       selectedErrorCodes: 'Selected',
       noneSelectedUsesDefault: 'None selected (uses default policy)',
       enterErrorCode: 'Enter error code (100-599)',

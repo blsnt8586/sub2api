@@ -92,7 +92,7 @@ func (s *OpenAIGatewayService) DiagnoseModelAvailabilityForPlatform(
 			if poolActive {
 				supported = openAISchedulingModelSupported(ctx, &accounts[i], requestedModel, false)
 			} else {
-				supported = accounts[i].IsModelSupported(requestedModel)
+				supported = openAISchedulingModelSupported(ctx, &accounts[i], requestedModel, false)
 			}
 			if supported {
 				diag.HasModelSupport = true

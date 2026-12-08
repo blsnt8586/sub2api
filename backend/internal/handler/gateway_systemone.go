@@ -37,6 +37,7 @@ func rejectSystemOneOnlyPlatform(c *gin.Context, apiKey *service.APIKey, writeEr
 
 // SystemOne proxies TypeSafe's native, non-streaming System One protocol.
 func (h *GatewayHandler) SystemOne(c *gin.Context) {
+	c.Request = c.Request.WithContext(service.WithProviderRequestHealth(c.Request.Context()))
 	requestStart := time.Now()
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)
 	if !ok || apiKey == nil || apiKey.Group == nil {
@@ -72,6 +73,11 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 	if apiKey.Group.Platform != service.PlatformTypeSafe &&
 		(apiKey.Group.Platform != service.PlatformComposite || !compositeTargetPlatformAllowed(c, apiKey, model, service.PlatformTypeSafe)) {
 		h.errorResponse(c, http.StatusNotFound, "not_found_error", "System One is only available for TypeSafe and compatible Composite groups")
+		return
+	}
+	if apiKey.Group.RequireStream {
+		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalPolicyDenied)
+		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "This group only accepts streaming requests. The System One endpoint does not support streaming.")
 		return
 	}
 	if decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, service.ContentModerationProtocolTypeSafeSystemOne, model, body); decision != nil && !decision.AllowNextStage {
@@ -187,7 +193,7 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 				accountRelease()
 			}
 			reqLog.Debug("systemone.account_slot_profit_vetoed", zap.Int64("account_id", account.ID), zap.String("reason", reason))
-			if fs.RecordProfitVeto(account.ID) == FailoverExhausted {
+			if fs.RecordProfitVeto(account.ID) == FailoverExhausted && !service.UsesProviderAccountFailover(c.Request.Context(), account) {
 				reqLog.Warn("systemone.profit_veto_attempts_exhausted", zap.Int("profit_veto_count", fs.ProfitVetoCount()))
 				h.errorResponse(c, http.StatusServiceUnavailable, "api_error", profitVetoExhaustedMessage)
 				return
@@ -205,6 +211,12 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 			accountRelease()
 		}
 		service.SetOpsLatencyMs(c, service.OpsResponseLatencyMsKey, time.Since(forwardStart).Milliseconds())
+
+		var healthResult *service.ForwardResult
+		if result != nil {
+			healthResult = &result.ForwardResult
+		}
+		h.gatewayService.ObserveProviderRequestHealth(c.Request.Context(), c, account, apiKey.GroupID, service.ExtractClientSessionID(c), forwardStart, healthResult, forwardErr)
 
 		if forwardErr != nil {
 			var failoverErr *service.UpstreamFailoverError

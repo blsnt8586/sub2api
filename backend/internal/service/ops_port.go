@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
 
@@ -10,6 +11,8 @@ type OpsRepository interface {
 	BatchInsertErrorLogs(ctx context.Context, inputs []*OpsInsertErrorLogInput) (int64, error)
 	ListErrorLogs(ctx context.Context, filter *OpsErrorLogFilter) (*OpsErrorLogList, error)
 	GetErrorLogByID(ctx context.Context, id int64) (*OpsErrorLogDetail, error)
+	GetErrorSessionSnapshot(ctx context.Context, id int64) (json.RawMessage, error)
+	ClearExpiredErrorSessionSnapshots(ctx context.Context, limit int) (int64, error)
 	ListRequestDetails(ctx context.Context, filter *OpsRequestDetailFilter) ([]*OpsRequestDetail, int64, error)
 	BatchInsertSystemLogs(ctx context.Context, inputs []*OpsInsertSystemLogInput) (int64, error)
 	ListSystemLogs(ctx context.Context, filter *OpsSystemLogFilter) (*OpsSystemLogList, error)
@@ -95,8 +98,9 @@ type OpsInsertErrorLogInput struct {
 	IsBusinessLimited bool
 	IsCountTokens     bool // 是否为 count_tokens 请求
 
-	ErrorMessage string
-	ErrorBody    string
+	ErrorMessage    string
+	ErrorBody       string
+	SessionSnapshot string `json:"-"`
 
 	ErrorSource string
 	ErrorOwner  string
@@ -110,6 +114,11 @@ type OpsInsertErrorLogInput struct {
 	// UpstreamErrorsJSON is the sanitized JSON string stored into ops_error_logs.upstream_errors.
 	// It is set by OpsService.RecordError before persisting.
 	UpstreamErrorsJSON *string
+
+	DurationMs            *int64
+	ProviderErrorCode     string
+	ProviderErrorType     string
+	SchedulingDiagnostics *OpsSchedulingSnapshot
 
 	AuthLatencyMs      *int64
 	RoutingLatencyMs   *int64

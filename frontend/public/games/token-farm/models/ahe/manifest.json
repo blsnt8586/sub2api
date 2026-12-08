@@ -1,0 +1,11 @@
+{
+  "mesh": "Original character modelling and vertex paint: Ahe",
+  "rig": "KayKit Adventurers CC0, ../kaykit-gardener/LICENSE.txt",
+  "animation_source_sha256": "8cedafe926c163b89852ce1d828dd6efd85f9faf0099b45def52849cf3a3f1b3",
+  "linen": "Existing sage linen from ../kaykit-gardener/look/manifest.json",
+  "hat": "russet-tweed from ../../materials/village-lane/manifest.json",
+  "recipe": "python frontend/tools/build-farm-gardener-study.py ahe",
+  "triangles": 26116,
+  "bytes": 1211896,
+  "sha256": "424e78cced54c8567b674a9781afc3517f02b14198f92903d27e75a6ae540960"
+}

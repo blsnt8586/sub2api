@@ -287,7 +287,7 @@ const BaseDialogStub = {
 	props: ['show', 'title'],
 	emits: ['close'],
 	template: `
-		<section v-if="show" data-test="base-dialog">
+		<section v-if="show" role="dialog" data-test="base-dialog">
 			<h2>{{ title }}</h2>
 			<button data-test="close-dialog" @click="$emit('close')">Close</button>
 			<slot />

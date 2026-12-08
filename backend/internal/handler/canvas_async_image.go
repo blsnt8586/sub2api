@@ -33,6 +33,7 @@ func (h *OpenAIGatewayHandler) CanvasAsyncImageCancel(c *gin.Context) {
 // 结构与 handleCanvasAudio / handleCanvasVideo 对齐：
 // 鉴权 → 读 body → 计费资格检查（仅创建） → 选号 + failover 循环 → 转发。
 func (h *OpenAIGatewayHandler) handleCanvasAsyncImage(c *gin.Context, endpoint service.CanvasAsyncImageEndpoint, taskID string) {
+	c.Request = c.Request.WithContext(service.WithProviderRequestHealth(c.Request.Context()))
 	streamStarted := false
 	defer h.recoverResponsesPanic(c, &streamStarted)
 
@@ -196,19 +197,8 @@ func (h *OpenAIGatewayHandler) runCanvasAsyncImageForwardLoop(
 	routingStart := time.Now()
 
 	for {
-		selection, scheduleDecision, err := h.gatewayService.SelectAccountWithSchedulerForCapability(
-			requestCtx,
-			apiKey.GroupID,
-			"",
-			sessionHash,
-			requestModel,
-			failedAccountIDs,
-			service.OpenAIUpstreamTransportHTTPSSE,
-			"",
-			false,
-			false,
-			false,
-			service.PlatformCanvas,
+		selection, scheduleDecision, err := h.gatewayService.SelectCanvasTaskAccount(
+			requestCtx, apiKey.GroupID, sessionHash, requestModel, failedAccountIDs, isCreate,
 		)
 		if err != nil {
 			reqLog.Warn("canvas_async_image.account_select_failed",
@@ -251,10 +241,18 @@ func (h *OpenAIGatewayHandler) runCanvasAsyncImageForwardLoop(
 		accountReleaseFunc, slotResult := h.acquireResponsesAccountSlot(c, apiKey.GroupID, sessionHash, selection, false, streamStarted, reqLog)
 		if slotResult == openAISlotAcquireProfitVetoed {
 			// 媒体路径已显式豁免利润门，此分支仅防御性兜底，受否决上限约束。[CUSTOM]
-			if !recordOpenAIProfitVeto(failedAccountIDs, account.ID, &profitVetoCount) {
+			if !recordOpenAIProfitVeto(failedAccountIDs, account.ID, &profitVetoCount) && !service.UsesProviderAccountFailover(requestCtx, account) {
 				h.handleOpenAIProfitVetoExhausted(c, *streamStarted, reqLog, profitVetoCount)
 				return
 			}
+			continue
+		}
+		if slotResult == openAISlotAcquireReselect {
+			if !isCreate {
+				h.errorResponse(c, http.StatusServiceUnavailable, "upstream_busy", "The account owning this task is busy")
+				return
+			}
+			failedAccountIDs[account.ID] = struct{}{}
 			continue
 		}
 		if slotResult != openAISlotAcquireOK {
@@ -273,6 +271,8 @@ func (h *OpenAIGatewayHandler) runCanvasAsyncImageForwardLoop(
 			return h.gatewayService.ForwardCanvasAsyncImage(requestCtx, c, account, endpoint, taskID, body, contentType)
 		}()
 
+		h.gatewayService.ObserveProviderRequestHealth(requestCtx, c, account, apiKey.GroupID, sessionHash, forwardStart, result, err)
+
 		forwardDurationMs := time.Since(forwardStart).Milliseconds()
 		upstreamLatencyMs, _ := getContextInt64(c, service.OpsUpstreamLatencyMsKey)
 		responseLatencyMs := forwardDurationMs
@@ -284,12 +284,16 @@ func (h *OpenAIGatewayHandler) runCanvasAsyncImageForwardLoop(
 		if err != nil {
 			var failoverErr *service.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
-				h.gatewayService.ReportOpenAIAccountScheduleResult(account, requestModel, false, nil)
+				h.gatewayService.ReportOpenAIAccountScheduleResult(c.Request.Context(), account, requestModel, false, nil)
 				if c.Writer.Size() != writerSizeBeforeForward {
 					h.handleFailoverExhausted(c, failoverErr, true)
 					return
 				}
-				if failoverErr.RetryableOnSameAccount {
+				if !isCreate || !failoverErr.ShouldRetryNextAccount() {
+					h.handleFailoverExhausted(c, failoverErr, false)
+					return
+				}
+				if failoverErr.RetryableOnSameAccount && !service.UsesProviderAccountFailover(requestCtx, account) {
 					retryLimit := account.GetPoolModeRetryCount()
 					if sameAccountRetryCount[account.ID] < retryLimit {
 						sameAccountRetryCount[account.ID]++
@@ -304,7 +308,7 @@ func (h *OpenAIGatewayHandler) runCanvasAsyncImageForwardLoop(
 				h.gatewayService.RecordOpenAIAccountSwitch()
 				failedAccountIDs[account.ID] = struct{}{}
 				lastFailoverErr = failoverErr
-				if switchCount >= maxAccountSwitches {
+				if switchCount >= maxAccountSwitches && failoverErr.Reason != service.UpstreamModelUnavailableReason && !service.UsesProviderAccountFailover(requestCtx, account) {
 					h.handleFailoverExhausted(c, failoverErr, false)
 					return
 				}
@@ -316,7 +320,7 @@ func (h *OpenAIGatewayHandler) runCanvasAsyncImageForwardLoop(
 				)
 				continue
 			}
-			h.gatewayService.ReportOpenAIAccountScheduleResult(account, requestModel, false, nil)
+			h.gatewayService.ReportOpenAIAccountScheduleResult(c.Request.Context(), account, requestModel, false, nil)
 			if c.Writer.Size() == writerSizeBeforeForward {
 				h.errorResponse(c, http.StatusBadGateway, "upstream_error", "Upstream request failed")
 			}
@@ -327,7 +331,7 @@ func (h *OpenAIGatewayHandler) runCanvasAsyncImageForwardLoop(
 			return
 		}
 
-		h.gatewayService.ReportOpenAIAccountScheduleResult(account, requestModel, true, nil)
+		h.gatewayService.ReportOpenAIAccountScheduleResult(c.Request.Context(), account, requestModel, true, nil)
 		if isCreate && strings.TrimSpace(result.ResponseID) != "" {
 			if err := h.gatewayService.BindCanvasAsyncImageTaskAccount(requestCtx, apiKey.GroupID, result.ResponseID, account.ID); err != nil {
 				reqLog.Warn("canvas_async_image.bind_task_account_failed",

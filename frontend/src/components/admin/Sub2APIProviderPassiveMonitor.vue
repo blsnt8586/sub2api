@@ -16,7 +16,7 @@
             </span>
             <span class="mt-1 block text-xs text-gray-500 dark:text-dark-400">{{ route.remote_group_name || text('unboundGroup') }}<span v-if="route.remote_group_multiplier != null" class="ml-2 tabular-nums">×{{ route.remote_group_multiplier }}</span></span>
           </span>
-          <span class="flex shrink-0 items-center gap-2 text-xs" :class="statusClass(route.status)">{{ route.hybrid_health?.phase === 'recovering' ? text(route.hybrid_health.last_probe_status ? 'recovering' : 'paused') : t(`admin.sub2apiProviders.health.status.${route.status}`) }}<Icon name="chevronDown" size="xs" :class="expanded === route.id ? 'rotate-180' : ''" /></span>
+          <span class="flex shrink-0 items-center gap-2 text-xs" :class="statusClass(route.status)">{{ route.hybrid_health?.phase === 'recovering' ? text(route.hybrid_health.last_probe_status ? 'recovering' : 'paused') : route.hybrid_health?.health_probation ? text('healthProbation') : t(`admin.sub2apiProviders.health.status.${route.status}`) }}<Icon name="chevronDown" size="xs" :class="expanded === route.id ? 'rotate-180' : ''" /></span>
         </button>
         <dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-4">
           <div class="flex min-w-0 items-center justify-between gap-2 py-1"><dt class="text-xs text-gray-500 dark:text-dark-400">{{ text('requestCount') }}</dt><dd class="shrink-0 text-sm font-medium tabular-nums text-gray-800 dark:text-dark-100">{{ route.traffic_request_count }}</dd></div>
@@ -24,7 +24,8 @@
           <div class="flex min-w-0 items-center justify-between gap-2 py-1"><dt class="text-xs text-gray-500 dark:text-dark-400">{{ text('successRate') }}</dt><dd class="shrink-0 text-sm font-medium tabular-nums text-gray-800 dark:text-dark-100">{{ route.traffic_success_rate == null ? '—' : `${route.traffic_success_rate.toFixed(1)}%` }}</dd></div>
           <div class="flex min-w-0 items-center justify-between gap-2 py-1"><dt class="text-xs text-gray-500 dark:text-dark-400">{{ text('requestP95') }}</dt><dd class="shrink-0 text-sm font-medium tabular-nums text-gray-800 dark:text-dark-100">{{ route.traffic_p95_latency_ms == null ? '—' : `${route.traffic_p95_latency_ms} ms` }}</dd></div>
         </dl>
-        <p v-if="route.hybrid_health?.phase === 'recovering'" class="mt-3 text-sm text-amber-700 dark:text-amber-300"><span v-if="route.hybrid_health.last_probe_status">{{ text('recoveryProgress', { count: route.hybrid_health.recovery_successes, total: route.hybrid_health.policy.recovery_successes }) }}</span><span v-if="route.hybrid_health.next_probe_at" class="ml-2 text-xs">{{ text(route.hybrid_health.last_probe_status ? 'nextRecoveryProbe' : 'firstRecoveryProbe', { time: formatDateTime(route.hybrid_health.next_probe_at) }) }}</span></p>
+        <p v-if="route.hybrid_health?.health_probation && route.hybrid_health?.phase === 'observing'" class="mt-3 text-sm text-amber-700 dark:text-amber-300">{{ text('healthProbationHint') }}</p>
+        <p v-if="route.hybrid_health?.phase === 'recovering'" class="mt-3 text-sm text-amber-700 dark:text-amber-300"><span v-if="route.hybrid_health.last_probe_status">{{ text('recoveryProgress', { count: route.hybrid_health.recovery_successes, total: route.hybrid_health.policy.recovery_successes }) }}</span><span v-if="route.hybrid_health.probe_failures" class="ml-2 text-xs">{{ text('recoveryBackoff', { count: route.hybrid_health.probe_failures, reason: route.hybrid_health.probe_failure_class || 'unknown' }) }}</span><span v-if="route.hybrid_health.next_probe_at" class="ml-2 text-xs">{{ text(route.hybrid_health.last_probe_status ? 'nextRecoveryProbe' : 'firstRecoveryProbe', { time: formatDateTime(route.hybrid_health.next_probe_at) }) }}</span></p>
         <Sub2APIProviderRouteTimeline class="mt-3" :route="route" :interactive="false" />
         <Sub2APIProviderAnswerTimeline class="mt-1.5" :route="route" />
         <div v-if="expanded === route.id" class="mt-3 rounded-lg border border-gray-100 p-3 dark:border-dark-700">
@@ -68,7 +69,7 @@
               <span class="mt-1 block">{{ text('timelineHint') }}</span>
             </label>
             <div class="health-policy-grid gap-x-3 gap-y-2">
-              <label v-for="(field, index) in policyFields" :key="field.key" class="health-policy-field flex min-w-0 flex-col justify-end text-xs leading-5 text-gray-600 dark:text-dark-300" :class="{ 'health-policy-field--recovery': index >= 8 }">
+              <label v-for="field in policyFields" :key="field.key" class="health-policy-field flex min-w-0 flex-col justify-end text-xs leading-5 text-gray-600 dark:text-dark-300" :class="{ 'health-policy-field--recovery': recoveryPolicyFields.has(field.key) }">
                 <span>{{ text(field.label) }}</span>
                 <input type="number" class="input mt-1 min-h-11 w-full px-2.5 py-2 text-sm tabular-nums" :data-test="`health-policy-${route.account_id}-${field.key}`" :min="field.min" :max="field.max" :disabled="!policyFor(route).enabled" :value="policyFor(route)[field.key]" @input="updatePolicy(route, field.key, Number(($event.target as HTMLInputElement).value))" />
               </label>
@@ -141,20 +142,20 @@ const accountStatusClass = (status: string) => status === 'error'
   ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300'
   : 'border-gray-200 bg-gray-50 text-gray-600 dark:border-dark-600 dark:bg-dark-700 dark:text-dark-300'
 const policyFields: { key: Exclude<keyof ProviderAccountHealthPolicy, 'enabled' | 'cache_protection'>; label: string; min: number; max: number }[] = [
-  { key: 'failure_threshold', label: 'accountFailureThreshold', min: 1, max: 100 },
   { key: 'account_failure_threshold', label: 'accountRequestFailureThreshold', min: 1, max: 10000 },
   { key: 'degraded_threshold', label: 'accountDegradedThreshold', min: 0, max: 100 },
   { key: 'account_degraded_threshold', label: 'accountRequestDegradedThreshold', min: 0, max: 10000 },
   { key: 'timeout_ms', label: 'accountTimeout', min: 100, max: 600000 },
+  { key: 'first_output_timeout_ms', label: 'accountFirstOutputTimeout', min: 100, max: 600000 },
   { key: 'degraded_latency_ms', label: 'accountDegradedLatency', min: 100, max: 600000 },
   { key: 'window_seconds', label: 'accountWindow', min: 60, max: 86400 },
   { key: 'minimum_samples', label: 'accountMinimumSamples', min: 1, max: 10000 },
-  { key: 'session_avoid_seconds', label: 'accountSessionAvoid', min: 30, max: 86400 },
   { key: 'recovery_delay_seconds', label: 'recoveryDelay', min: 30, max: 86400 },
   { key: 'probe_interval_seconds', label: 'recoveryProbeInterval', min: 30, max: 86400 },
   { key: 'probe_timeout_seconds', label: 'recoveryProbeTimeout', min: 3, max: 120 },
   { key: 'recovery_successes', label: 'recoveryRequiredSuccesses', min: 1, max: 20 },
 ]
+const recoveryPolicyFields = new Set<keyof ProviderAccountHealthPolicy>(['recovery_delay_seconds', 'probe_interval_seconds', 'probe_timeout_seconds', 'recovery_successes'])
 const policyFor = (route: Sub2APIProviderProbeTargetHealth) => props.draftPolicies?.[route.account_id] ?? route.hybrid_health!.policy
 const updatePolicy = (route: Sub2APIProviderProbeTargetHealth, key: keyof ProviderAccountHealthPolicy, value: number | boolean) => emit('update-policy', route.account_id, { ...policyFor(route), [key]: value })
 const cachePolicy = (route: Sub2APIProviderProbeTargetHealth): ProviderCacheProtectionPolicy => ({

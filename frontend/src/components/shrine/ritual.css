@@ -1,0 +1,242 @@
+.shrine {
+  --tint: #b7e5d2;
+  color: #f8f1e2;
+}
+.shrine[data-guardian='claude'] {
+  --tint: #f1bc98;
+}
+.shrine[data-guardian='gemini'] {
+  --tint: #d7c4fb;
+}
+.shrine[data-guardian='deepseek'] {
+  --tint: #a2e1f3;
+}
+.guardian-shelf {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 16px;
+  background: #182523;
+  border-bottom: 1px solid #e9d3a62b;
+}
+.guardian-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 10px;
+  min-height: 48px;
+  padding: 5px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  text-align: left;
+  color: #dee1d7;
+}
+.guardian-card:hover {
+  background: #ffffff09;
+}
+.guardian-card[aria-pressed='true'] {
+  border-color: #b6a78288;
+  background: #ffffff09;
+}
+.guardian-card img {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+.guardian-card strong,
+.guardian-card small {
+  display: block;
+}
+.guardian-card strong {
+  font:
+    600 0.96rem/1.3 Georgia,
+    serif;
+}
+.guardian-card small {
+  color: #c2c8bd;
+  font-size: 0.69rem;
+}
+.selected-mark {
+  margin-left: auto;
+  margin-right: 5px;
+  color: var(--tint);
+}
+.altar {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  min-height: 374px;
+  background: #152120;
+}
+.ritual-stack {
+  display: grid;
+  min-width: 0;
+}
+.ritual[aria-hidden='true'] {
+  visibility: hidden;
+}
+.ritual {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 28px 28px 30px 14px;
+}
+.ritual-heading,
+.ritual-state,
+.credited {
+  display: flex;
+  align-items: center;
+}
+.ritual-heading {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.divinity-brand {
+  font:
+    600 0.72rem/1.2 ui-monospace,
+    monospace;
+  letter-spacing: 0.14em;
+  color: var(--tint);
+}
+.ritual-state {
+  gap: 6px;
+  border-left: 1px solid #d2c29250;
+  padding-left: 12px;
+  font-size: 0.72rem;
+  color: #d6d8cd;
+}
+.ritual-state i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--tint);
+}
+.ritual h2,
+.saying {
+  font-family: Georgia, 'Noto Serif CJK SC', 'Songti SC', serif;
+}
+.ritual h2 {
+  font-size: clamp(2.2rem, 3.3vw, 3.15rem);
+  line-height: 1.12;
+  margin: 10px 0 18px;
+  text-wrap: balance;
+}
+.ritual-copy h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #ebcfa0;
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+  font-weight: 600;
+}
+.ritual-copy h3::before {
+  content: '';
+  width: 20px;
+  height: 1px;
+  background: currentColor;
+}
+.saying {
+  margin-top: 6px;
+  font-size: 1.05rem;
+  line-height: 1.65;
+  color: #f2efe3;
+}
+.credited {
+  color: var(--tint);
+  gap: 6px;
+  font-size: 0.82rem;
+  margin-top: 6px;
+}
+.ritual-action {
+  margin-top: 19px;
+}
+.ritual-action p {
+  color: #f5d4b4;
+  font-size: 0.82rem;
+  margin-bottom: 5px;
+}
+.ritual-action button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  border-radius: 7px;
+  padding: 8px 20px;
+  background: #ecd8b0;
+  color: #30291e;
+  font-size: 0.94rem;
+  font-weight: 650;
+}
+.ritual-action button:hover:enabled {
+  background: #fae8c8;
+}
+.ritual-action button:disabled {
+  background: #30403b;
+  color: #d9ded5;
+}
+.ritual-action small {
+  display: block;
+  color: #c2c7b9;
+  font-size: 0.73rem;
+  line-height: 1.4;
+  margin-top: 8px;
+}
+.shrine button:focus-visible {
+  outline: 2px solid #e8c889;
+  outline-offset: 2px;
+}
+@media (max-width: 640px) {
+  .guardian-shelf {
+    padding: 7px 9px;
+    gap: 4px;
+  }
+  .guardian-card {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 4px 1px;
+  }
+  .guardian-card img {
+    width: 29px;
+    height: 29px;
+  }
+  .guardian-card strong {
+    font-size: 0.78rem;
+  }
+  .guardian-card small,
+  .selected-mark {
+    display: none;
+  }
+  .altar {
+    grid-template-columns: 1fr;
+  }
+  .altar :deep(.gallery) {
+    height: clamp(175px, min(73vw, 37dvh), 320px);
+  }
+  .ritual {
+    padding: 6px 18px 18px;
+  }
+  .ritual h2 {
+    font-size: 2.1rem;
+    margin: 5px 0 10px;
+  }
+  .saying {
+    font-size: 0.95rem;
+    line-height: 1.55;
+  }
+  .ritual-action {
+    margin-top: 13px;
+  }
+  .ritual-action button {
+    width: 100%;
+  }
+  .ritual-action small {
+    text-align: center;
+  }
+}

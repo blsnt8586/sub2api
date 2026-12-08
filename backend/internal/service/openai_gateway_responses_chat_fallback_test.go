@@ -126,16 +126,18 @@ func TestForwardResponses_ChatFallbackFailsOverWhenToolCallsRequireResponses(t *
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(body))
 
-	svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig()}
+	svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), accountRepo: &accountRepoStub{}}
 	_, err := svc.Forward(context.Background(), c, forceChatResponsesFallbackAccount(), body)
 	require.Error(t, err)
 	var failoverErr *UpstreamFailoverError
 	require.ErrorAs(t, err, &failoverErr)
 	require.Equal(t, http.StatusBadRequest, failoverErr.StatusCode)
-	require.Equal(t, GatewayFailureScopeAccount, failoverErr.Scope)
-	require.Equal(t, OpenAIResponsesToolsRequireResponsesReason, failoverErr.Reason)
+	require.Equal(t, GatewayFailureStageRequestCompatibility, failoverErr.Stage)
+	require.Equal(t, GatewayFailureScopeRequest, failoverErr.Scope)
+	require.Equal(t, OpenAIResponsesToolsUnsupportedReason, failoverErr.Reason)
 	require.Equal(t, NextAccountRetry, failoverErr.NextAccountAction)
 	require.False(t, failoverErr.RetryableOnSameAccount)
+	require.False(t, failoverErr.ShouldReportAccountScheduleFailure())
 	require.Empty(t, rec.Body.String(), "do not commit an error before the handler tries another account")
 }
 

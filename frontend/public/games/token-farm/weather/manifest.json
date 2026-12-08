@@ -1,0 +1,68 @@
+{
+  "provenance": "AI-generated project artwork, not third-party licensed artwork",
+  "provider": "Gugugaga",
+  "model": "gpt-image-2.6",
+  "date": "2026-11-17",
+  "requested_size": "1536x1024",
+  "actual_size": [
+    1536,
+    1024
+  ],
+  "quality": "high",
+  "source": "output/imagegen/farm-weather-hud/source.png",
+  "source_sha256": "5015d83e1aadee831f2358f7b054ffc00c024561bdce98cf70f2c2551c6db8cf",
+  "prompt": "prompt.txt",
+  "prompt_sha256": "ebf6d9ae8562eee750d097761da6a4242c4daa585315e4b46bfd4bd612ffb743",
+  "processing": "4x2 cell crops, magenta alpha extraction and edge unmixing, centered 192px RGBA, WebP quality 92",
+  "script": "frontend/tools/prepare-farm-weather-art.py",
+  "assets": [
+    {
+      "id": "sunny",
+      "file": "sunny.webp",
+      "bytes": 11414,
+      "sha256": "6d8013f853be1abcc77dd629fc919af697ae6a39d053ed17bfa97e6032d25218"
+    },
+    {
+      "id": "partly-cloudy",
+      "file": "partly-cloudy.webp",
+      "bytes": 9632,
+      "sha256": "ccb256ef3a54a1dff029058ad38dc82d826318d6cce4586e6a0f13fd352f4e5d"
+    },
+    {
+      "id": "cloudy",
+      "file": "cloudy.webp",
+      "bytes": 5880,
+      "sha256": "b38952e95c427b64b064498f443b2566e9ed2d3f1464103305164ca625d8a19b"
+    },
+    {
+      "id": "fog",
+      "file": "fog.webp",
+      "bytes": 10914,
+      "sha256": "741e16f63753779a3bf3a07727cc05690823558b507dc7074541009dd81998ec"
+    },
+    {
+      "id": "drizzle",
+      "file": "drizzle.webp",
+      "bytes": 10200,
+      "sha256": "cdc66f99f76eeb52f8639e3f3e02236069fe41f3f68948d8108becb5eef8207c"
+    },
+    {
+      "id": "rain",
+      "file": "rain.webp",
+      "bytes": 11886,
+      "sha256": "64a023a643d531617eaaded066868cbbcb438cb55211dbdbbb297e0d7160add8"
+    },
+    {
+      "id": "thunderstorm",
+      "file": "thunderstorm.webp",
+      "bytes": 7892,
+      "sha256": "94499cd16d05e4d6fc92d43c9f02919abbe9f8e106f781261192a9c073c1850f"
+    },
+    {
+      "id": "windy",
+      "file": "windy.webp",
+      "bytes": 12368,
+      "sha256": "1f2e86b059d279c9ebb35161f38018cabe6e80f6377c7be76ce278fa48cc018a"
+    }
+  ]
+}

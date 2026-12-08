@@ -33,6 +33,7 @@ func registerTaskRoutes(
 	endpointNorm gin.HandlerFunc,
 	apiKeyAuth gin.HandlerFunc,
 	groupModelAllowlist gin.HandlerFunc,
+	rejectConflictingFields gin.HandlerFunc,
 	compositeTarget gin.HandlerFunc,
 	requireGroup gin.HandlerFunc,
 ) {
@@ -80,7 +81,7 @@ func registerTaskRoutes(
 	gateway.POST("/tasks/:id/cancel", tasksCancelHandler)
 
 	// 根路径别名（带完整中间件链）
-	r.POST("/tasks/images", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, apiKeyAuth, groupModelAllowlist, compositeTarget, requireGroup, tasksImageCreateHandler)
-	r.GET("/tasks/:id", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, apiKeyAuth, groupModelAllowlist, compositeTarget, requireGroup, tasksStatusHandler)
-	r.POST("/tasks/:id/cancel", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, apiKeyAuth, groupModelAllowlist, compositeTarget, requireGroup, tasksCancelHandler)
+	r.POST("/tasks/images", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, apiKeyAuth, groupModelAllowlist, rejectConflictingFields, compositeTarget, requireGroup, tasksImageCreateHandler)
+	r.GET("/tasks/:id", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, apiKeyAuth, groupModelAllowlist, rejectConflictingFields, compositeTarget, requireGroup, tasksStatusHandler)
+	r.POST("/tasks/:id/cancel", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, apiKeyAuth, groupModelAllowlist, rejectConflictingFields, compositeTarget, requireGroup, tasksCancelHandler)
 }

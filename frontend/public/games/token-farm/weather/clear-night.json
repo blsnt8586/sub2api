@@ -1,0 +1,12 @@
+{
+  "provenance": "AI-generated project artwork",
+  "provider": "Gugugaga",
+  "model": "gpt-image-2.6",
+  "quality": "high",
+  "size": "1024x1024",
+  "source": "output/imagegen/farm-clear-night/source.png",
+  "source_sha256": "6ab9b89d9a511a9676ceeb8e13a2756836dfdbc55be2266edf491f9d20b7a2e8",
+  "prompt": "An isolated weather inventory illustration for a cozy hand-painted miniature 3D farming game: one pale buttercream crescent moon opening to the right like a C, soft warm highlights and a few very subtle lunar craters, accompanied by exactly two small muted gold stars in its open space. Restrained painterly texture, no face or eyes, no outline, no text, no clouds, no frame, no glow outside the silhouette. Center the entire emblem in the central 75 percent of a square; plain uniform solid pure magenta #FF00FF backdrop for chroma key extraction. Readable at 36 pixels.",
+  "processing": "magenta key and edge unmixing, centered RGBA, 192px WebP",
+  "sha256": "ea7dd0a53d6a2cd2dd5aca83803f3de71156c4687f07b3990f5b8c33bdcb359d"
+}
