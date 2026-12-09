@@ -704,6 +704,7 @@ export default {
       browserCredentialsDesc: '从当前已登录会话导入凭据',
       enterToken: '填写 Token',
       enterTokenDesc: '手动填写登录 Token',
+      sub2apiLegacyPasswordRetained: '此上游继续使用密码登录。若不更换密码，请将密码栏留空。',
       sub2apiBrowserCredentialsHint: '导入包包含 Access Token 和 Refresh Token，系统会加密保存并自动轮换。',
       newapiManualTokenDesc: '只用访问令牌，不接管浏览器续期。',
       newapiManualTokenHint: '可继续在当前浏览器使用上游。手动填写有效的访问令牌和用户 ID，或粘贴浏览器凭据包；只提交访问令牌和用户 ID，令牌过期后需重新导入。',

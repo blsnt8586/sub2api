@@ -692,6 +692,7 @@ export default {
       browserCredentialsDesc: 'Import credentials from the current signed-in session',
       enterToken: 'Enter token',
       enterTokenDesc: 'Enter a login token manually',
+      sub2apiLegacyPasswordRetained: 'This provider still uses password sign-in. Leave the password field blank to keep the current password.',
       sub2apiBrowserCredentialsHint: 'The bundle contains an Access Token and Refresh Token. They are encrypted at rest and rotated automatically.',
       newapiManualTokenDesc: 'Use an access token and leave renewal to the browser.',
       newapiManualTokenHint: 'Keep using the upstream in this browser. Enter a valid access token and user ID or paste a browser bundle. Only the access token and user ID are submitted; re-import after expiry.',
