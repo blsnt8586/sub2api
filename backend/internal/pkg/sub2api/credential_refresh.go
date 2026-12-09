@@ -30,21 +30,22 @@ func (e *CredentialRefreshError) Unwrap() error {
 
 func safeCredentialRefreshCode(body []byte) string {
 	var v struct {
-		Code  string `json:"code"`
-		Error struct {
+		Code   json.RawMessage `json:"code"`
+		Reason string          `json:"reason"`
+		Error  struct {
 			Code string `json:"code"`
 		} `json:"error"`
 	}
 	if json.Unmarshal(body, &v) != nil {
 		return ""
 	}
-	code := v.Error.Code
-	if code == "" {
-		code = v.Code
-	}
-	switch code {
-	case "REFRESH_TOKEN_INVALID", "REFRESH_TOKEN_EXPIRED", "REFRESH_TOKEN_REVOKED", "AUTH_SESSION_REVOKED", "AUTH_SESSION_EXPIRED", "AUTH_REFRESH_TOKEN_INVALID", "invalid_grant":
-		return code
+	var legacyCode string
+	_ = json.Unmarshal(v.Code, &legacyCode) // Standard Sub2API uses a numeric code and a string reason.
+	for _, code := range []string{v.Reason, v.Error.Code, legacyCode} {
+		switch code {
+		case "REFRESH_TOKEN_INVALID", "REFRESH_TOKEN_EXPIRED", "REFRESH_TOKEN_REUSED", "REFRESH_TOKEN_REVOKED", "AUTH_SESSION_REVOKED", "AUTH_SESSION_EXPIRED", "AUTH_REFRESH_TOKEN_INVALID", "invalid_grant":
+			return code
+		}
 	}
 	return ""
 }

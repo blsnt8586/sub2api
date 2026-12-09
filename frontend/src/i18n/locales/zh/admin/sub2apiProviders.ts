@@ -682,6 +682,7 @@ export default {
     pathsDetectFailedHint: '路径探测失败，请稍后手动探测',
 
     auth: {
+      sessionRevoked: '会话已撤销，请重新登录并导入',
       renewalFailed: '自动续期异常',
       renewalDeferred: '续期退避中，将自动重试',
       password: '密码认证',
@@ -704,8 +705,8 @@ export default {
       enterToken: '填写 Token',
       enterTokenDesc: '手动填写登录 Token',
       sub2apiBrowserCredentialsHint: '导入包包含 Access Token 和 Refresh Token，系统会加密保存并自动轮换。',
-      newapiManualTokenDesc: '填写 New API Bearer Token 和数字用户 ID；不含自动续期 Cookie。',
-      newapiManualTokenHint: '填写已验证的 New API Bearer Token。Token 过期后需重新填写；推荐导入浏览器凭据以自动续期。',
+      newapiManualTokenDesc: '只用访问令牌，不接管浏览器续期。',
+      newapiManualTokenHint: '可继续在当前浏览器使用上游。手动填写有效的访问令牌和用户 ID，或粘贴浏览器凭据包；只提交访问令牌和用户 ID，令牌过期后需重新导入。',
       newapiBrowserToken: '浏览器会话 Token',
       newapiBrowserTokenHint: '这是当前浏览器登录会话的自动续期凭据。Refresh Cookie 加密保存，后端会在 Token 过期时自动续期。',
       newapiBearerOnlyHint: '当前脚本管理器无法读取 HttpOnly Refresh Cookie。Bearer Token 已验证并可使用，但过期后需从已登录的 New API 页面重新导入。',
@@ -746,7 +747,7 @@ export default {
       installCredentialScript: '安装篡改猴脚本',
       credentialScriptInstallTitle: '打开 Sub2API / New API 浏览器凭据导出助手安装页',
       credentialSessionWarning: '建议使用专用或临时浏览器登录上游。导入后关闭该会话，避免浏览器和本系统争用同一枚 Refresh Token。',
-      newapiExportHint: '在已登录的 New API 页面点击导出，脚本会读取并验证当前浏览器会话，生成可导入的用户 ID、Bearer Token 和 HttpOnly Refresh Cookie。请尽快导入并关闭原上游页面，避免浏览器与后端同时续期；建议使用专用登录会话。',
+      newapiExportHint: '需要后台自动续期时，从专用登录会话导出凭据。复制后关闭该会话的上游标签页（不要退出登录），然后保存以验证续期。要继续使用当前会话，可改选“填写 Token”。',
       importCredentialBundle: '导入浏览器凭据',
       credentialBundlePlaceholder: '粘贴脚本复制的 JSON 凭据包',
       readCredentialClipboard: '读取剪贴板',

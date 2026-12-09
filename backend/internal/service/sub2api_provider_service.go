@@ -837,6 +837,16 @@ func (s *Sub2APIProviderService) prepareUpdateProviderAuth(existing *ent.Sub2API
 		update.TokenPairUpdated = true
 		hasAccess = true
 	}
+	if mode == domain.Sub2APIProviderAuthModeAccessToken {
+		// Token-only imports do not transfer ownership of the browser session.
+		// Discard any cookie left by the previous authentication mode.
+		if !hasAccess || (existing.AuthMode != mode && update.AccessTokenEncrypted == nil) {
+			return nil, infraerrors.BadRequest("PROVIDER_TOKEN_PAIR_REQUIRED", "an access token is required")
+		}
+		update.ClearRefreshToken = hasRefresh
+		update.AccessTokenExpiresAt = nil
+		return update, nil
+	}
 	if mode == domain.Sub2APIProviderAuthModeBrowserSession && input.AccessToken != nil && strings.TrimSpace(*input.AccessToken) != "" && (input.RefreshToken == nil || strings.TrimSpace(*input.RefreshToken) == "") {
 		update.ClearRefreshToken = hasRefresh
 		hasRefresh = false

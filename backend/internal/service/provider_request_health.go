@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -23,8 +24,75 @@ import (
 
 type providerRequestHealthTrackedKey struct{}
 
+// Retry local selection, not forwarding: keep request failures, probation and
+// session restrictions in place. A successful first pass never runs twice.
+func selectWithRotationFallback[T any](ctx context.Context, normal, relaxed map[int64]struct{}, sticky func() (int64, error), pick func(map[int64]struct{}) (T, error), accountID func(T) int64) (T, error) {
+	result, err := pick(normal)
+	if len(normal) == len(relaxed) || ctx.Err() != nil || !errors.Is(err, ErrNoAvailableAccounts) {
+		return result, err
+	}
+	for _, ids := range rotationFallbackPasses(normal, relaxed, sticky) {
+		if ctx.Err() != nil {
+			return result, ctx.Err()
+		}
+		result, err = pick(ids)
+		if err == nil {
+			if id := accountID(result); id > 0 {
+				if _, marked := normal[id]; marked {
+					recordRotationFallback(ctx, id)
+				}
+			}
+			break
+		}
+		if !errors.Is(err, ErrNoAvailableAccounts) {
+			break
+		}
+	}
+	return result, err
+}
+
+// Try another marked account before returning to the marked sticky owner.
+func rotationFallbackPasses(normal, relaxed map[int64]struct{}, sticky func() (int64, error)) []map[int64]struct{} {
+	if len(normal)-len(relaxed) > 1 {
+		id, _ := sticky()
+		_, marked := normal[id]
+		_, hard := relaxed[id]
+		if id > 0 && marked && !hard {
+			return []map[int64]struct{}{unionRotationExclusions(relaxed, map[int64]struct{}{id: {}}), relaxed}
+		}
+	}
+	return []map[int64]struct{}{relaxed}
+}
+
+func recordRotationFallback(ctx context.Context, id int64) {
+	if id <= 0 {
+		return
+	}
+	RecordOpsSchedulingDecision(ctx, id, "user_rotation_fallback_selected", nil)
+	if tracking := providerHealthTracking(ctx); tracking != nil {
+		if item, ok := tracking.rotations.Load(id); ok {
+			version := item.(ProviderSessionAvoidance)
+			tracking.fallbackRotation.Store(&version)
+		}
+	}
+}
+
+func selectedAccountID(a *Account) int64 {
+	if a == nil {
+		return 0
+	}
+	return a.ID
+}
+func selectionAccountID(r *AccountSelectionResult) int64 {
+	if r == nil {
+		return 0
+	}
+	return selectedAccountID(r.Account)
+}
+
 type providerRequestHealthTracking struct {
 	providerFailover atomic.Bool
+	fallbackRotation atomic.Pointer[ProviderSessionAvoidance] // exact version admitted as last resort
 	// Pool-mode retries belong to the current request. An avoidance it writes
 	// applies to subsequent requests; this request uses its own failover set.
 	poolFailures sync.Map // providerPoolFailure -> attempt start
@@ -174,7 +242,7 @@ func providerSessionKey(userID, groupID int64, session string) string {
 }
 
 func (s *ProviderRequestHealthService) Exclusions(ctx context.Context, groupID int64, session string, existing map[int64]struct{}) map[int64]struct{} {
-	all, _ := s.selectionExclusions(ctx, groupID, session, existing, false)
+	all, _, _ := s.selectionExclusions(ctx, groupID, session, existing, false)
 	return all
 }
 
@@ -184,17 +252,19 @@ func providerUserHealthKey(userID int64) string {
 	return fmt.Sprintf("user:%d", userID)
 }
 
-// selectionExclusions returns the normal set and the set to use if relaxing
-// unmanaged pool session avoidance. Managed user avoidance and probation stay
-// in both sets, even when there is no alternative account.
-func (s *ProviderRequestHealthService) selectionExclusions(ctx context.Context, groupID int64, session string, existing map[int64]struct{}, openAI bool) (all, hard map[int64]struct{}) {
+// selectionExclusions returns the normal set, exclusions that must not be
+// relaxed (caller exclusions, health probation and non-rotation user avoidance),
+// and pending user rotations. Pending rotations are preferred exclusions, but
+// may be relaxed as a last resort so stale/stacked rotations cannot deadlock a
+// user's entire eligible account pool.
+func (s *ProviderRequestHealthService) selectionExclusions(ctx context.Context, groupID int64, session string, existing map[int64]struct{}, openAI bool) (all, hard, rotations map[int64]struct{}) {
 	for id := range existing {
 		RecordOpsSchedulingDecision(ctx, id, "request_excluded", nil)
 	}
 	userID, _ := ctx.Value(ctxkey.UserID).(int64)
 	tracking := providerHealthTracking(ctx)
 	if s == nil || s.cache == nil || userID <= 0 {
-		return existing, existing
+		return existing, existing, nil
 	}
 	readCtx, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
 	defer cancel()
@@ -215,39 +285,43 @@ func (s *ProviderRequestHealthService) selectionExclusions(ctx context.Context, 
 			if tracking != nil && item.Token != "" {
 				tracking.rotations.Store(item.AccountID, item)
 			}
-			if !copied {
-				copyIDs := make(map[int64]struct{}, len(hard)+len(userItems))
-				for id := range hard {
-					copyIDs[id] = struct{}{}
-				}
-				hard, copied = copyIDs, true
-			}
 			reason := "user_health_avoidance"
 			if item.Token != "" {
 				reason = "user_account_rotation_pending"
 			}
 			RecordOpsSchedulingDecision(ctx, item.AccountID, reason, opsKnownExpiry(item.ExpiresAt))
-			hard[item.AccountID] = struct{}{}
+			if item.Token != "" {
+				if rotations == nil {
+					rotations = make(map[int64]struct{})
+				}
+				rotations[item.AccountID] = struct{}{}
+			} else {
+				if !copied {
+					ids := make(map[int64]struct{}, len(hard)+len(userItems))
+					maps.Copy(ids, hard)
+					hard, copied = ids, true
+				}
+				hard[item.AccountID] = struct{}{}
+			}
 		}
 		if len(stale) > 0 {
 			_ = s.cache.ResolveProviderUserRotations(readCtx, providerUserHealthKey(userID), stale)
 		}
 	}
+	// Non-OpenAI callers may relax rotations only, not session avoidance.
+	// Native OpenAI has a separate, pre-existing session fallback pass.
 	all = hard
 	key := providerSessionKey(userID, groupID, session)
-	items, err := s.cache.ProviderSessionAvoidances(readCtx, key, time.Now())
-	if err != nil {
-		return all, hard // Cache outages must not take down scheduling.
-	}
+	items, _ := s.cache.ProviderSessionAvoidances(readCtx, key, time.Now())
 	for _, item := range items {
-		if _, excluded := all[item.AccountID]; excluded {
+		if _, ok := all[item.AccountID]; ok {
 			continue
 		}
 		if item.Generation == unmanagedOpenAIPoolGeneration {
 			if tracking == nil || !openAI || session == "" {
 				continue
 			}
-			if _, ownFailure := tracking.poolFailures.Load(providerPoolFailure{item.AccountID, key}); ownFailure {
+			if _, own := tracking.poolFailures.Load(providerPoolFailure{item.AccountID, key}); own {
 				continue
 			}
 		} else if p, enabled := s.policy(readCtx, item.AccountID); !enabled || p.Generation != item.Generation {
@@ -255,14 +329,34 @@ func (s *ProviderRequestHealthService) selectionExclusions(ctx context.Context, 
 		}
 		if len(all) == len(hard) {
 			all = make(map[int64]struct{}, len(hard)+len(items))
-			for id := range hard {
-				all[id] = struct{}{}
-			}
+			maps.Copy(all, hard)
 		}
 		RecordOpsSchedulingDecision(ctx, item.AccountID, "session_avoidance", opsKnownExpiry(item.ExpiresAt))
 		all[item.AccountID] = struct{}{}
 	}
-	return all, hard
+	if !openAI {
+		hard = all
+	}
+	all = unionRotationExclusions(all, rotations)
+	return all, hard, rotations
+}
+
+func unionRotationExclusions(base, rotations map[int64]struct{}) map[int64]struct{} {
+	if len(rotations) == 0 {
+		return base
+	}
+	out := make(map[int64]struct{}, len(base)+len(rotations))
+	maps.Copy(out, base)
+	maps.Copy(out, rotations)
+	return out
+}
+
+func providerSelectionSets(rate *RateLimitService, ctx context.Context, groupID *int64, session string, existing map[int64]struct{}) (map[int64]struct{}, map[int64]struct{}) {
+	if rate == nil || rate.providerHealth == nil {
+		return existing, existing
+	}
+	all, relaxed, _ := rate.providerHealth.selectionExclusions(ctx, derefGroupID(groupID), session, existing, false)
+	return all, relaxed
 }
 
 func providerHealthFailure(err error) bool {

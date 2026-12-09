@@ -2252,19 +2252,20 @@ func (s *OpenAIGatewayService) selectAccountWithScheduler(
 	openAI := NormalizeOpenAICompatiblePlatform(platform) == PlatformOpenAI
 	previousResponseID = strings.TrimSpace(previousResponseID)
 	hardExcludedIDs := excludedIDs
+	var pendingRotations map[int64]struct{}
 	if s.rateLimitService != nil && s.rateLimitService.providerHealth != nil {
 		sessionHash = s.providerUserRoutingSession(ctx, groupID, sessionHash)
-		excludedIDs, hardExcludedIDs = s.rateLimitService.providerHealth.selectionExclusions(ctx, derefGroupID(groupID), sessionHash, excludedIDs, openAI)
+		excludedIDs, hardExcludedIDs, pendingRotations = s.rateLimitService.providerHealth.selectionExclusions(ctx, derefGroupID(groupID), sessionHash, excludedIDs, openAI)
 		sessionHash = s.providerUserRoutingSession(ctx, groupID, sessionHash)
 	}
 	selectAccounts := func(passCtx context.Context, exclusions map[int64]struct{}) (*AccountSelectionResult, OpenAIAccountScheduleDecision, error) {
 		return s.selectAccountWithSchedulerBySize(passCtx, groupID, previousResponseID, sessionHash, requestedModel, exclusions, requiredTransport, requiredCapability, requiredImageCapability, requireCompact, platform, previousResponseCanMove, useUpstreamTokenCost)
 	}
 	selection, decision, err := selectAccounts(ctx, excludedIDs)
-	if !openAI || !openAISelectionExhausted(err) || ctx.Err() != nil {
+	if !openAISelectionExhausted(err) || ctx.Err() != nil {
 		return selection, decision, err
 	}
-	if !openAIProxyStreamQuarantineBypassed(ctx) {
+	if openAI && !openAIProxyStreamQuarantineBypassed(ctx) {
 		if blocked := s.getOpenAIProxyStreamCircuit().activeBlockCount(time.Now()); blocked > 0 {
 			s.logOpenAIProxyStreamQuarantineFailOpen(requestedModel, blocked)
 			selection, decision, err = selectAccounts(withOpenAIProxyStreamQuarantineBypass(ctx), excludedIDs)
@@ -2277,16 +2278,46 @@ func (s *OpenAIGatewayService) selectAccountWithScheduler(
 	if len(excludedIDs) == len(hardExcludedIDs) || !canRelaxSessionAvoidance {
 		return selection, decision, err
 	}
+	// Prefer an unmarked account even if native OpenAI must relax its
+	// session avoidance. Other platforms retain their session exclusions.
+	if openAI && len(pendingRotations) > 0 {
+		keepRotations := unionRotationExclusions(hardExcludedIDs, pendingRotations)
+		if len(keepRotations) < len(excludedIDs) {
+			selection, decision, err = selectAccounts(ctx, keepRotations)
+			if !openAISelectionExhausted(err) || ctx.Err() != nil {
+				return selection, decision, err
+			}
+			if len(keepRotations) == len(hardExcludedIDs) {
+				return selection, decision, err
+			}
+		}
+	}
 	// Retry selection once with session-avoided accounts eligible again. Keep
 	// account/model/transport checks, proxy quarantine and all hard exclusions.
-	fallback, fallbackDecision, fallbackErr := selectAccounts(ctx, hardExcludedIDs)
-	if fallbackErr == nil && fallback != nil && fallback.Account != nil {
-		slog.Info("openai.session_avoidance_fallback",
-			"group_id", derefGroupID(groupID), "model", requestedModel, "account_id", fallback.Account.ID)
-		return fallback, fallbackDecision, nil
+	passes := []map[int64]struct{}{hardExcludedIDs}
+	if len(pendingRotations) > 0 && previousResponseID == "" {
+		passes = rotationFallbackPasses(unionRotationExclusions(hardExcludedIDs, pendingRotations), hardExcludedIDs, func() (int64, error) { return s.getStickySessionAccountID(ctx, groupID, sessionHash) })
 	}
-	if fallbackErr != nil && !openAISelectionExhausted(fallbackErr) {
-		return fallback, fallbackDecision, fallbackErr
+	for _, ids := range passes {
+		if ctx.Err() != nil {
+			return nil, decision, ctx.Err()
+		}
+		fallback, fallbackDecision, fallbackErr := selectAccounts(ctx, ids)
+		if fallbackErr == nil && fallback != nil && fallback.Account != nil {
+			if _, rotated := pendingRotations[fallback.Account.ID]; rotated {
+				recordRotationFallback(ctx, fallback.Account.ID)
+				slog.Info("provider_user_rotation_fallback",
+					"group_id", derefGroupID(groupID), "model", requestedModel,
+					"account_id", fallback.Account.ID, "pending_rotation_count", len(pendingRotations))
+			} else {
+				slog.Info("openai.session_avoidance_fallback",
+					"group_id", derefGroupID(groupID), "model", requestedModel, "account_id", fallback.Account.ID)
+			}
+			return fallback, fallbackDecision, nil
+		}
+		if fallbackErr != nil && !openAISelectionExhausted(fallbackErr) {
+			return fallback, fallbackDecision, fallbackErr
+		}
 	}
 	return selection, decision, err
 }

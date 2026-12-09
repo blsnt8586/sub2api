@@ -671,6 +671,7 @@ export default {
     pathsDetectFailedHint: 'Path detection failed. Try it manually later.',
 
     auth: {
+      sessionRevoked: 'Session revoked; sign in again and re-import',
       renewalFailed: 'Automatic renewal failed',
       renewalDeferred: 'Renewal deferred; automatic retry scheduled',
       password: 'Password auth',
@@ -692,8 +693,8 @@ export default {
       enterToken: 'Enter token',
       enterTokenDesc: 'Enter a login token manually',
       sub2apiBrowserCredentialsHint: 'The bundle contains an Access Token and Refresh Token. They are encrypted at rest and rotated automatically.',
-      newapiManualTokenDesc: 'Enter a New API Bearer Token and numeric user ID; automatic renewal is unavailable.',
-      newapiManualTokenHint: 'Enter a verified New API Bearer Token. Re-enter it after expiry; browser credentials are recommended for automatic renewal.',
+      newapiManualTokenDesc: 'Use an access token and leave renewal to the browser.',
+      newapiManualTokenHint: 'Keep using the upstream in this browser. Enter a valid access token and user ID or paste a browser bundle. Only the access token and user ID are submitted; re-import after expiry.',
       newapiBrowserToken: 'Browser session token',
       newapiBrowserTokenHint: 'This browser session renews automatically. The refresh cookie is encrypted at rest and used by the backend when the access token expires.',
       newapiBearerOnlyHint: 'The script manager could not read the HttpOnly refresh cookie. The verified Bearer token can be used, but must be re-imported from a logged-in New API page after it expires.',
@@ -734,7 +735,7 @@ export default {
       installCredentialScript: 'Install userscript',
       credentialScriptInstallTitle: 'Open the Sub2API / New API browser credential exporter installation page',
       credentialSessionWarning: 'Use a dedicated or temporary browser session. Close it after import so the browser and this system do not compete for the same refresh token.',
-      newapiExportHint: 'Export from a logged-in New API page to include the user ID, Bearer token and HttpOnly refresh cookie. Import promptly and close the original page to avoid concurrent browser and backend renewals. A dedicated login session is recommended.',
+      newapiExportHint: 'For automatic renewal, export from a dedicated login session. After copying, close its upstream tabs without signing out, then save to verify renewal. To keep using this session, choose Enter Token instead.',
       importCredentialBundle: 'Import browser credentials',
       credentialBundlePlaceholder: 'Paste the JSON credential bundle copied by the userscript',
       readCredentialClipboard: 'Read clipboard',

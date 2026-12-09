@@ -127,6 +127,17 @@ describe('Sub2APICredentialBundleImport', () => {
     expect(wrapper.find('[data-test="credential-cookie-none"]').exists()).toBe(false)
   })
 
+  it.each(['browser-cookie', undefined])('discards the cookie in token-only mode (%s)', async refreshCookie => {
+    const wrapper = mount(Sub2APICredentialBundleImport, { props: { providerType: 'newapi', accessTokenOnly: true } })
+    await wrapper.get('button').trigger('click')
+    await wrapper.get('[data-test="credential-bundle-input"]').setValue(JSON.stringify({
+      format: 'newapi-browser-credentials', version: 1, source: { origin: 'https://newapi.example.com' },
+      credentials: { user_id: '42', access_token: 'bearer', refresh_cookie: refreshCookie },
+    }))
+    await wrapper.get('[data-test="credential-bundle-apply"]').trigger('click')
+    expect(wrapper.emitted('imported')?.[0]?.[0]).toMatchObject({ userID: '42', accessToken: 'bearer', refreshToken: '' })
+  })
+
   it('rejects Sub2API bundles in the New API form', async () => {
     const wrapper = mount(Sub2APICredentialBundleImport, { props: { providerType: 'newapi' } })
     await wrapper.get('button').trigger('click')

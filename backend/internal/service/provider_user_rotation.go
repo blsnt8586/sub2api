@@ -122,6 +122,15 @@ func (s *ProviderRequestHealthService) completeUserRotation(ctx context.Context,
 	writeCtx, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
 	defer cancel()
 	items := s.pendingUserRotations(writeCtx, replacementID)
+	// A successful last-resort account can keep the sticky session. Acknowledge
+	// only the exact marker admitted; Redis compare-and-delete protects a newer fault.
+	if tracking := providerHealthTracking(ctx); tracking != nil {
+		if item := tracking.fallbackRotation.Load(); item != nil && item.AccountID == replacementID {
+			if p, enabled := s.policy(writeCtx, replacementID); enabled && p.Generation == item.Generation {
+				items = append(items, *item)
+			}
+		}
+	}
 	if len(items) == 0 {
 		return
 	}

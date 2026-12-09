@@ -36,7 +36,7 @@ func (r *durableCredentialTestRepo) SaveProviderCredentialRefreshState(_ context
 
 func TestProviderCredentialRefreshPersistentRevocationAndReimport(t *testing.T) {
 	for _, tc := range []struct{ name, providerType, mode, body string }{
-		{"invalid_refresh", domain.ProviderTypeSub2API, domain.Sub2APIProviderAuthModeTokenPair, `{"code":"REFRESH_TOKEN_INVALID","message":"secret-refresh"}`},
+		{"invalid_refresh", domain.ProviderTypeSub2API, domain.Sub2APIProviderAuthModeTokenPair, `{"code":401,"reason":"REFRESH_TOKEN_INVALID","message":"secret-refresh"}`},
 		{"revoked_session", domain.ProviderTypeNewAPI, domain.Sub2APIProviderAuthModeBrowserSession, `{"code":"AUTH_SESSION_REVOKED","message":"secret-refresh"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -64,6 +64,9 @@ func TestProviderCredentialRefreshPersistentRevocationAndReimport(t *testing.T) 
 			require.Equal(t, 1, calls)
 			require.NotNil(t, repo.state)
 			require.True(t, repo.state.RequiresReimport)
+			if tc.providerType == domain.ProviderTypeSub2API {
+				require.Equal(t, "REFRESH_TOKEN_INVALID", repo.state.Code)
+			}
 			// A fresh runner represents a process restart and has no retry map.
 			runner = NewSub2APIProviderProbeRunner(runner.service, nil, nil)
 			runner.refreshProviderCredentials(context.Background(), 1, time.Now().Add(24*time.Hour))

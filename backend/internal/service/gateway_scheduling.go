@@ -32,7 +32,13 @@ func (s *GatewayService) SelectAccountForModel(ctx context.Context, groupID *int
 }
 
 // SelectAccountForModelWithExclusions selects an account supporting the requested model while excluding specified accounts.
+// If user rotation markers leave no schedulable account, it retries local selection
+// with only those user-scoped markers relaxed; all model, group and account gates run again.
 func (s *GatewayService) SelectAccountForModelWithExclusions(ctx context.Context, groupID *int64, sessionHash string, requestedModel string, excludedIDs map[int64]struct{}) (*Account, error) {
+	return s.selectGatewayAccountForModel(ctx, groupID, sessionHash, requestedModel, excludedIDs, true)
+}
+
+func (s *GatewayService) selectGatewayAccountForModel(ctx context.Context, groupID *int64, sessionHash, requestedModel string, excludedIDs map[int64]struct{}, applyHealth bool) (*Account, error) {
 	// 优先检查 context 中的强制平台（/antigravity 路由）
 	var platform string
 	forcePlatform, hasForcePlatform := ctx.Value(ctxkey.ForcePlatform).(string)
@@ -80,11 +86,6 @@ func (s *GatewayService) SelectAccountForModelWithExclusions(ctx context.Context
 	}
 	ctx = s.withGatewayProfitControlGate(ctx, groupID)
 	ctx = s.withCompositePoolQuotaAutoPauseContext(ctx)
-	if s.rateLimitService != nil && s.rateLimitService.providerHealth != nil {
-		sessionHash = s.providerUserRoutingSession(ctx, groupID, sessionHash)
-		excludedIDs = s.rateLimitService.providerHealth.Exclusions(ctx, derefGroupID(groupID), sessionHash, excludedIDs)
-		sessionHash = s.providerUserRoutingSession(ctx, groupID, sessionHash)
-	}
 
 	// Claude Code 限制可能已将 groupID 解析为 fallback group，
 	// 渠道限制预检查必须使用解析后的分组。
@@ -95,23 +96,31 @@ func (s *GatewayService) SelectAccountForModelWithExclusions(ctx context.Context
 		return nil, fmt.Errorf("%w supporting model: %s (channel pricing restriction)", ErrNoAvailableAccounts, requestedModel)
 	}
 
-	// anthropic/gemini 分组支持混合调度（包含启用了 mixed_scheduling 的 antigravity 账户）
-	// 注意：强制平台模式不走混合调度
-	if (platform == PlatformAnthropic || platform == PlatformGemini) && !hasForcePlatform {
-		account, err := s.selectAccountWithMixedScheduling(ctx, groupID, sessionHash, requestedModel, excludedIDs, platform)
+	normal, relaxed := excludedIDs, excludedIDs
+	if applyHealth {
+		sessionHash = s.providerUserRoutingSession(ctx, groupID, sessionHash)
+		normal, relaxed = providerSelectionSets(s.rateLimitService, ctx, groupID, sessionHash, excludedIDs)
+		sessionHash = s.providerUserRoutingSession(ctx, groupID, sessionHash)
+	}
+	return selectWithRotationFallback(ctx, normal, relaxed, func() (int64, error) { return s.GetCachedSessionAccountID(ctx, groupID, sessionHash) }, func(excludedIDs map[int64]struct{}) (*Account, error) {
+		// anthropic/gemini 分组支持混合调度（包含启用了 mixed_scheduling 的 antigravity 账户）
+		// 注意：强制平台模式不走混合调度
+		if (platform == PlatformAnthropic || platform == PlatformGemini) && !hasForcePlatform {
+			account, err := s.selectAccountWithMixedScheduling(ctx, groupID, sessionHash, requestedModel, excludedIDs, platform)
+			if err != nil {
+				return nil, err
+			}
+			return s.schedulerSnapshot.hydrateSelectedAccount(ctx, groupID, account)
+		}
+
+		// antigravity 分组、强制平台模式或无分组使用单平台选择
+		// 注意：强制平台模式也必须遵守分组限制，不再回退到全平台查询
+		account, err := s.selectAccountForModelWithPlatform(ctx, groupID, sessionHash, requestedModel, excludedIDs, platform)
 		if err != nil {
 			return nil, err
 		}
 		return s.schedulerSnapshot.hydrateSelectedAccount(ctx, groupID, account)
-	}
-
-	// antigravity 分组、强制平台模式或无分组使用单平台选择
-	// 注意：强制平台模式也必须遵守分组限制，不再回退到全平台查询
-	account, err := s.selectAccountForModelWithPlatform(ctx, groupID, sessionHash, requestedModel, excludedIDs, platform)
-	if err != nil {
-		return nil, err
-	}
-	return s.schedulerSnapshot.hydrateSelectedAccount(ctx, groupID, account)
+	}, selectedAccountID)
 }
 
 // SelectAccountWithLoadAwareness selects account with load-awareness and wait plan.
@@ -128,8 +137,6 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 		"model", requestedModel,
 		"session", shortSessionHash(sessionHash),
 		"excluded_ids", excludedIDsList)
-
-	cfg := s.schedulingConfig()
 
 	// 检查 Claude Code 客户端限制（可能会替换 groupID 为降级分组）
 	origGroupID := derefGroupID(groupID)
@@ -162,11 +169,16 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 		return nil, fmt.Errorf("%w supporting model: %s (channel pricing restriction)", ErrNoAvailableAccounts, requestedModel)
 	}
 
-	if s.rateLimitService != nil && s.rateLimitService.providerHealth != nil {
-		sessionHash = s.providerUserRoutingSession(ctx, groupID, sessionHash)
-		excludedIDs = s.rateLimitService.providerHealth.Exclusions(ctx, derefGroupID(groupID), sessionHash, excludedIDs)
-		sessionHash = s.providerUserRoutingSession(ctx, groupID, sessionHash)
-	}
+	sessionHash = s.providerUserRoutingSession(ctx, groupID, sessionHash)
+	normal, relaxed := providerSelectionSets(s.rateLimitService, ctx, groupID, sessionHash, excludedIDs)
+	sessionHash = s.providerUserRoutingSession(ctx, groupID, sessionHash)
+	return selectWithRotationFallback(ctx, normal, relaxed, func() (int64, error) { return s.GetCachedSessionAccountID(ctx, groupID, sessionHash) }, func(ids map[int64]struct{}) (*AccountSelectionResult, error) {
+		return s.selectResolvedAccountWithLoad(ctx, groupID, group, platform, hasForcePlatform, sessionHash, requestedModel, ids)
+	}, selectionAccountID)
+}
+
+func (s *GatewayService) selectResolvedAccountWithLoad(ctx context.Context, groupID *int64, group *Group, platform string, hasForcePlatform bool, sessionHash, requestedModel string, excludedIDs map[int64]struct{}) (*AccountSelectionResult, error) {
+	cfg := s.schedulingConfig()
 	var stickyAccountID int64
 	var stickySource string
 	if prefetch := prefetchedStickyAccountIDFromContext(ctx, groupID); prefetch > 0 {
@@ -208,7 +220,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 		}
 
 		for {
-			account, err := s.SelectAccountForModelWithExclusions(ctx, groupID, sessionHash, requestedModel, localExcluded)
+			account, err := s.selectGatewayAccountForModel(ctx, groupID, sessionHash, requestedModel, localExcluded, false)
 			if err != nil {
 				return nil, err
 			}

@@ -100,7 +100,7 @@ func nextProviderCredentialRefreshState(p *ent.Sub2APIProvider, previous *Provid
 	// Never persist arbitrary upstream code/message, even if an auth endpoint
 	// echoed user input. These codes are the explicit terminal protocol signals.
 	switch code {
-	case "REFRESH_TOKEN_INVALID", "REFRESH_TOKEN_EXPIRED", "REFRESH_TOKEN_REVOKED", "AUTH_SESSION_REVOKED", "AUTH_SESSION_EXPIRED", "AUTH_REFRESH_TOKEN_INVALID", "invalid_grant":
+	case "REFRESH_TOKEN_INVALID", "REFRESH_TOKEN_EXPIRED", "REFRESH_TOKEN_REUSED", "REFRESH_TOKEN_REVOKED", "AUTH_SESSION_REVOKED", "AUTH_SESSION_EXPIRED", "AUTH_REFRESH_TOKEN_INVALID", "invalid_grant":
 		state.Code, state.RequiresReimport = code, true
 	}
 	if status == http.StatusUnauthorized {

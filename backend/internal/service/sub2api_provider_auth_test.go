@@ -250,6 +250,28 @@ func TestProviderCredentialRefreshRunnerRotatesBeforeExpiryAndPersists(t *testin
 	require.Equal(t, 1, refreshCalls)
 }
 
+func TestProviderCredentialRefreshRunnerRotatesOnceAcrossExpiry(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		require.Equal(t, "/api/v1/auth/refresh", r.URL.Path)
+		_, _ = w.Write([]byte(`{"code":0,"data":{"access_token":"access-new","refresh_token":"refresh-new","expires_in":3600}}`))
+	}))
+	defer server.Close()
+	// Valid at scan time, expired when the worker actually authenticates.
+	expiry := time.Now().Add(-time.Minute)
+	access, refresh := "encrypted:access", "encrypted:refresh"
+	p := &ent.Sub2APIProvider{ID: 52, BaseURL: server.URL, ProviderType: domain.ProviderTypeSub2API,
+		AuthMode: domain.Sub2APIProviderAuthModeTokenPair, Email: "user@example.test",
+		AccessTokenEncrypted: &access, RefreshTokenEncrypted: &refresh, AccessTokenExpiresAt: &expiry}
+	repo := &providerAuthTestRepo{provider: p}
+	runner := NewSub2APIProviderProbeRunner(&Sub2APIProviderProbeService{providerRepo: repo, tokenCache: sub2api.NewTokenCache(), encryptor: providerAuthTestEncryptor{}}, nil, nil)
+	runner.refreshProviderCredentials(context.Background(), p.ID, expiry.Add(-time.Minute))
+	require.Equal(t, 1, calls)
+	require.Equal(t, 1, repo.persistCalls)
+	require.Equal(t, "encrypted:refresh-new", repo.persistedRefresh)
+}
+
 func TestProviderCredentialRefreshRunnerBacksOffAfterRejection(t *testing.T) {
 	var refreshCalls int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

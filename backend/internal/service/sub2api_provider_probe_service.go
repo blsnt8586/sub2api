@@ -1584,17 +1584,13 @@ func (r *Sub2APIProviderProbeRunner) refreshProviderCredentials(ctx context.Cont
 	refreshStartedAt := time.Now()
 	client, err := newAuthedSub2APIProviderClient(refreshCtx, provider, r.service.providerRepo, r.service.tokenCache, r.service.encryptor)
 	if err == nil {
-		if provider.ProviderType == domain.ProviderTypeNewAPI {
-			// New API derives the bearer expiry from its JWT, independently of
-			// the persisted claim deadline. A valid bearer does not mean the
-			// overdue refresh cookie has been checked by EnsureLoggedIn.
-			current, loadErr := r.service.providerRepo.GetByID(refreshCtx, providerID)
-			if loadErr != nil {
-				err = loadErr
-			} else if current.LastTokenRefreshAt == nil || current.LastTokenRefreshAt.Before(refreshStartedAt) {
-				err = client.RefreshProviderCredentials(refreshCtx)
-			}
-		} else if provider.AccessTokenExpiresAt.After(now) {
+		// Either protocol may rotate in EnsureLoggedIn if the token expires
+		// between the scan and authentication. Check the persisted rotation
+		// before forcing another use of the refresh credential.
+		current, loadErr := r.service.providerRepo.GetByID(refreshCtx, providerID)
+		if loadErr != nil {
+			err = loadErr
+		} else if current.LastTokenRefreshAt == nil || current.LastTokenRefreshAt.Before(refreshStartedAt) {
 			err = client.RefreshProviderCredentials(refreshCtx)
 		}
 	}

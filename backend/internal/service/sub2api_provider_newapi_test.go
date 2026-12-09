@@ -54,6 +54,21 @@ func TestNewAPIProviderAuthenticationValidation(t *testing.T) {
 	require.ErrorContains(t, err, "provider_token_key")
 }
 
+func TestNewAPISwitchToAccessTokenDiscardsBrowserCookie(t *testing.T) {
+	s := &Sub2APIProviderService{encryptor: providerAuthTestEncryptor{}, providerTokenKeyConfigured: true}
+	p := newAPIRefreshTestProvider("https://upstream.example")
+	mode, token, cookie := domain.Sub2APIProviderAuthModeAccessToken, "new-bearer", "unused-cookie"
+	_, err := s.prepareUpdateProviderAuth(p, &UpdateProviderInput{AuthMode: &mode})
+	require.Error(t, err)
+	update, err := s.prepareUpdateProviderAuth(p, &UpdateProviderInput{AuthMode: &mode, AccessToken: &token, RefreshToken: &cookie})
+	require.NoError(t, err)
+	require.Equal(t, "encrypted:new-bearer", *update.AccessTokenEncrypted)
+	require.True(t, update.ClearRefreshToken)
+	require.Nil(t, update.RefreshTokenEncrypted)
+	require.Nil(t, update.AccessTokenExpiresAt)
+	require.True(t, update.TokenPairUpdated)
+}
+
 func TestNewAPIProviderIdentity(t *testing.T) {
 	for _, tt := range []struct {
 		protocol, mode, identity string

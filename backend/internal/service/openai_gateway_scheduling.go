@@ -292,7 +292,7 @@ func (s *OpenAIGatewayService) SelectAccountForModel(ctx context.Context, groupI
 // SelectAccountForModelWithExclusions selects an account supporting the requested model while excluding specified accounts.
 // SelectAccountForModelWithExclusions 选择支持指定模型的账号，同时排除指定的账号。
 func (s *OpenAIGatewayService) SelectAccountForModelWithExclusions(ctx context.Context, groupID *int64, sessionHash string, requestedModel string, excludedIDs map[int64]struct{}) (*Account, error) {
-	return s.selectAccountForModelWithExclusions(s.withOpenAIQuotaAutoPauseContext(ctx), groupID, PlatformOpenAI, sessionHash, requestedModel, excludedIDs, false, 0, "", false)
+	return s.selectStandaloneAccount(s.withOpenAIQuotaAutoPauseContext(ctx), groupID, PlatformOpenAI, sessionHash, requestedModel, excludedIDs, "")
 }
 
 // SelectAccountForTokenCount selects an account for a non-billable token-count
@@ -313,25 +313,16 @@ func (s *OpenAIGatewayService) SelectAccountForTokenCountWithExclusions(
 	ctx context.Context, groupID *int64, sessionHash, requestedModel string,
 	requiredCapability OpenAIEndpointCapability, platform string, excludedIDs map[int64]struct{},
 ) (*Account, error) {
-	ctx = WithOpenAIProfitControlSuppressed(ctx)
-	ctx = s.withOpenAIQuotaAutoPauseContext(ctx)
-	if s.rateLimitService != nil && s.rateLimitService.providerHealth != nil {
-		sessionHash = s.providerUserRoutingSession(ctx, groupID, sessionHash)
-		excludedIDs = s.rateLimitService.providerHealth.Exclusions(ctx, derefGroupID(groupID), sessionHash, excludedIDs)
-		sessionHash = s.providerUserRoutingSession(ctx, groupID, sessionHash)
-	}
-	return s.selectAccountForModelWithExclusions(
-		ctx,
-		groupID,
-		platform,
-		sessionHash,
-		requestedModel,
-		excludedIDs,
-		false,
-		0,
-		requiredCapability,
-		false,
-	)
+	return s.selectStandaloneAccount(s.withOpenAIQuotaAutoPauseContext(WithOpenAIProfitControlSuppressed(ctx)), groupID, platform, sessionHash, requestedModel, excludedIDs, requiredCapability)
+}
+
+func (s *OpenAIGatewayService) selectStandaloneAccount(ctx context.Context, groupID *int64, platform, sessionHash, requestedModel string, excludedIDs map[int64]struct{}, capability OpenAIEndpointCapability) (*Account, error) {
+	sessionHash = s.providerUserRoutingSession(ctx, groupID, sessionHash)
+	normal, relaxed := providerSelectionSets(s.rateLimitService, ctx, groupID, sessionHash, excludedIDs)
+	sessionHash = s.providerUserRoutingSession(ctx, groupID, sessionHash)
+	return selectWithRotationFallback(ctx, normal, relaxed, func() (int64, error) { return s.getStickySessionAccountID(ctx, groupID, sessionHash) }, func(ids map[int64]struct{}) (*Account, error) {
+		return s.selectAccountForModelWithExclusions(ctx, groupID, platform, sessionHash, requestedModel, ids, false, 0, capability, false)
+	}, selectedAccountID)
 }
 
 // NormalizeOpenAICompatiblePlatform 保留 grok 与国产 OpenAI 兼容供应商（kimi/zhipu/
@@ -1278,7 +1269,12 @@ func (s *OpenAIGatewayService) SelectAccountWithLoadAwareness(ctx context.Contex
 	// 分组利润控制：legacy 公共入口同样装门，保证不经
 	// selectAccountWithScheduler 的调用方也无法绕过利润准入。
 	ctx = s.withOpenAIProfitControlGate(ctx, groupID)
-	return s.selectAccountWithLoadAwareness(ctx, groupID, PlatformOpenAI, sessionHash, requestedModel, excludedIDs, false, "", true)
+	sessionHash = s.providerUserRoutingSession(ctx, groupID, sessionHash)
+	normal, relaxed := providerSelectionSets(s.rateLimitService, ctx, groupID, sessionHash, excludedIDs)
+	sessionHash = s.providerUserRoutingSession(ctx, groupID, sessionHash)
+	return selectWithRotationFallback(ctx, normal, relaxed, func() (int64, error) { return s.getStickySessionAccountID(ctx, groupID, sessionHash) }, func(ids map[int64]struct{}) (*AccountSelectionResult, error) {
+		return s.selectAccountWithLoadAwareness(ctx, groupID, PlatformOpenAI, sessionHash, requestedModel, ids, false, "", true)
+	}, selectionAccountID)
 }
 
 func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Context, groupID *int64, platform string, sessionHash string, requestedModel string, excludedIDs map[int64]struct{}, requireCompact bool, requiredCapability OpenAIEndpointCapability, useUpstreamTokenCost bool) (*AccountSelectionResult, error) {

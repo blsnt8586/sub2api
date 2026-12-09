@@ -287,9 +287,10 @@ func TestProviderHealthUserIsolationSurvivesSessionAndGroupChanges(t *testing.T)
 	health.Observe(ctx, c, &Account{ID: 9, ProviderID: &providerID}, 27, "first-session", time.Now(), false, true, nil, &UpstreamFailoverError{StatusCode: 503})
 	for _, groupID := range []int64{27, 28} {
 		for _, session := range []string{"first-session", "new-session", ""} {
-			all, hard := health.selectionExclusions(ctx, groupID, session, nil, true)
+			all, hard, rotations := health.selectionExclusions(ctx, groupID, session, nil, true)
 			require.Contains(t, all, int64(9))
-			require.Contains(t, hard, int64(9))
+			require.NotContains(t, hard, int64(9), "pending rotation must be a relaxable exclusion")
+			require.Contains(t, rotations, int64(9))
 		}
 	}
 	other := WithProviderRequestHealth(context.WithValue(context.Background(), ctxkey.UserID, int64(7)))

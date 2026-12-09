@@ -664,7 +664,7 @@
           <p class="input-hint">{{ t('admin.sub2apiProviders.form.providerTypeHint') }}</p>
         </div>
 
-        <div v-if="!(isEditing && (originalAuthMode === 'access_token' || (form.provider_type === 'sub2api' && originalAuthMode === 'password'))) ">
+        <div v-if="!(isEditing && form.provider_type === 'sub2api' && originalAuthMode === 'password')">
           <label class="input-label">{{ t('admin.sub2apiProviders.form.authMode') }}</label>
           <div class="grid grid-cols-1 gap-2 md:grid-cols-2" role="radiogroup" :aria-label="t('admin.sub2apiProviders.form.authMode')">
             <button
@@ -692,7 +692,7 @@
             </button>
           </div>
         </div>
-        <p v-else class="input-hint">{{ t(form.provider_type === 'newapi' ? 'admin.sub2apiProviders.form.newapiLegacyAuthRetained' : 'admin.sub2apiProviders.form.sub2apiLegacyPasswordRetained') }}</p>
+        <p v-else class="input-hint">{{ t('admin.sub2apiProviders.form.sub2apiLegacyPasswordRetained') }}</p>
 
         <div>
           <label class="input-label">{{ providerIdentityLabel }}</label>
@@ -747,18 +747,17 @@
           <p class="input-hint">{{ t('admin.sub2apiProviders.form.sub2apiBrowserCredentialsHint') }}</p>
         </div>
 
-        <div v-if="form.auth_method === 'access_token' || form.auth_method === 'browser_session' || (isEditing && originalAuthMode === 'access_token')" class="space-y-3">
+        <div v-if="form.auth_method === 'access_token' || form.auth_method === 'browser_session'" class="space-y-3">
           <Sub2APICredentialBundleImport
             :key="credentialImportKey"
             provider-type="newapi"
+            :access-token-only="form.auth_method === 'access_token'"
             :expected-base-url="form.base_url"
             @imported="handleCredentialBundleImported"
           />
-          <template v-if="form.auth_method === 'access_token' || form.auth_method === 'browser_session'">
-            <label class="input-label">{{ t(form.auth_method === 'browser_session' ? 'admin.sub2apiProviders.form.newapiBrowserToken' : 'admin.sub2apiProviders.form.enterToken') }}</label>
-            <input v-model="form.access_token" type="password" autocomplete="off" spellcheck="false" class="input font-mono text-xs" :placeholder="managementTokenRequired ? t('admin.sub2apiProviders.form.tokenRequiredPlaceholder') : t('admin.sub2apiProviders.form.keepSecretPlaceholder')" :required="managementTokenRequired" />
-            <p class="input-hint">{{ form.auth_method === 'browser_session' ? t(form.refresh_token ? 'admin.sub2apiProviders.form.newapiBrowserTokenHint' : 'admin.sub2apiProviders.form.newapiBearerOnlyHint') : t('admin.sub2apiProviders.form.newapiManualTokenHint') }}</p>
-          </template>
+          <label class="input-label">{{ t(form.auth_method === 'browser_session' ? 'admin.sub2apiProviders.form.newapiBrowserToken' : 'admin.sub2apiProviders.form.enterToken') }}</label>
+          <input v-model="form.access_token" type="password" autocomplete="off" spellcheck="false" class="input font-mono text-xs" :placeholder="managementTokenRequired ? t('admin.sub2apiProviders.form.tokenRequiredPlaceholder') : t('admin.sub2apiProviders.form.keepSecretPlaceholder')" :required="managementTokenRequired" />
+          <p class="input-hint">{{ form.auth_method === 'browser_session' ? t('admin.sub2apiProviders.form.newapiBrowserTokenHint') : t('admin.sub2apiProviders.form.newapiManualTokenHint') }}</p>
         </div>
         <p v-if="form.provider_type === 'newapi'" class="input-hint">{{ t('admin.sub2apiProviders.newapiCapabilities') }}</p>
 
@@ -1480,7 +1479,7 @@ const authModeOptions = computed(() => form.provider_type === 'newapi' ? [
 ])
 const tokenPairRequired = computed(() => !isEditing.value || originalAuthMode.value !== 'token_pair' || !editingTokenStatus.hasAccess || !editingTokenStatus.hasRefresh)
 const tokenInputPlaceholder = computed(() => tokenPairRequired.value ? t('admin.sub2apiProviders.form.tokenRequiredPlaceholder') : t('admin.sub2apiProviders.form.keepSecretPlaceholder'))
-const managementTokenRequired = computed(() => !isEditing.value || !['access_token', 'browser_session'].includes(originalAuthMode.value) || !editingTokenStatus.hasAccess)
+const managementTokenRequired = computed(() => !isEditing.value || form.auth_method !== originalAuthMode.value || !editingTokenStatus.hasAccess)
 const providerIdentityLabel = computed(() => form.provider_type === 'newapi' ? t(`admin.sub2apiProviders.form.${['access_token', 'browser_session'].includes(form.auth_mode) ? 'newapiUserID' : 'newapiUsername'}`) : t('admin.sub2apiProviders.form.email'))
 const credentialImportKey = ref(0)
 
@@ -1495,6 +1494,7 @@ const selectProviderType = (providerType: string) => {
 
 const selectAuthMethod = (method: ProviderAuthMode) => {
   if (form.auth_method === method) return
+  credentialImportKey.value += 1
   if (form.provider_type === 'newapi' || method === 'browser_credentials') form.email = ''
   form.password = ''; form.access_token = ''; form.refresh_token = ''
   form.auth_method = method
@@ -1503,7 +1503,6 @@ const selectAuthMethod = (method: ProviderAuthMode) => {
 
 const handleCredentialBundleImported = (bundle: Sub2APICredentialBundle) => {
   if (bundle.providerType === 'newapi') {
-    form.auth_method = form.auth_mode = 'browser_session'
     form.password = ''
     form.access_token = bundle.accessToken
     form.refresh_token = bundle.refreshToken
@@ -1560,7 +1559,7 @@ const handleSave = async () => {
       if ((form.auth_mode === 'token_pair' || form.auth_mode === 'browser_session') && form.refresh_token) payload.refresh_token = form.refresh_token
       const updated = await adminAPI.sub2apiProviders.update(editingId.value, payload as any)
       // 局部替换该行，不刷整列表
-      updateProviderInList(editingId.value, { ...updated, notes: normalizedNotes || null })
+      updateProviderInList(editingId.value, { ...updated, last_auth_error: updated.last_auth_error ?? null, notes: normalizedNotes || null })
       appStore.showSuccess(t('admin.sub2apiProviders.updateSuccess'))
       closeEditDialog()
       // Recollect the overview so a changed amount divisor is reflected immediately.

@@ -348,6 +348,7 @@ const renewalDeferred = computed(() => props.provider.last_auth_error?.startsWit
 const renewalReimportRequired = computed(() => props.provider.last_auth_error?.startsWith('Management session revoked or invalid;') === true)
 const authStatusLabel = computed(() => {
   if (renewalDeferred.value) return t('admin.sub2apiProviders.auth.renewalDeferred')
+  if (props.provider.auth_mode === 'browser_session' && props.provider.last_auth_error?.endsWith('(AUTH_SESSION_REVOKED)')) return t('admin.sub2apiProviders.auth.sessionRevoked')
   if (renewalReimportRequired.value) return t('admin.sub2apiProviders.auth.reimportRequired')
   if (props.provider.auth_mode === 'browser_session') return t(props.provider.last_auth_error ? 'admin.sub2apiProviders.auth.renewalFailed' : 'admin.sub2apiProviders.form.newapiBrowserSession')
   if (props.provider.auth_mode === 'access_token') return t(props.provider.last_auth_error ? 'admin.sub2apiProviders.auth.reimportRequired' : 'admin.sub2apiProviders.form.authManagementToken')

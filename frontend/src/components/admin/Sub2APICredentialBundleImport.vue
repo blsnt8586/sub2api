@@ -22,7 +22,7 @@
       data-test="credential-session-warning"
     >
       <Icon name="exclamationTriangle" size="sm" class="mt-0.5 flex-shrink-0" />
-      <span>{{ t(props.providerType === 'newapi' ? 'admin.sub2apiProviders.form.newapiExportHint' : 'admin.sub2apiProviders.form.credentialSessionWarning') }}</span>
+      <span>{{ t(props.accessTokenOnly ? 'admin.sub2apiProviders.form.newapiManualTokenHint' : props.providerType === 'newapi' ? 'admin.sub2apiProviders.form.newapiExportHint' : 'admin.sub2apiProviders.form.credentialSessionWarning') }}</span>
     </div>
 
     <div v-if="showImporter" class="mt-3 space-y-2">
@@ -99,6 +99,7 @@ import {
 } from '@/utils/sub2apiCredentialBundle'
 
 const props = defineProps<{
+  accessTokenOnly?: boolean
   expectedBaseUrl?: string
   providerType?: 'sub2api' | 'newapi'
 }>()
@@ -123,7 +124,7 @@ const errorMessage = (error: unknown) => {
 
 const applyBundle = () => {
   try {
-    const parsed = parseSub2APICredentialBundle(bundleText.value, props.expectedBaseUrl, props.providerType || 'sub2api')
+    const parsed = parseSub2APICredentialBundle(bundleText.value, props.expectedBaseUrl, props.providerType || 'sub2api', props.accessTokenOnly)
     summary.value = parsed
     bundleText.value = ''
     showSecrets.value = false

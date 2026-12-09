@@ -164,7 +164,7 @@ func (r *Sub2APIProviderRepository) Update(ctx context.Context, id int64, input 
 		update = update.ClearAccessTokenEncrypted().ClearRefreshTokenEncrypted().ClearAccessTokenExpiresAt().ClearLastTokenRefreshAt().ClearLastAuthError()
 	} else {
 		if input.ClearRefreshToken {
-			update = update.ClearRefreshTokenEncrypted()
+			update = update.ClearRefreshTokenEncrypted().ClearAccessTokenExpiresAt()
 		}
 		if input.AccessTokenEncrypted != nil {
 			update = update.SetAccessTokenEncrypted(*input.AccessTokenEncrypted)

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/gin-gonic/gin"
 	"github.com/patrickmn/go-cache"
@@ -206,4 +207,149 @@ func TestProviderUserRotationOldGenerationCannotMoveSticky(t *testing.T) {
 	require.Zero(t, bindCalls, "administrator ownership changes invalidate old handovers")
 	require.Empty(t, health.Exclusions(ctx, group.ID, "session", nil))
 	require.Empty(t, state.avoidBySession[providerUserHealthKey(62)], "positively stale pending state is cleaned up")
+}
+
+func TestProviderUserRotationFallsBackToRealEligibleAccountWhenAllMarked(t *testing.T) {
+	resetOpenAIAdvancedSchedulerSettingCacheForTest()
+	t.Cleanup(resetOpenAIAdvancedSchedulerSettingCacheForTest)
+
+	groupID := int64(38110)
+	accounts := newLegacySchedulerDecisionTestAccounts(groupID, true)
+	state := &providerHealthRecordingCache{avoidBySession: map[string][]ProviderSessionAvoidance{
+		providerUserHealthKey(62): {
+			{AccountID: accounts[0].ID, Generation: "g1", Token: "rotation-a"},
+			{AccountID: accounts[1].ID, Generation: "g1", Token: "rotation-b"},
+		},
+	}}
+	health := &ProviderRequestHealthService{db: &sql.DB{}, cache: state, policies: cache.New(time.Minute, time.Minute)}
+	for _, account := range accounts {
+		health.policies.SetDefault(strconv.FormatInt(account.ID, 10), providerRuntimePolicy{
+			Policy: DefaultProviderAccountHealthPolicy(), Generation: "g1", Since: time.Now().Add(-time.Hour),
+		})
+	}
+	svc := newLegacySchedulerDecisionTestService(accounts, true, schedulerTestConcurrencyCache{})
+	svc.rateLimitService = newOpenAIAdvancedSchedulerRateLimitService("true")
+	svc.rateLimitService.providerHealth = health
+	ctx := WithProviderRequestHealth(context.WithValue(context.Background(), ctxkey.UserID, int64(62)))
+
+	selection, _, err := svc.SelectAccountWithScheduler(ctx, &groupID, "", "rotation-deadlock", "gpt-5.1", nil, OpenAIUpstreamTransportAny, false)
+	require.NoError(t, err, "stacked rotation markers must not return no-available-accounts before trying eligible accounts")
+	require.NotNil(t, selection)
+	require.Contains(t, []int64{accounts[0].ID, accounts[1].ID}, selection.Account.ID)
+	releaseLegacySchedulerDecisionSelection(selection)
+}
+
+func TestProviderUserRotationFallbackAppliesAcrossGenericPlatforms(t *testing.T) {
+	for _, platform := range []string{PlatformAnthropic, PlatformGemini, PlatformAntigravity, PlatformTypeSafe, PlatformGrok} {
+		t.Run(platform, func(t *testing.T) {
+			group := gatewayProfitTestGroup(38120, platform)
+			primary := gatewayProfitTestAccount(38121, platform, 0.1, group.ID)
+			backup := gatewayProfitTestAccount(38122, platform, 0.1, group.ID)
+			providerID := int64(32)
+			primary.ProviderID, backup.ProviderID = &providerID, &providerID
+			state := &providerHealthRecordingCache{avoidBySession: map[string][]ProviderSessionAvoidance{
+				providerUserHealthKey(62): {
+					{AccountID: primary.ID, Generation: "g1", Token: "rotation-primary"},
+					{AccountID: backup.ID, Generation: "g1", Token: "rotation-backup"},
+				},
+			}}
+			health := &ProviderRequestHealthService{db: &sql.DB{}, cache: state, policies: cache.New(time.Minute, time.Minute)}
+			for _, account := range []*Account{&primary, &backup} {
+				health.policies.SetDefault(strconv.FormatInt(account.ID, 10), providerRuntimePolicy{
+					Policy: DefaultProviderAccountHealthPolicy(), Generation: "g1", Since: time.Now().Add(-time.Hour),
+				})
+			}
+			accountsByID := map[int64]*Account{primary.ID: &primary, backup.ID: &backup}
+			repo := &mockAccountRepoForPlatform{accounts: []Account{primary, backup}, accountsByID: accountsByID}
+			accountSnapshot := []*Account{&primary, &backup}
+			svc := &GatewayService{
+				accountRepo: repo, cfg: testConfig(), cache: &schedulerTestGatewayCache{},
+				concurrencyService: NewConcurrencyService(schedulerTestConcurrencyCache{}),
+				rateLimitService:   &RateLimitService{providerHealth: health},
+				schedulerSnapshot: &SchedulerSnapshotService{cache: &openAISnapshotCacheStub{
+					snapshotAccounts: accountSnapshot, accountsByID: accountsByID,
+				}},
+			}
+			groupID := group.ID
+			ctx := rotationTestContext(group)
+
+			selected, err := svc.SelectAccountForModelWithExclusions(ctx, &groupID, "rotation-all-platforms", "", nil)
+			require.NoError(t, err, "pending rotations must not deadlock %s account selection", platform)
+			require.Contains(t, []int64{primary.ID, backup.ID}, selected.ID)
+
+			for _, batch := range []bool{false, true} {
+				svc.cfg.Gateway.Scheduling.LoadBatchEnabled = batch
+				loadAwareCtx := rotationTestContext(group)
+				result, err := svc.SelectAccountWithLoadAwareness(loadAwareCtx, &groupID, "rotation-load-aware", "", map[int64]struct{}{primary.ID: {}}, "", 62)
+				require.NoError(t, err, "load-aware %s selection must also relax stacked rotation markers", platform)
+				require.NotNil(t, result)
+				require.Equal(t, backup.ID, result.Account.ID, "caller exclusions must survive fallback")
+				if result.ReleaseFunc != nil {
+					result.ReleaseFunc()
+				}
+			}
+		})
+	}
+}
+
+func TestProviderRotationCompatibleGroupSelectors(t *testing.T) {
+	groupID := int64(38110)
+	for _, spec := range append(domain.Platforms(), domain.PlatformSpec{ID: PlatformComposite, Gateway: domain.PlatformGatewayOpenAI}) {
+		if spec.Gateway != domain.PlatformGatewayOpenAI {
+			continue
+		}
+		t.Run(spec.ID, func(t *testing.T) {
+			ctx := WithProviderRequestHealth(context.WithValue(context.Background(), ctxkey.UserID, int64(62)))
+			platform := spec.ID
+			if platform == PlatformComposite {
+				ctx = WithCompositeCandidatePlatforms(ctx, []string{PlatformDeepseek, PlatformKimi})
+				platform = PlatformKimi
+			}
+			accounts := []Account{compositePoolTestAccount(38101, platform, groupID, 0, map[string]any{"alias": "mapped"}), compositePoolTestAccount(38102, platform, groupID, 5, map[string]any{"alias": "mapped"})}
+			svc := newCompositePoolAdvancedTestService(t, accounts, &compositePoolTestCache{})
+			t.Cleanup(resetOpenAIAdvancedSchedulerSettingCacheForTest)
+			health, state := rotationTestHealth()
+			svc.rateLimitService.providerHealth = health
+			policy, _ := health.policies.Get("38101")
+			health.policies.SetDefault("38102", policy)
+			state.avoidBySession = map[string][]ProviderSessionAvoidance{providerUserHealthKey(62): {{AccountID: 38101, Generation: "g1", Token: "a"}, {AccountID: 38102, Generation: "g1", Token: "b"}}}
+			selectAccount := func(ex map[int64]struct{}) (*AccountSelectionResult, error) {
+				s, _, e := svc.SelectAccountWithSchedulerForCapability(ctx, &groupID, "", "s", "alias", ex, OpenAIUpstreamTransportAny, "", false, false, false, platform)
+				return s, e
+			}
+			require.NoError(t, svc.BindStickySession(ctx, &groupID, "s", 38101))
+			r, e := selectAccount(nil)
+			require.NoError(t, e)
+			require.EqualValues(t, 38102, r.Account.ID)
+			releaseLegacySchedulerDecisionSelection(r)
+			r, e = selectAccount(map[int64]struct{}{38101: {}, 38102: {}})
+			require.Error(t, e)
+			require.Nil(t, r)
+		})
+	}
+}
+
+func TestProviderRotationFallbackSuccessConsumesOnlyAdmittedVersion(t *testing.T) {
+	for _, newer := range []bool{false, true} {
+		t.Run(fmt.Sprintf("newer=%t", newer), func(t *testing.T) {
+			h, state := rotationTestHealth()
+			ctx := rotationTestContext(gatewayProfitTestGroup(27, PlatformAnthropic))
+			key := providerUserHealthKey(62)
+			original := ProviderSessionAvoidance{AccountID: 38101, Generation: "g1", Token: "first"}
+			state.avoidBySession = map[string][]ProviderSessionAvoidance{key: {original}}
+			h.Exclusions(ctx, 27, "sticky", nil)
+			recordRotationFallback(ctx, original.AccountID)
+			require.Len(t, state.avoidBySession[key], 1, "selection alone cannot clear a rotation")
+			if newer {
+				state.avoidBySession[key][0].Token = "new"
+			}
+			h.completeUserRotation(ctx, "sticky", original.AccountID, func(context.Context, []int64) (bool, error) { return true, nil })
+			if newer {
+				require.Len(t, state.avoidBySession[key], 1)
+				require.Equal(t, "new", state.avoidBySession[key][0].Token)
+			} else {
+				require.Empty(t, state.avoidBySession[key])
+			}
+		})
+	}
 }

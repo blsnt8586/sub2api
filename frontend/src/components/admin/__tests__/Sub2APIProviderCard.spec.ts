@@ -42,11 +42,14 @@ const provider: Sub2APIProvider = {
 }
 
 describe('New API renewal status', () => {
-  it('requires re-import for a durably revoked browser session', () => {
+  it.each([
+    'Management session revoked or invalid; re-import dedicated session credentials (AUTH_SESSION_REVOKED)',
+    'authenticate provider 33 failed: New API session refresh rejected: HTTP 401 (AUTH_SESSION_REVOKED)',
+  ])('identifies a revoked browser session: %s', (last_auth_error) => {
     const wrapper = mount(Sub2APIProviderCard, { props: { provider: {
-      ...provider, auth_mode: 'browser_session', last_auth_error: 'Management session revoked or invalid; re-import dedicated session credentials (AUTH_SESSION_REVOKED)'
+      ...provider, auth_mode: 'browser_session', last_auth_error
     } } })
-    expect(wrapper.text()).toContain('admin.sub2apiProviders.auth.reimportRequired')
+    expect(wrapper.text()).toContain('admin.sub2apiProviders.auth.sessionRevoked')
     wrapper.unmount()
   })
   it.each(['browser_session', 'token_pair'] as const)('shows temporary backoff without asking to re-import %s credentials', (authMode) => {
