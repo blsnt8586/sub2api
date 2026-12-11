@@ -26,6 +26,10 @@ func newOpsDiagnosticsTestContext() *gin.Context {
 func TestOpsSchedulingDiagnosticsBoundsConcurrentAndNoSecrets(t *testing.T) {
 	c := newOpsDiagnosticsTestContext()
 	ctx := c.Request.Context()
+	tr := ctx.Value(opsSchedulingContextKey{}).(*opsSchedulingTrace)
+	ttft := 6000
+	RecordOpsFirstOutput(ctx, tr.started.Add(90*time.Second), &ttft)
+	RecordOpsFirstOutput(ctx, tr.started.Add(95*time.Second), &ttft)
 	RecordOpsSchedulingPool(ctx, 5)
 	RecordOpsSchedulingPool(ctx, 3)
 	expires := time.Now().Add(time.Minute)
@@ -38,6 +42,7 @@ func TestOpsSchedulingDiagnosticsBoundsConcurrentAndNoSecrets(t *testing.T) {
 	entry := &OpsInsertErrorLogInput{StatusCode: 200, UpstreamErrors: []*OpsUpstreamErrorEvent{{AccountID: 1}, {AccountID: 2, Stage: string(GatewayFailureStageAccountAuth)}}}
 	CaptureOpsRequestDiagnostics(c, entry)
 	require.NotNil(t, entry.DurationMs)
+	require.EqualValues(t, 96000, *entry.SchedulingDiagnostics.GatewayFirstOutputMs)
 	require.Equal(t, 5, entry.SchedulingDiagnostics.CandidatePoolSize)
 	require.Len(t, entry.SchedulingDiagnostics.Candidates, 2)
 	require.True(t, entry.SchedulingDiagnostics.Candidates[0].FailedAttemptRecorded)

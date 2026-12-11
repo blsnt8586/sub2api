@@ -49,3 +49,19 @@ func TestOpenAIRequestAllowsFailoverReplayStopsCanceledClient(t *testing.T) {
 	cancel()
 	require.False(t, openAIRequestAllowsFailoverReplay(c))
 }
+
+func TestOpenAIForwardMayFailoverAfterTextOnlyForApprovedModelRejection(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	before := service.OpenAICompactKeepaliveAdjustedWrittenSize(c)
+	_, err := fmt.Fprint(c.Writer, "data: partial\n\n")
+	require.NoError(t, err)
+	failure := &service.UpstreamFailoverError{Reason: service.OpenAIModelUnavailableReason}
+	require.False(t, openAIForwardMayFailover(c, before, failure))
+	failure.ReplayAfterModelRejection = true
+	require.True(t, openAIForwardMayFailover(c, before, failure))
+	count := 0
+	require.False(t, openAIFirstOutputFailoverExhausted(failure, &count))
+	require.Zero(t, count)
+	failure.Reason = ""
+	require.False(t, openAIForwardMayFailover(c, before, failure))
+}

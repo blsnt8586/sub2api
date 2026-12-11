@@ -42,7 +42,7 @@ type ProviderAccountHealthPolicy struct {
 }
 
 func DefaultProviderAccountHealthPolicy() ProviderAccountHealthPolicy {
-	return ProviderAccountHealthPolicy{CacheProtection: DefaultProviderCacheProtectionPolicy(), TimelineBucketMinutes: 1, Enabled: true, WindowSeconds: 300, MinimumSamples: 3, DegradedLatencyMS: 25000, TimeoutMS: 30000, FirstOutputTimeoutMS: 60000, FailureThreshold: 1, AccountFailureThreshold: 3, DegradedThreshold: 2, AccountDegradedThreshold: 5, RecoveryDelaySeconds: 300, ProbeIntervalSeconds: 60, ProbeTimeoutSeconds: 60, RecoverySuccesses: 2}
+	return ProviderAccountHealthPolicy{CacheProtection: DefaultProviderCacheProtectionPolicy(), TimelineBucketMinutes: 1, Enabled: true, WindowSeconds: 300, MinimumSamples: 3, DegradedLatencyMS: 25000, TimeoutMS: 30000, FirstOutputTimeoutMS: 45000, FailureThreshold: 1, AccountFailureThreshold: 3, DegradedThreshold: 2, AccountDegradedThreshold: 5, RecoveryDelaySeconds: 300, ProbeIntervalSeconds: 60, ProbeTimeoutSeconds: 60, RecoverySuccesses: 2}
 }
 func (p ProviderAccountHealthPolicy) Validate() error {
 	if p.FirstOutputTimeoutMS < 100 || p.FirstOutputTimeoutMS > 600000 {

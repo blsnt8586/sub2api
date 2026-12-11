@@ -248,6 +248,7 @@ func (s *AntigravityGatewayService) streamUpstreamResponse(c *gin.Context, resp 
 
 	flusher, _ := c.Writer.(http.Flusher)
 	cw := newAntigravityClientWriter(c.Writer, flusher, "antigravity upstream")
+	textReplay := groupTextReplayEnabled(c)
 	var pendingErrorFrame []string
 	flushPendingErrorFrame := func() {
 		for _, bufferedLine := range pendingErrorFrame {
@@ -301,6 +302,10 @@ func (s *AntigravityGatewayService) streamUpstreamResponse(c *gin.Context, resp 
 					status = int(code.Int())
 				}
 				if failure := upstreamModelUnavailableFailover(c, account, status, resp.Header, errorBody); failure != nil {
+					if textReplay && groupTextReplayEnabled(c) && !cw.Disconnected() && !usage.hasObservedTokens() {
+						failure.ReplayAfterModelRejection = true
+						return nil, failure
+					}
 					if usage.hasObservedTokens() || c.Writer.Written() {
 						return &antigravityStreamResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: cw.Disconnected()}, &upstreamStreamReadError{cause: fmt.Errorf("upstream model became unavailable after observed output")}
 					}
@@ -311,7 +316,10 @@ func (s *AntigravityGatewayService) streamUpstreamResponse(c *gin.Context, resp 
 			}
 			if data, ok := extractAnthropicSSEDataLine(line); ok {
 				s.extractSSEUsage(line, usage)
-				if failure := geminiModelUnavailableStreamFailure(c, []byte(strings.TrimSpace(data)), usage, false); failure != nil {
+				if textReplay && !gjson.Get(data, "error").Exists() {
+					textReplay = anthropicTextFrame(data)
+				}
+				if failure := geminiModelUnavailableStreamFailure(c, []byte(strings.TrimSpace(data)), usage, false, textReplay && !cw.Disconnected()); failure != nil {
 					var failover *UpstreamFailoverError
 					if !errors.As(failure, &failover) && !cw.Disconnected() {
 						cw.Fprintf("event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"upstream_error\",\"message\":\"Upstream model unavailable\"}}\n\n")

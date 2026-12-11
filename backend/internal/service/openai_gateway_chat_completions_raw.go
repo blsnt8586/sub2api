@@ -264,7 +264,7 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(
 	var result *OpenAIForwardResult
 	var forwardErr error
 	if clientStream {
-		result, forwardErr = s.streamRawChatCompletions(c, resp, account, originalModel, billingModel, upstreamModel, reasoningEffort, serviceTier, startTime, len(body))
+		result, forwardErr = s.streamRawChatCompletions(c, resp, account, originalModel, billingModel, upstreamModel, reasoningEffort, serviceTier, startTime, len(body), !openAIUsageHasTokens(&bridgeUsage))
 	} else {
 		result, forwardErr = s.bufferRawChatCompletions(c, resp, account, originalModel, billingModel, upstreamModel, reasoningEffort, serviceTier, startTime)
 	}
@@ -304,6 +304,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 	serviceTier *string,
 	startTime time.Time,
 	requestBodyLen int,
+	replayableBridge bool,
 ) (*OpenAIForwardResult, error) {
 	observer := upstreamResponseModelObserverFromContext(c)
 	if observer == nil {
@@ -360,8 +361,14 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		}
 	}
 
+	textReplay := replayableBridge && groupTextReplayEnabled(c)
+	heldHeader := ""
 	for scanner.Scan() {
 		line := scanner.Text()
+		if textReplay && strings.TrimSpace(line) == "event: error" {
+			heldHeader = line
+			continue
+		}
 		refusalDetector.ObserveSSELine(line)
 		if payload, ok := extractOpenAISSEDataLine(line); ok {
 			trimmedPayload := strings.TrimSpace(payload)
@@ -371,6 +378,19 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 				usageOnlyChunk := isOpenAIChatUsageOnlyStreamChunk(payload)
 				if u := extractCCStreamUsage(payload); u != nil {
 					usage = *u
+				}
+				if textReplay && !clientDisconnected && groupTextReplayEnabled(c) && !openAIUsageHasTokens(&usage) {
+					if gjson.Get(payload, "error").IsObject() && !gjson.Get(payload, "choices").Exists() {
+						data := []byte(payload)
+						if hit, _, _ := detectOpenAICyberPolicy(data); !hit {
+							if failure := s.textModelRejectionRetry(c, account, true, requestID, data, extractUpstreamErrorMessage(data), upstreamModel, resp.Header); failure != nil {
+								return nil, failure
+							}
+						}
+					}
+					textReplay = rawChatTextFrame(payload)
+				} else {
+					textReplay = false
 				}
 				if firstTokenMs == nil && !usageOnlyChunk {
 					elapsed := int(time.Since(startTime).Milliseconds())
@@ -382,6 +402,10 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		line = stripEmptyChatToolCallIdentityFromSSELine(line)
 
 		line = s.replaceModelInSSELine(line, upstreamModel, originalModel)
+		if heldHeader != "" {
+			writeLine(heldHeader)
+			heldHeader = ""
+		}
 		writeLine(line)
 		// 不逐行 flush：scanner 下次向上游读取前统一 flush（见 flushBeforeUpstreamRead）。
 		flushPending = true

@@ -461,6 +461,8 @@ func (s *OpenAIGatewayService) handleNativeAnthropicStreamingResponse(
 		keepaliveTimer.Reset(keepaliveInterval)
 	}
 	inPartialEvent := false
+	textReplay := groupTextReplayEnabled(c)
+	heldErrorHeader := ""
 
 	for {
 		select {
@@ -499,8 +501,22 @@ func (s *OpenAIGatewayService) handleNativeAnthropicStreamingResponse(
 			}
 
 			line := ev.line
+			if textReplay && strings.TrimSpace(line) == "event: error" {
+				heldErrorHeader = line + "\n"
+				inPartialEvent = true
+				continue
+			}
 			if data, ok := extractAnthropicSSEDataLine(line); ok {
 				trimmed := strings.TrimSpace(data)
+				if textReplay {
+					if heldErrorHeader != "" || gjson.Get(trimmed, "type").String() == "error" {
+						if f := anthropicTextModelRetry(c, !clientDisconnected, trimmed, usage); f != nil {
+							return nil, f
+						}
+					} else {
+						textReplay = anthropicTextFrame(trimmed)
+					}
+				}
 				observer.ObserveAnthropic([]byte(trimmed))
 				if anthropicStreamEventIsTerminal("", trimmed) {
 					sawTerminalEvent = true
@@ -518,7 +534,8 @@ func (s *OpenAIGatewayService) handleNativeAnthropicStreamingResponse(
 			}
 
 			if !clientDisconnected {
-				restored := reverseToolNamesIfPresentString(c, line)
+				restored := heldErrorHeader + reverseToolNamesIfPresentString(c, line)
+				heldErrorHeader = ""
 				if _, err := io.WriteString(w, restored); err != nil {
 					clientDisconnected = true
 					logger.LegacyPrintf("service.gateway", "[CN Anthropic 直通] Client disconnected during streaming, continue draining upstream for usage: account=%d", account.ID)

@@ -881,7 +881,7 @@ func (s *AntigravityGatewayService) shouldFailoverUpstreamError(statusCode int) 
 	case 401, 403, 429, 529:
 		return true
 	default:
-		return statusCode >= 500
+		return upstreamServerFailure(statusCode)
 	}
 }
 

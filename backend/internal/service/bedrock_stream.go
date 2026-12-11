@@ -19,6 +19,15 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 )
 
+type bedrockStreamException struct {
+	kind    string
+	payload []byte
+}
+
+func (e *bedrockStreamException) Error() string {
+	return fmt.Sprintf("bedrock exception: %s: %s", e.kind, e.payload)
+}
+
 // handleBedrockStreamingResponse 处理 Bedrock InvokeModelWithResponseStream 的 EventStream 响应
 // Bedrock 返回 AWS EventStream 二进制格式，每个事件的 payload 中 chunk.bytes 是 base64 编码的
 // Claude SSE 事件 JSON。本方法解码后转换为标准 SSE 格式写入客户端。
@@ -46,6 +55,7 @@ func (s *GatewayService) handleBedrockStreamingResponse(
 
 	usage := &ClaudeUsage{}
 	var firstTokenMs *int
+	textReplay := groupTextReplayEnabled(c)
 	clientDisconnected := false
 
 	// Bedrock EventStream 使用 application/vnd.amazon.eventstream 二进制格式。
@@ -128,6 +138,24 @@ func (s *GatewayService) handleBedrockStreamingResponse(
 				if errors.Is(ev.err, context.Canceled) || errors.Is(ev.err, context.DeadlineExceeded) {
 					return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: true}, nil
 				}
+				var exception *bedrockStreamException
+				if textReplay && groupTextReplayEnabled(c) && !usage.hasObservedTokens() && errors.As(ev.err, &exception) {
+					switch exception.kind {
+					case "serviceUnavailableException", "internalServerException":
+						if !w.Written() {
+							status := http.StatusServiceUnavailable
+							if exception.kind == "internalServerException" {
+								status = http.StatusInternalServerError
+							}
+							return nil, &UpstreamFailoverError{StatusCode: status, ResponseHeaders: resp.Header.Clone(), ResponseBody: exception.payload}
+						}
+					case "validationException", "resourceNotFoundException":
+						if f := upstreamModelUnavailableFailover(c, account, http.StatusBadRequest, resp.Header, exception.payload); f != nil {
+							f.ReplayAfterModelRejection = true
+							return nil, f
+						}
+					}
+				}
 				return &streamingResult{usage: usage, firstTokenMs: firstTokenMs}, fmt.Errorf("bedrock stream read error: %w", ev.err)
 			}
 
@@ -152,6 +180,13 @@ func (s *GatewayService) handleBedrockStreamingResponse(
 			// 确定 SSE event type
 			eventType := gjson.GetBytes(sseData, "type").String()
 
+			if eventType == "error" {
+				if f := anthropicTextModelRetry(c, textReplay && !clientDisconnected, string(sseData), usage); f != nil {
+					return nil, f
+				}
+			} else if textReplay {
+				textReplay = anthropicTextFrame(string(sseData))
+			}
 			// 写入标准 SSE 格式
 			if !clientDisconnected {
 				var writeErr error
@@ -326,7 +361,7 @@ func (d *bedrockEventStreamDecoder) Decode() ([]byte, error) {
 		// 检查异常事件
 		exceptionType := extractEventStreamHeaderValue(headers, ":exception-type")
 		if exceptionType != "" {
-			return nil, fmt.Errorf("bedrock exception: %s: %s", exceptionType, string(payload))
+			return nil, &bedrockStreamException{kind: exceptionType, payload: payload}
 		}
 
 		messageType := extractEventStreamHeaderValue(headers, ":message-type")

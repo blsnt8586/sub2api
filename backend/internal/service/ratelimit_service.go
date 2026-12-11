@@ -2351,6 +2351,19 @@ func (s *RateLimitService) RecoverAccountState(ctx context.Context, accountID in
 		}
 	}
 
+	if s.providerHealth != nil {
+		if err := s.providerHealth.ResetAccountHealthForManualRecovery(ctx, accountID); err != nil {
+			return nil, fmt.Errorf("reset provider health state: %w", err)
+		}
+		// The durable account row and scheduler outbox are authoritative, but an
+		// old hybrid-health cooldown may still be present in the local Redis cache.
+		if account.ProviderID != nil && s.tempUnschedCache != nil {
+			if err := s.tempUnschedCache.DeleteTempUnsched(ctx, accountID); err != nil {
+				return nil, fmt.Errorf("clear provider health cooldown cache: %w", err)
+			}
+		}
+	}
+
 	return result, nil
 }
 

@@ -126,6 +126,24 @@ func TestProviderHealthProbationPostgresAdmissionRelapseAndManualFence(t *testin
 	require.NoError(t, svc.reconcileHealthProbation(ctx, h, now.Add(10*time.Second)))
 	require.False(t, state().HealthProbation)
 	require.Empty(t, cacheStore.tokens)
+
+	// An explicit administrator recovery clears provider quarantine and the
+	// one-request probation limiter instead of returning to probation.
+	require.NoError(t, svc.enterHybridRecoveryWithGeneration(ctx, state(), "", "manual recovery fixture", now.Add(11*time.Second)))
+	require.NoError(t, svc.finishHybridRecoveryProbe(ctx, state(), true, &fast, "", now.Add(12*time.Second)))
+	require.NoError(t, svc.finishHybridRecoveryProbe(ctx, state(), true, &fast, "", now.Add(13*time.Second)))
+	require.True(t, state().HealthProbation)
+	require.NotEmpty(t, cacheStore.tokens[1])
+	require.NoError(t, runtime.ResetAccountHealthForManualRecovery(ctx, 1))
+	require.Equal(t, "observing", state().Phase)
+	require.False(t, state().HealthProbation)
+	require.Empty(t, state().Token)
+	require.Empty(t, state().Reason)
+	require.Empty(t, cacheStore.tokens)
+	var schedulable bool
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT schedulable FROM accounts WHERE id=1`).Scan(&schedulable))
+	require.True(t, schedulable)
+
 	// Explicitly disabling health monitoring during probation releases both the
 	// durable limiter and Redis immediately, without waiting for another tick.
 	require.NoError(t, svc.enterHybridRecoveryWithGeneration(ctx, state(), "", "new failure", now.Add(11*time.Second)))

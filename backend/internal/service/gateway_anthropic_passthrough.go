@@ -519,6 +519,7 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 		keepaliveTimer.Reset(keepaliveInterval)
 	}
 	inPartialEvent := false
+	textReplay := groupTextReplayEnabled(c)
 	pendingErrorEvent := ""
 	clientModel := compositeClientModel(ctx, "")
 
@@ -565,7 +566,7 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 			// Hold an initial error header until its typed payload is known. A
 			// bare event: error line must not commit HTTP 200 and block internal
 			// failover before any semantic output or usage has been observed.
-			if pendingErrorEvent == "" && strings.TrimSpace(line) == "event: error" && !c.Writer.Written() && !usage.hasObservedTokens() {
+			if pendingErrorEvent == "" && strings.TrimSpace(line) == "event: error" && (textReplay || !c.Writer.Written()) && !usage.hasObservedTokens() {
 				pendingErrorEvent = line + "\n"
 				inPartialEvent = true
 				continue
@@ -574,15 +575,21 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 				trimmed := strings.TrimSpace(data)
 				observer.ObserveAnthropic([]byte(trimmed))
 				if gjson.Get(trimmed, "type").String() == "error" {
+					if f := anthropicTextModelRetry(c, textReplay && !clientDisconnected, trimmed, usage); f != nil {
+						return nil, f
+					}
 					failure := s.sseStreamErrorEventFailover(ctx, c, account, resp, trimmed, model, c.Writer.Written())
 					if (UsesProviderAccountFailover(ctx, account) || failure.Reason == UpstreamModelUnavailableReason) && (c.Writer.Written() || usage.hasObservedTokens()) {
 						// The upstream event: error line was already forwarded. Forward
 						// its data line too, so the committed SSE response terminates.
-						_, _ = io.WriteString(w, line+"\n\n")
+						_, _ = io.WriteString(w, pendingErrorEvent+line+"\n\n")
 						flusher.Flush()
 						return &streamingResult{usage: usage, firstTokenMs: firstTokenMs}, newAnthropicStreamEventError(trimmed, failure.StatusCode)
 					}
 					return nil, failure
+				}
+				if textReplay {
+					textReplay = anthropicTextFrame(trimmed)
 				}
 				if anthropicStreamEventIsTerminal("", trimmed) {
 					sawTerminalEvent = true

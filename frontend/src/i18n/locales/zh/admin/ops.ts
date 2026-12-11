@@ -317,6 +317,11 @@ export default {
       // Error Detail Modal
       errorDetail: {
         scheduling: {
+          emptyPoolNoEvidence: '选号时没有记录到候选账号或上游尝试，也没有逐账号排除原因。这不代表分组没有账号，或所有账号都请求失败。',
+          gatewayFirstOutput: '网关收到首输出（含换号）',
+          appStatus: '应用 HTTP 状态',
+          downstreamBytes: '应用向下游已写入',
+          downstreamWriteError: '下游写入错误',
           attemptEvidence: '失败证据',
           failureRecorded: '有失败尝试记录',
           noFailureRecorded: '没有失败尝试记录',

@@ -290,6 +290,7 @@ func providerFirstOutputRoundTrip(req *http.Request, rateLimit *RateLimitService
 		if errors.As(err, &pluginErr) && pluginErr.RequestSent {
 			return nil, err
 		}
+		markProviderFirstOutputRetry(clientCtx)
 		var headers http.Header
 		if resp != nil {
 			headers = resp.Header.Clone()
@@ -447,6 +448,9 @@ func providerFirstOutputEventCommits(raw []byte, eventType *string) bool {
 		typ = *eventType
 	}
 	switch {
+	case typ == "response.failed":
+		// Terminal errors belong to the adapter now, not after EOF or timeout.
+		return true
 	case strings.HasPrefix(typ, "response."):
 		return openAIStreamDataStartsClientOutput(payload, typ)
 	case root.Get("choices").Exists():

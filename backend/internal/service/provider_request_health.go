@@ -92,6 +92,7 @@ func selectionAccountID(r *AccountSelectionResult) int64 {
 
 type providerRequestHealthTracking struct {
 	providerFailover atomic.Bool
+	firstOutputRetry atomic.Bool
 	fallbackRotation atomic.Pointer[ProviderSessionAvoidance] // exact version admitted as last resort
 	// Pool-mode retries belong to the current request. An avoidance it writes
 	// applies to subsequent requests; this request uses its own failover set.
@@ -173,10 +174,11 @@ const providerHealthBindingSQL = `a.provider_id::text || '|' || COALESCE(a.extra
 // Policy reads are bounded, coalesced, and cached briefly. No database query per
 // candidate or token, no unbounded background goroutine, no external model tests.
 type ProviderRequestHealthService struct {
-	db       *sql.DB
-	cache    ProviderRequestHealthCache
-	policies *cache.Cache
-	sf       singleflight.Group
+	db        *sql.DB
+	cache     ProviderRequestHealthCache
+	policies  *cache.Cache
+	sf        singleflight.Group
+	qualityMu sync.Mutex
 }
 
 func NewProviderRequestHealthService(db *sql.DB, gatewayCache GatewayCache) *ProviderRequestHealthService {
@@ -447,6 +449,10 @@ func (s *ProviderRequestHealthService) Observe(ctx context.Context, c *gin.Conte
 		failed = true
 		timedOut = true
 		avoidSession = true // Preserve this response; move the next request off its sticky account.
+	}
+	// Sample only attributable failures and completed text streams with known TTFT.
+	if stream && ((err == nil && completed && latency != nil && *latency > 0) || (err != nil && failed)) {
+		s.recordRetryQuality(a, latency, err != nil)
 	}
 	degraded := err == nil && !failed && latency != nil && *latency > p.Policy.DegradedLatencyMS
 	// The account policy counts the first-response boundary. A completed

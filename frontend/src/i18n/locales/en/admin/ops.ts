@@ -317,6 +317,11 @@ export default {
       // Error Detail Modal
       errorDetail: {
         scheduling: {
+          emptyPoolNoEvidence: 'No candidates, upstream attempts or per-account exclusion reasons were recorded. This does not mean the group has no accounts or that every account failed upstream.',
+          gatewayFirstOutput: 'First output at gateway (including retries)',
+          appStatus: 'Application HTTP status',
+          downstreamBytes: 'Bytes written downstream',
+          downstreamWriteError: 'Downstream write error',
           attemptEvidence: 'Failure evidence',
           failureRecorded: 'Failed attempt recorded',
           noFailureRecorded: 'No failed attempt recorded',

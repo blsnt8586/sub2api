@@ -14,9 +14,10 @@ describe('OpsSchedulingDiagnostics', () => {
   it('renders bounded scheduling decisions and final completion separately', () => {
     const wrapper = mount(OpsSchedulingDiagnostics, { props: { detail: detail({
       duration_ms: 12345, provider_error_code: 'upstream_stream_read_error',
-      scheduling_diagnostics: { candidate_pool_size: 5, candidates: [{ account_id: 21, reason: 'user_health_avoidance' }, { account_id: 22, reason: 'unknown_future_reason' }], failed_upstream_attempts: 2, last_account_id: 24, final_account_id: 24, outcome: 'completed', truncated: true }
+      scheduling_diagnostics: { gateway_first_output_ms: 96000, candidate_pool_size: 5, candidates: [{ account_id: 21, reason: 'user_health_avoidance' }, { account_id: 22, reason: 'unknown_future_reason' }], failed_upstream_attempts: 2, last_account_id: 24, final_account_id: 24, outcome: 'completed', truncated: true }
     }) } })
     expect(wrapper.text()).toContain('12345 ms')
+    expect(wrapper.text()).toContain('96000 ms')
     expect(wrapper.text()).toContain('upstream_stream_read_error')
     expect(wrapper.text()).toContain('#21')
     expect(wrapper.text()).toContain('user_health_avoidance')

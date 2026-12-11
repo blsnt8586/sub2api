@@ -6,6 +6,10 @@
       <div><dt class="text-gray-500">{{ t('admin.ops.errorDetail.scheduling.code') }}</dt><dd class="break-all font-mono">{{ detail.provider_error_code || '—' }}</dd></div>
       <div><dt class="text-gray-500">{{ t('admin.ops.errorDetail.scheduling.type') }}</dt><dd class="break-all font-mono">{{ detail.provider_error_type || '—' }}</dd></div>
       <template v-if="trace">
+        <div v-if="trace.gateway_first_output_ms != null"><dt>{{ t('admin.ops.errorDetail.scheduling.gatewayFirstOutput') }}</dt><dd>{{ trace.gateway_first_output_ms }} ms</dd></div>
+        <div v-if="trace.application_http_status"><dt>{{ t('admin.ops.errorDetail.scheduling.appStatus') }}</dt><dd>{{ trace.application_http_status }}</dd></div>
+        <div v-if="trace.downstream_bytes_written != null"><dt>{{ t('admin.ops.errorDetail.scheduling.downstreamBytes') }}</dt><dd>{{ trace.downstream_bytes_written }} B</dd></div>
+        <div v-if="trace.downstream_write_failure"><dt>{{ t('admin.ops.errorDetail.scheduling.downstreamWriteError') }}</dt><dd>{{ trace.downstream_write_failure }}</dd></div>
         <div><dt class="text-gray-500">{{ t('admin.ops.errorDetail.scheduling.outcome') }}</dt><dd>{{ t(`admin.ops.errorDetail.scheduling.outcomes.${trace.outcome}`) }}</dd></div>
         <div><dt class="text-gray-500">{{ t('admin.ops.errorDetail.scheduling.pool') }}</dt><dd>{{ trace.candidate_pool_size }}</dd></div>
         <div><dt class="text-gray-500">{{ t('admin.ops.errorDetail.scheduling.failures') }}</dt><dd>{{ trace.failed_upstream_attempts }}</dd></div>
@@ -15,6 +19,7 @@
     </dl>
     <template v-if="trace">
       <p class="mt-3 text-xs text-gray-500">{{ t('admin.ops.errorDetail.scheduling.hint') }}</p>
+      <p v-if="trace.candidate_pool_size === 0 && trace.failed_upstream_attempts === 0 && !trace.last_account_id && !trace.candidates.length && trace.outcome === 'failed'" class="mt-2 text-xs text-amber-600">{{ t('admin.ops.errorDetail.scheduling.emptyPoolNoEvidence') }}</p>
       <div v-if="trace.candidates.length" class="mt-3 max-h-64 overflow-auto">
         <table class="w-full text-left text-xs">
           <thead><tr><th class="py-2">{{ t('admin.ops.errorDetail.account') }}</th><th>{{ t('admin.ops.errorDetail.scheduling.reason') }}</th><th>{{ t('admin.ops.errorDetail.scheduling.expires') }}</th><th>{{ t('admin.ops.errorDetail.scheduling.attemptEvidence') }}</th></tr></thead>

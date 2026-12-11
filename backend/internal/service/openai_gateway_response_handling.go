@@ -258,6 +258,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 	sawResponseFailed := false
 	terminalEventType := ""
 	responsesSemanticOutputSeen := false
+	allowModelReplay := groupTextReplayEnabled(c)
 	capacityFailoverSuppressedLogged := false
 	failedMessage := ""
 	var failedPayload []byte
@@ -555,6 +556,9 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 		if data, ok := extractOpenAISSEDataLine(line); ok {
 			dataBytes := []byte(data)
 			eventType := effectiveOpenAISSEEventType(dataBytes, pendingSSEEventType)
+			if allowModelReplay && eventType != "error" && eventType != "response.failed" {
+				allowModelReplay = openAITextReplayEvent(eventType, dataBytes)
+			}
 			if keepaliveEventDirect || forwardsKeepaliveDirect(eventType) {
 				keepaliveEventDirect = true
 				eventInProgress = true
@@ -627,6 +631,15 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 					})
 				}
 				outputStarted := openAIStreamClientOutputStarted(c, clientOutputStarted) || (UsesProviderAccountFailover(ctx, account) && (openAIUsageHasTokens(usage) || imageCounter.Count() > 0 || searchCounter > 0))
+				// Only the Responses scheduler opts movable text requests in. Suppress the
+				// upstream terminal frame and let it walk the existing group exclusion set.
+				if outputStarted && allowModelReplay && !cyberHit && !clientDisconnected && !failureDelivered &&
+					ctx.Err() == nil && !openAIUsageHasTokens(usage) && imageCounter.Count() == 0 && searchCounter == 0 {
+					if failure := s.textModelRejectionRetry(c, account, false, upstreamRequestID, dataBytes, failedMessage, mappedModel, resp.Header); failure != nil {
+						streamEarlyErr = failure
+						return
+					}
+				}
 				if !outputStarted && !cyberHit {
 					if compactErr := newOpenAICompactFallbackSignal(c, dataBytes, failedMessage); compactErr != nil {
 						sawFailedEvent = true
@@ -635,7 +648,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 					}
 				}
 				if outputStarted && !cyberHit {
-					logOpenAIStreamReplayBlocked(ctx, c, account, "native_sse", upstreamRequestID, eventType, dataBytes, failedMessage, clientOutputStarted, responsesSemanticOutputSeen)
+					logOpenAIStreamReplayBlocked(ctx, c, account, "native_sse", upstreamRequestID, eventType, dataBytes, failedMessage, clientOutputStarted, responsesSemanticOutputSeen, firstTokenMs, startTime)
 					if codexFailureTerminal && eventType == "error" {
 						// OpenAI commonly follows a bare error with response.failed.
 						// Defer account health updates so the pair is applied once.

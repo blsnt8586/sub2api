@@ -1412,8 +1412,20 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 
 			CreatedAt: time.Now(),
 		}
-		applyOpsLatencyFieldsFromContext(c, entry)
 		applyOpsUpstreamFieldsFromContext(c, entry)
+		applyOpsLatencyFieldsFromContext(c, entry)
+		if status == 499 && entry.SchedulingDiagnostics != nil {
+			trace := entry.SchedulingDiagnostics
+			trace.ApplicationHTTPStatus = c.Writer.Status()
+			n := diagnostics.BytesWritten
+			trace.DownstreamBytesWritten = &n
+			// Never persist raw socket addresses or arbitrary transport error text.
+			if strings.Contains(diagnostics.FirstWriteErr, "broken pipe") {
+				trace.DownstreamWriteFailure = "broken_pipe"
+			} else if diagnostics.FirstWriteErr != "" {
+				trace.DownstreamWriteFailure = "write_error"
+			}
+		}
 		if parsed.StreamFailure && !clientCancelled {
 			if message := strings.TrimSpace(parsed.Message); message != "" {
 				entry.UpstreamErrorMessage = &message
@@ -1733,10 +1745,10 @@ func logOpsStreamErrorValue(c *gin.Context, ops *service.OpsService, wireStatus 
 	if !streamErr.CreatedAt.IsZero() {
 		entry.CreatedAt = streamErr.CreatedAt
 	}
-	applyOpsLatencyFieldsFromContext(c, entry)
 	if !streamErr.RequestScoped {
 		applyOpsUpstreamFieldsFromContext(c, entry)
 	}
+	applyOpsLatencyFieldsFromContext(c, entry)
 	if streamErr.Turn > 0 {
 		entry.DurationMs = streamErr.DurationMs
 		entry.SchedulingDiagnostics = streamErr.SchedulingDiagnostics

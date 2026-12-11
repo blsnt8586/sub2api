@@ -910,6 +910,7 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 
 	pendingEventLines := make([]string, 0, 4)
 
+	textReplay := groupTextReplayEnabled(c)
 	processSSEEvent := func(lines []string) ([]string, string, *sseUsagePatch, error) {
 		if len(lines) == 0 {
 			return nil, "", nil, nil
@@ -928,7 +929,10 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 			}
 		}
 
-		if eventName == "error" {
+		if eventName == "error" || (textReplay && gjson.Get(dataLine, "type").String() == "error") {
+			if f := anthropicTextModelRetry(c, textReplay && !clientDisconnected, dataLine, usage); f != nil {
+				return nil, dataLine, nil, f
+			}
 			return nil, dataLine, nil, &sseStreamErrorEventError{RawData: dataLine}
 		}
 
@@ -946,6 +950,9 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 			return []string{block}, dataLine, nil, nil
 		}
 
+		if textReplay {
+			textReplay = anthropicTextFrame(dataLine)
+		}
 		dataLineBytes := []byte(dataLine)
 		if !sseEventNeedsJSONParse(eventName, dataLineBytes, useNoopDeltaKeepalive, needModelReplace) {
 			// Fast path: the event is forwarded verbatim. Skip the map decode and

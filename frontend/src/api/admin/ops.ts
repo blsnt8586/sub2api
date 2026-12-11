@@ -970,6 +970,10 @@ export interface OpsErrorSessionSnapshot {
 }
 
 export interface OpsSchedulingSnapshot {
+  gateway_first_output_ms?: number
+  application_http_status?: number
+  downstream_bytes_written?: number
+  downstream_write_failure?: string
   candidate_pool_size: number
   candidates: { account_id: number; reason: string; expires_at?: string; remaining_ttl_seconds?: number; failed_attempt_recorded?: boolean }[]
   truncated?: boolean

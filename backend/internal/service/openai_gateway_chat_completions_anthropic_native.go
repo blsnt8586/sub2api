@@ -375,7 +375,7 @@ func (s *OpenAIGatewayService) handleCCStreamingFromNativeAnthropic(
 	// scanner.Scan() 永久阻塞（见 anthropic native pump 文件注释）。
 	streamInterval := anthropicNativeStreamInterval(s.cfg)
 	pump := newAnthropicNativeLinePump(scanner, streamInterval, s.cfg)
-	streamStatus := &anthropicCompatStream{body: resp.Body}
+	streamStatus := &anthropicCompatStream{body: resp.Body, textReplay: groupTextReplayEnabled(c)}
 	defer pump.stop()
 
 	logReadErr := func(err error) {
@@ -503,6 +503,9 @@ func (s *OpenAIGatewayService) handleCCStreamingFromNativeAnthropic(
 	}
 
 	if failure := streamStatus.failure(); failure != nil {
+		if f := anthropicTextModelRetry(c, failure.textReplay && !clientDisconnected, streamStatus.upstreamErrPayload, &usage); f != nil {
+			return nil, f
+		}
 		_ = resp.Body.Close()
 		if !clientDisconnected {
 			writeAnthropicCompatCCStreamFailure(c, failure)

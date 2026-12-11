@@ -1782,7 +1782,7 @@ func (s *GeminiMessagesCompatService) shouldFailoverGeminiUpstreamError(statusCo
 	case 401, 403, 429, 529:
 		return true
 	default:
-		return statusCode >= 500
+		return upstreamServerFailure(statusCode)
 	}
 }
 
@@ -3117,6 +3117,7 @@ func (s *GeminiMessagesCompatService) handleNativeStreamingResponse(c *gin.Conte
 
 	reader := newBoundedSSELineReader(resp.Body, s.cfg)
 	var modelGuard geminiModelStreamGuard
+	heldErrorHeader := ""
 	usage := &ClaudeUsage{}
 	observer := upstreamResponseModelObserverFromContext(c)
 	if observer == nil {
@@ -3134,6 +3135,12 @@ func (s *GeminiMessagesCompatService) handleNativeStreamingResponse(c *gin.Conte
 		// 读错误时 line 是未以换行结尾的残行，不透传也不参与用量统计；EOF 时的末行完整有效。
 		if len(line) > 0 && (err == nil || errors.Is(err, io.EOF)) {
 			trimmed := strings.TrimRight(line, "\r\n")
+			// Do not leak an error event name before its data is classified. An
+			// orphan header would make the alternate account's first data an error.
+			if strings.TrimSpace(trimmed) == "event: error" && groupTextReplayEnabled(c) {
+				heldErrorHeader = "event: error\n"
+				continue
+			}
 			trimmed, ready, failure := modelGuard.observeLine(c, trimmed)
 			if failure != nil {
 				return &geminiNativeStreamResult{usage: &modelGuard.usage, firstTokenMs: firstTokenMs, finished: finished}, failure
@@ -3146,6 +3153,10 @@ func (s *GeminiMessagesCompatService) handleNativeStreamingResponse(c *gin.Conte
 			}
 			if !ready {
 				continue
+			}
+			if heldErrorHeader != "" && (strings.HasPrefix(trimmed, "data:") || trimmed == "") {
+				_, _ = io.WriteString(c.Writer, heldErrorHeader)
+				heldErrorHeader = ""
 			}
 			if strings.HasPrefix(trimmed, "data:") {
 				payload := strings.TrimSpace(strings.TrimPrefix(trimmed, "data:"))

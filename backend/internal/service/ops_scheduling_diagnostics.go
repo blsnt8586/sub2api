@@ -27,6 +27,10 @@ type OpsSchedulingCandidate struct {
 // during this request, not the number of all accounts bound to a group. Failed
 // upstream events are not a count of every attempt, including successful ones.
 type OpsSchedulingSnapshot struct {
+	GatewayFirstOutputMs   *int64                   `json:"gateway_first_output_ms,omitempty"`
+	DownstreamWriteFailure string                   `json:"downstream_write_failure,omitempty"`
+	ApplicationHTTPStatus  int                      `json:"application_http_status,omitempty"`
+	DownstreamBytesWritten *int64                   `json:"downstream_bytes_written,omitempty"`
 	CandidatePoolSize      int                      `json:"candidate_pool_size"`
 	Candidates             []OpsSchedulingCandidate `json:"candidates"`
 	Truncated              bool                     `json:"truncated,omitempty"`
@@ -38,12 +42,13 @@ type OpsSchedulingSnapshot struct {
 
 type opsSchedulingContextKey struct{}
 type opsSchedulingTrace struct {
-	mu      sync.Mutex
-	started time.Time
-	pool    int
-	items   []OpsSchedulingCandidate
-	indices map[string]int
-	cut     bool
+	mu          sync.Mutex
+	started     time.Time
+	pool        int
+	items       []OpsSchedulingCandidate
+	indices     map[string]int
+	cut         bool
+	firstOutput *int64
 }
 
 func BeginOpsRequestDiagnostics(c *gin.Context) {
@@ -65,6 +70,7 @@ func beginOpsTurnDiagnostics(c *gin.Context) {
 	// Snapshots own copied slices, so resetting a later turn cannot alter an
 	// earlier error that is waiting to be persisted.
 	trace.mu.Lock()
+	trace.firstOutput = nil
 	trace.started, trace.pool, trace.items, trace.indices, trace.cut = time.Now(), 0, nil, nil, false
 	trace.mu.Unlock()
 }
@@ -124,6 +130,25 @@ func RecordOpsSchedulingDecision(ctx context.Context, accountID int64, reason st
 	trace.items = append(trace.items, OpsSchedulingCandidate{AccountID: accountID, Reason: reason, ExpiresAt: expiresAt})
 }
 
+// Measure from gateway ingress rather than from the successful alternate's start.
+// This observes upstream output, not when the user's device displayed it.
+func RecordOpsFirstOutput(ctx context.Context, attemptStart time.Time, ttft *int) {
+	if ttft == nil || *ttft < 0 {
+		return
+	}
+	trace, _ := ctx.Value(opsSchedulingContextKey{}).(*opsSchedulingTrace)
+	if trace == nil {
+		return
+	}
+	trace.mu.Lock()
+	defer trace.mu.Unlock()
+	if trace.firstOutput != nil || attemptStart.Before(trace.started) {
+		return
+	}
+	ms := attemptStart.Sub(trace.started).Milliseconds() + int64(*ttft)
+	trace.firstOutput = &ms
+}
+
 func CaptureOpsRequestDiagnostics(c *gin.Context, entry *OpsInsertErrorLogInput) {
 	if c == nil || c.Request == nil || entry == nil {
 		return
@@ -135,7 +160,7 @@ func CaptureOpsRequestDiagnostics(c *gin.Context, entry *OpsInsertErrorLogInput)
 	trace.mu.Lock()
 	elapsed := min(time.Since(trace.started).Milliseconds(), int64(2147483647))
 	entry.DurationMs = &elapsed
-	snapshot := &OpsSchedulingSnapshot{CandidatePoolSize: trace.pool, Candidates: append([]OpsSchedulingCandidate{}, trace.items...), Truncated: trace.cut, Outcome: OpsForwardUnknown}
+	snapshot := &OpsSchedulingSnapshot{GatewayFirstOutputMs: trace.firstOutput, CandidatePoolSize: trace.pool, Candidates: append([]OpsSchedulingCandidate{}, trace.items...), Truncated: trace.cut, Outcome: OpsForwardUnknown}
 	trace.mu.Unlock()
 	if outcome, ok := GetOpsForwardOutcome(c); ok {
 		snapshot.Outcome = outcome

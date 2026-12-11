@@ -1138,6 +1138,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 	}
 
 	// processDataLine handles a single "data: ..." SSE line from upstream.
+	textReplay := groupTextReplayEnabled(c)
 	processDataLine := func(payload string) bool {
 		payload = string(restoreCodexToolNamesFromContext(c, []byte(payload)))
 		if firstChunk {
@@ -1157,6 +1158,9 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 				zap.String("request_id", requestID),
 			)
 			return false
+		}
+		if textReplay && event.Type != "response.failed" && event.Type != "error" {
+			textReplay = openAITextReplayEvent(event.Type, []byte(payload))
 		}
 		observer.ObserveOpenAI([]byte(payload), event.Type)
 		s.parseSSEUsageBytesWithType([]byte(payload), event.Type, &usage)
@@ -1209,6 +1213,12 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 				shouldFailover := openAIStreamFailedEventShouldFailover(payloadBytes, message)
 				if isBareErrorEvent {
 					shouldFailover = openAIStreamErrorEventShouldFailover(payloadBytes, message)
+				}
+				if clientOutputStarted && textReplay && !clientDisconnected && groupTextReplayEnabled(c) && !openAIUsageHasTokens(&usage) && searchCount == 0 {
+					if f := s.textModelRejectionRetry(c, account, false, requestID, payloadBytes, message, upstreamModel, resp.Header); f != nil {
+						streamFailoverErr = f
+						return true
+					}
 				}
 				if !clientOutputStarted && shouldFailover {
 					streamFailoverErr = s.newOpenAIStreamFailoverErrorWithModel(c, account, false, requestID, payloadBytes, message, upstreamModel, resp.Header)

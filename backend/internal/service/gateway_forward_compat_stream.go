@@ -40,6 +40,7 @@ type anthropicCompatStream struct {
 	clientDisconnected    bool
 	sawMessageStart       bool
 	semanticOutputStarted bool
+	textReplay            bool
 	// sawTerminal 表示上游已发出 message_stop、带 stop_reason 的 message_delta 或 [DONE]。
 	sawTerminal bool
 	// upstreamErr* 记录上游流内的 error 事件；收到后调用方结束读取。
@@ -54,9 +55,10 @@ type anthropicCompatStream struct {
 // anthropicCompatStreamFailure 描述客户端在线时上游流未正常结束的原因：
 // err 返回给调用方，errType / message 写入下游的终止错误事件。
 type anthropicCompatStreamFailure struct {
-	err     error
-	errType string
-	message string
+	textReplay bool
+	err        error
+	errType    string
+	message    string
 }
 
 // newAnthropicCompatStream 启动上游行泵；调用方 defer stop()。
@@ -69,6 +71,7 @@ func newAnthropicCompatStream(cfg *config.Config, c *gin.Context, resp *http.Res
 	scanner.Buffer(make([]byte, 0, 64*1024), maxLineSize)
 	scanner.Split(newBoundedSSESplit(cfg, maxLineSize, nil))
 	stream := &anthropicCompatStream{
+		textReplay:  groupTextReplayEnabled(c),
 		pump:        newAnthropicNativeLinePump(scanner, anthropicNativeStreamInterval(cfg), cfg),
 		body:        resp.Body,
 		maxLineSize: maxLineSize,
@@ -148,6 +151,9 @@ func (st *anthropicCompatStream) nextLine() (string, bool) {
 // observe 记录决定收尾方式的上游事件。收到上游 error 事件时关闭上游 body，
 // 调用方不再处理该事件并结束读取。
 func (st *anthropicCompatStream) observe(event *apicompat.AnthropicStreamEvent, payload string) {
+	if st.textReplay && event.Type != "error" {
+		st.textReplay = anthropicTextFrame(payload)
+	}
 	if event.Type != "" && event.Type != "ping" && event.Type != "error" {
 		st.semanticOutputStarted = true
 	}
@@ -186,9 +192,10 @@ func (st *anthropicCompatStream) failure() *anthropicCompatStreamFailure {
 	switch {
 	case st.upstreamErrType != "":
 		return &anthropicCompatStreamFailure{
-			err:     &sseStreamErrorEventError{RawData: st.upstreamErrPayload},
-			errType: st.upstreamErrType,
-			message: st.upstreamErrMessage,
+			textReplay: st.textReplay,
+			err:        &sseStreamErrorEventError{RawData: st.upstreamErrPayload},
+			errType:    st.upstreamErrType,
+			message:    st.upstreamErrMessage,
 		}
 	case errors.Is(st.readErr, errAnthropicNativeStreamIdle):
 		return &anthropicCompatStreamFailure{
@@ -252,6 +259,11 @@ func finishAnthropicCompatStreamFailure(c *gin.Context, writerSizeBeforeStream i
 	committed := semanticOutputStarted || (result != nil && result.Usage.hasObservedTokens())
 	var sseErr *sseStreamErrorEventError
 	if errors.As(failure.err, &sseErr) {
+		if failure.textReplay && result != nil {
+			if f := anthropicTextModelRetry(c, true, sseErr.RawData, &result.Usage); f != nil {
+				return nil, f
+			}
+		}
 		modelUnavailable := IsUpstreamModelUnavailableError(&Account{Platform: PlatformAnthropic}, http.StatusBadRequest, []byte(sseErr.RawData))
 		if (managed || modelUnavailable) && !committed && !bytesWritten {
 			return nil, newAnthropicStreamEventFailover(sseErr.RawData, http.StatusBadGateway)

@@ -64,7 +64,7 @@ func (s *GatewayService) shouldFailoverUpstreamError(statusCode int) bool {
 	case 401, 403, 429, 529:
 		return true
 	default:
-		return statusCode >= 500
+		return upstreamServerFailure(statusCode)
 	}
 }
 

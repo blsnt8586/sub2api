@@ -30,6 +30,11 @@ func (u *anthropicFailoverRegressionUpstream) DoWithTLS(_ *http.Request, _ strin
 	if id == 9501 {
 		const sseError = "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"upstream_error\",\"message\":\"Upstream access forbidden, please contact administrator\"}}\n\n"
 		switch u.mode {
+		case "server_503":
+			status = http.StatusServiceUnavailable
+			body = `{"error":{"type":"upstream_error","message":"unavailable"}}`
+		case "partial_model_rejection":
+			body = "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"first-account-text\"}}\n\nevent: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: test\"}}\n\n"
 		case "capacity":
 			status = http.StatusTooManyRequests
 			body = `{"type":"error","error":{"code":"gateway_concurrency_limit","message":"Concurrency limit exceeded for account, please retry later","type":"rate_limit_error"}}`
@@ -51,7 +56,7 @@ func (u *anthropicFailoverRegressionUpstream) DoWithTLS(_ *http.Request, _ strin
 func TestAnthropicMessagesFailoverAndPartialBilling(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, passthrough := range []bool{false, true} {
-		for _, mode := range []string{"capacity", "empty", "partial", "sse_error", "partial_sse_error"} {
+		for _, mode := range []string{"server_503", "partial_model_rejection", "capacity", "empty", "partial", "sse_error", "partial_sse_error"} {
 			name := "native/" + mode
 			if passthrough {
 				name = "passthrough/" + mode
@@ -68,12 +73,12 @@ func TestAnthropicMessagesFailoverAndPartialBilling(t *testing.T) {
 						Status: service.StatusActive, Schedulable: true, Concurrency: 1, Priority: i,
 						Credentials: map[string]any{
 							"api_key": "test-key", "pool_mode": true, "pool_mode_retry_count": 3,
-							"custom_error_codes_enabled": true, "custom_error_codes": []any{401, 403, 500, 502, 503},
+							"custom_error_codes_enabled": mode != "server_503", "custom_error_codes": []any{401, 403, 500, 502, 503},
 						},
 						Extra:         map[string]any{"anthropic_passthrough": passthrough},
 						AccountGroups: []service.AccountGroup{{AccountID: id, GroupID: groupID}},
 					})
-					if mode == "sse_error" || mode == "partial_sse_error" {
+					if mode == "server_503" || mode == "partial_model_rejection" || mode == "sse_error" || mode == "partial_sse_error" {
 						providerID := int64(18)
 						accounts[i].ProviderID = &providerID
 					}
@@ -112,6 +117,11 @@ func TestAnthropicMessagesFailoverAndPartialBilling(t *testing.T) {
 				require.Equal(t, wantIDs, upstream.ids, "capacity must switch once; partial output must never be replayed")
 				require.Contains(t, rec.Body.String(), "partial")
 				require.Equal(t, 1, strings.Count(rec.Body.String(), "event: message_start"))
+				if mode == "partial_model_rejection" {
+					require.Contains(t, rec.Body.String(), "first-account-text")
+					require.NotContains(t, rec.Body.String(), "not_found_error")
+					require.NotContains(t, rec.Body.String(), "event: error")
+				}
 				if mode == "sse_error" {
 					require.NotContains(t, rec.Body.String(), "event: error", "an intermediate failure must stay inside the gateway")
 					require.NotContains(t, rec.Body.String(), "Upstream access forbidden")

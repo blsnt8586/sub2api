@@ -139,7 +139,7 @@ func upstreamModelUnavailableFailover(c *gin.Context, account *Account, statusCo
 
 // Gemini can transport a structured model rejection inside an HTTP-200 stream.
 // Do not emit that frame as successful content or replay already observed work.
-func geminiModelUnavailableStreamFailure(c *gin.Context, body []byte, usage *ClaudeUsage, semanticOutputObserved bool) error {
+func geminiModelUnavailableStreamFailure(c *gin.Context, body []byte, usage *ClaudeUsage, semanticOutputObserved bool, textOnly bool) error {
 	if !gjson.ValidBytes(body) {
 		return nil
 	}
@@ -149,13 +149,22 @@ func geminiModelUnavailableStreamFailure(c *gin.Context, body []byte, usage *Cla
 			status = value
 		}
 	}
-	if !IsUpstreamModelUnavailableError(&Account{Platform: PlatformGemini}, status, body) {
+	if !gjson.GetBytes(body, "error").IsObject() {
 		return nil
 	}
-	// Error frames can contain the final usage as well. That evidence must
-	// block replay even when there has not been a previous content frame.
 	mergeObservedGeminiModelUsage(usage, extractGeminiUsage(body))
 	semanticOutputObserved = semanticOutputObserved || geminiModelFrameHasParts(body)
+	if !IsUpstreamModelUnavailableError(&Account{Platform: PlatformGemini}, status, body) {
+		if upstreamServerFailure(status) && !usage.hasObservedTokens() && !semanticOutputObserved && groupTextReplayEnabled(c) && !c.Writer.Written() {
+			return &UpstreamFailoverError{StatusCode: status, ResponseBody: append([]byte(nil), body...)}
+		}
+		return nil
+	}
+	if textOnly && groupTextReplayEnabled(c) && !usage.hasObservedTokens() {
+		f := NewUpstreamModelUnavailableFailoverError(status, nil, body)
+		f.ReplayAfterModelRejection = true
+		return f
+	}
 	if usage.hasObservedTokens() || semanticOutputObserved || (c != nil && c.Writer.Written()) {
 		return &upstreamStreamReadError{cause: fmt.Errorf("upstream model became unavailable after observed output")}
 	}
@@ -171,6 +180,7 @@ func geminiModelUnavailableStreamFailure(c *gin.Context, body []byte, usage *Cla
 type geminiModelStreamGuard struct {
 	usage                  ClaudeUsage
 	semanticOutputObserved bool
+	nonTextOutput          bool
 	pendingData            []string
 }
 
@@ -206,7 +216,10 @@ func (g *geminiModelStreamGuard) finishEvent(c *gin.Context) (string, bool, erro
 	}
 	mergeObservedGeminiModelUsage(&g.usage, extractGeminiUsage(body))
 	g.semanticOutputObserved = g.semanticOutputObserved || geminiModelFrameHasParts(body)
-	return "data: " + payload, true, geminiModelUnavailableStreamFailure(c, body, &g.usage, g.semanticOutputObserved)
+	if groupTextReplayEnabled(c) && !g.nonTextOutput {
+		g.nonTextOutput = geminiNonTextOutput(body)
+	}
+	return "data: " + payload, true, geminiModelUnavailableStreamFailure(c, body, &g.usage, g.semanticOutputObserved, !g.nonTextOutput)
 }
 
 func geminiModelFrameHasParts(body []byte) bool {

@@ -821,6 +821,9 @@ type UpstreamFailoverError struct {
 	ClientStatusCode         int
 	ClientMessage            string
 	StreamFailedFrame        *OpenAIStreamFailedFrame // 触发本次 failover 的流内 failed/error 帧；耗尽时用于错误透传规则匹配
+
+	ReplayAfterModelRejection bool // Explicit model refusal on a movable text stream; unlike first-output retries, partial text may already be visible.
+
 	// ConnectionResetBeforeOutput marks a connection reset/EOF observed after the
 	// upstream connection was established and before any byte reached the client.
 	// The request body is replayable, so it may be retried once on the same

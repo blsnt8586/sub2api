@@ -433,7 +433,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 				continue
 			}
 
-			// 透传模式默认保持原样代理；容量错误以及 API-key 上游的瞬时
+			// 透传模式默认保持原样代理；容量错误以及上游的瞬时
 			// 5xx 应先触发多账号 failover，且此时尚未写入下游响应。
 			// probeBody 已在上方任务探测时读取过一次，直接复用避免重复读取。
 			if shouldFailoverOpenAIPassthroughResponse(account, resp.StatusCode, probeBody) {
@@ -810,16 +810,9 @@ func shouldFailoverOpenAIPassthroughResponse(account *Account, statusCode int, r
 	case http.StatusTooManyRequests, 529:
 		return true
 	}
-	if account == nil || account.Type != AccountTypeAPIKey {
-		return false
-	}
 	switch statusCode {
-	case http.StatusInternalServerError,
-		http.StatusBadGateway,
-		http.StatusServiceUnavailable,
-		http.StatusGatewayTimeout,
-		520, 521, 522, 523, 524:
-		return true
+	case http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout, 520, 521, 522, 523, 524:
+		return account != nil
 	default:
 		return false
 	}
@@ -1602,7 +1595,7 @@ func logOpenAICapacityFailoverSuppressed(
 // Log the output gate for retryable terminal errors without logging model text
 // or request payloads. Otherwise a bare SSE error can exit as a generic forward
 // failure with no evidence of why replay was blocked.
-func logOpenAIStreamReplayBlocked(ctx context.Context, c *gin.Context, account *Account, path, upstreamRequestID, eventType string, payload []byte, message string, localOutputStarted, semanticOutputSeen bool) {
+func logOpenAIStreamReplayBlocked(ctx context.Context, c *gin.Context, account *Account, path, upstreamRequestID, eventType string, payload []byte, message string, localOutputStarted, semanticOutputSeen bool, firstTokenMs *int, startTime time.Time) {
 	retryable := openAIStreamFailedEventShouldFailover(payload, message)
 	if eventType == "error" {
 		retryable = openAIStreamErrorEventShouldFailover(payload, message)
@@ -1617,6 +1610,8 @@ func logOpenAIStreamReplayBlocked(ctx context.Context, c *gin.Context, account *
 		zap.Int("written_bytes", c.Writer.Size()),
 		zap.Int("adjusted_written_bytes", OpenAICompactKeepaliveAdjustedWrittenSize(c)),
 		zap.Int("queue_heartbeat_bytes", GatewayStreamHeartbeatBytes(c)),
+		zap.Intp("visible_ttft_ms", firstTokenMs),
+		zap.Int64("attempt_elapsed_ms", time.Since(startTime).Milliseconds()),
 		zap.Bool("local_output_started", localOutputStarted),
 		zap.Bool("semantic_output_seen", semanticOutputSeen),
 	}
@@ -2402,6 +2397,8 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 	sawResponseFailed := false
 	terminalEventType := ""
 	semanticOutputSeen := false
+	allowModelReplay := groupTextReplayEnabled(c)
+	heldFailureHeader := ""
 	capacityFailoverSuppressedLogged := false
 	failedMessage := ""
 	var failedPayload []byte
@@ -2538,6 +2535,12 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 			pendingSSEEventType = eventType
 			eventType = strings.TrimSpace(eventType)
 			suppressCurrentEvent = codexFailureTerminal && (eventType == "error" || (sawBareError && !sawResponseFailed && eventType != "response.failed"))
+			// Never leave an orphan event: response.failed header on the client
+			// stream if its data triggers a restart on another account.
+			if allowModelReplay && eventType == "response.failed" && clientOutputStarted {
+				heldFailureHeader = line
+				continue
+			}
 		}
 		lineStartsClientOutput := false
 		forceFlushFailedEvent := false
@@ -2577,6 +2580,9 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 				}
 			}
 			eventType := effectiveOpenAISSEEventType(dataBytes, rawEventType)
+			if allowModelReplay && eventType != "error" && eventType != "response.failed" {
+				allowModelReplay = openAITextReplayEvent(eventType, dataBytes)
+			}
 			createdAtTracker.Observe(dataBytes, eventType)
 			if codexFailureTerminal && sawBareError && !sawResponseFailed && eventType != "response.failed" {
 				suppressCurrentEvent = true
@@ -2620,13 +2626,18 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 					})
 				}
 				outputStarted := openAIStreamClientOutputStarted(c, clientOutputStarted) || (UsesProviderAccountFailover(ctx, account) && (openAIUsageHasTokens(usage) || imageCounter.Count() > 0))
+				if outputStarted && allowModelReplay && !cyberHit && !clientDisconnected && !failureDelivered && ctx.Err() == nil && !openAIUsageHasTokens(usage) && imageCounter.Count() == 0 {
+					if failure := s.textModelRejectionRetry(c, account, true, upstreamRequestID, dataBytes, failedMessage, mappedModel, resp.Header); failure != nil {
+						return resultWithUsage(), failure
+					}
+				}
 				if !outputStarted && !cyberHit {
 					if compactErr := newOpenAICompactFallbackSignal(c, dataBytes, failedMessage); compactErr != nil {
 						return resultWithUsage(), compactErr
 					}
 				}
 				if outputStarted && !cyberHit {
-					logOpenAIStreamReplayBlocked(ctx, c, account, "passthrough_sse", upstreamRequestID, eventType, dataBytes, failedMessage, clientOutputStarted, semanticOutputSeen)
+					logOpenAIStreamReplayBlocked(ctx, c, account, "passthrough_sse", upstreamRequestID, eventType, dataBytes, failedMessage, clientOutputStarted, semanticOutputSeen, firstTokenMs, startTime)
 					if codexFailureTerminal && eventType == "error" {
 						// Wait for the authoritative response.failed before mutating
 						// account health; EOF synthesis applies the pending effect.
@@ -2730,6 +2741,11 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 				responseFailedPending = false
 				continue
 			}
+		}
+
+		if heldFailureHeader != "" {
+			line = heldFailureHeader + "\n" + line
+			heldFailureHeader = ""
 		}
 
 		if !clientDisconnected && !failureDelivered && !suppressCurrentEvent {

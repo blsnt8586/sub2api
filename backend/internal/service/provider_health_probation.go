@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -35,6 +36,97 @@ func readProviderHealthProbation(ctx context.Context, q interface {
 		err = json.Unmarshal(raw, &state)
 	}
 	return state, err
+}
+
+// ResetAccountHealthForManualRecovery clears provider-owned recovery state after an
+// administrator explicitly recovers an account. Manual recovery starts a new
+// normal observation generation and must not leave the account in probation.
+func (s *ProviderRequestHealthService) ResetAccountHealthForManualRecovery(ctx context.Context, accountID int64) error {
+	if s == nil || s.db == nil || accountID <= 0 {
+		return nil
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var providerID sql.NullInt64
+	var probationToken string
+	if err = tx.QueryRowContext(ctx, `SELECT provider_id,COALESCE(extra->'sub2api_health_probation'->>'token','') FROM accounts WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, accountID).Scan(&providerID, &probationToken); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return err
+	}
+	if !providerID.Valid {
+		return nil
+	}
+
+	var quarantineToken string
+	if err = tx.QueryRowContext(ctx, `SELECT quarantine_token FROM provider_account_hybrid_health WHERE account_id=$1 AND provider_id=$2 FOR UPDATE`, accountID, providerID.Int64).Scan(&quarantineToken); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	ownedBlock := ""
+	if quarantineToken != "" {
+		ownedBlock = "hybrid health: " + quarantineToken
+	}
+
+	_, err = tx.ExecContext(ctx, `
+WITH changed AS (
+ UPDATE accounts
+ SET extra=COALESCE(extra,'{}'::jsonb)-'sub2api_health_probation',
+     temp_unschedulable_until=CASE WHEN $2<>'' AND temp_unschedulable_reason=$2 THEN NULL ELSE temp_unschedulable_until END,
+     temp_unschedulable_reason=CASE WHEN $2<>'' AND temp_unschedulable_reason=$2 THEN '' ELSE temp_unschedulable_reason END,
+     schedulable=CASE WHEN status='active' AND $2<>'' AND temp_unschedulable_reason=$2 THEN TRUE ELSE schedulable END,
+     updated_at=NOW()
+ WHERE id=$1
+ RETURNING id
+)
+INSERT INTO scheduler_outbox(event_type,account_id)
+SELECT $3,id FROM changed`, accountID, ownedBlock, SchedulerOutboxEventAccountChanged)
+	if err != nil {
+		return err
+	}
+
+	_, err = tx.ExecContext(ctx, `
+UPDATE provider_account_hybrid_health
+SET phase='observing',
+    observe_since=NOW(),
+    quarantine_token='',
+    admin_generation='',
+    reason='',
+    recovery_successes=0,
+    last_probe_at=NULL,
+    last_probe_status='',
+    last_probe_latency_ms=NULL,
+    next_probe_at=NULL,
+    probe_failures=0,
+    probe_failure_class='',
+    revision=revision+1,
+    updated_at=NOW()
+WHERE account_id=$1 AND provider_id=$2`, accountID, providerID.Int64)
+	if err != nil {
+		return err
+	}
+
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+
+	if c, ok := s.cache.(providerHealthProbationCache); ok && probationToken != "" {
+		if err = c.ClearProviderHealthProbation(ctx, accountID, probationToken); err != nil {
+			return err
+		}
+	}
+	if s.policies != nil {
+		s.policies.Delete(fmt.Sprint(accountID))
+		// The cache-protection admission list is shared across accounts and can
+		// otherwise retain this account until the short policy-cache TTL expires.
+		s.policies.Delete("cache-probation-accounts")
+	}
+	return nil
 }
 
 func (s *Sub2APIProviderProbeService) healthProbationCache() providerHealthProbationCache {

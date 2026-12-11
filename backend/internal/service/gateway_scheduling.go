@@ -526,6 +526,7 @@ func (s *GatewayService) selectResolvedAccountWithLoad(ctx context.Context, grou
 					}
 				})
 				shuffleWithinSortGroups(routingAvailable)
+				s.rateLimitService.sortProviderRetryCandidates(ctx, routingAvailable)
 
 				// 4. 尝试获取槽位
 				for _, item := range routingAvailable {
@@ -794,6 +795,8 @@ func (s *GatewayService) selectResolvedAccountWithLoad(ctx context.Context, grou
 			}
 		}
 
+		retryScores := s.rateLimitService.providerRetryScores(ctx, available)
+
 		// 分层过滤选择：优先级 →（可选）最早重置 → 负载率 → LRU
 		for len(available) > 0 {
 			// 1. 取优先级最小的集合
@@ -802,6 +805,8 @@ func (s *GatewayService) selectResolvedAccountWithLoad(ctx context.Context, grou
 			if cfg.PreferSoonestReset {
 				candidates = filterBySoonestReset(candidates)
 			}
+			// Prefer recent quality within the eligible priority/reset tier on a hard-timeout retry.
+			candidates = bestProviderRetryTier(candidates, retryScores)
 			// 3. 取负载率最低的集合
 			candidates = filterByMinLoadRate(candidates)
 			// 4. LRU 选择最久未用的账号

@@ -39,20 +39,20 @@ func TestProviderFirstOutputSoftAndHardLimitsAreIndependent(t *testing.T) {
 	for _, soft := range []int{30000, 45000, 90000} {
 		t.Run(strconv.Itoa(soft), func(t *testing.T) {
 			// Persisted policies omit the newly added limit. Loading starts from
-			// defaults, preserving their soft threshold and enabling a 60s cap.
+			// defaults, preserving their soft threshold and enabling a 45s cap.
 			policy := DefaultProviderAccountHealthPolicy()
 			require.NoError(t, json.Unmarshal([]byte(fmt.Sprintf(`{"timeout_ms":%d}`, soft)), &policy))
 			require.NoError(t, policy.Validate())
 			require.Equal(t, soft, policy.TimeoutMS)
-			require.Equal(t, 60000, policy.FirstOutputTimeoutMS)
+			require.Equal(t, 45000, policy.FirstOutputTimeoutMS)
 			rate := firstOutputTestHealth(account, time.Minute)
 			rate.providerHealth.policies.SetDefault("1", providerRuntimePolicy{Policy: policy})
-			require.Equal(t, time.Minute, rate.providerFirstOutputTimeout(context.Background(), account))
+			require.Equal(t, 45*time.Second, rate.providerFirstOutputTimeout(context.Background(), account))
 		})
 	}
 	policy := DefaultProviderAccountHealthPolicy()
 	require.Equal(t, 30000, policy.TimeoutMS)
-	require.Equal(t, 60000, policy.FirstOutputTimeoutMS)
+	require.Equal(t, 45000, policy.FirstOutputTimeoutMS)
 }
 
 type firstOutputTestUpstream struct {
@@ -81,7 +81,7 @@ func TestProviderFirstOutputDeadlineInterruptsHeadersAndPreamble(t *testing.T) {
 				provider := int64(3)
 				account := &Account{ID: 1, ProviderID: &provider, Platform: PlatformOpenAI}
 				rate := firstOutputTestHealth(account, 60*time.Millisecond)
-				clientCtx, clientCancel := context.WithCancel(context.Background())
+				clientCtx, clientCancel := context.WithCancel(WithProviderRequestHealth(context.Background()))
 				defer clientCancel()
 				c, _ := gin.CreateTestContext(httptest.NewRecorder())
 				c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil).WithContext(clientCtx)
@@ -142,6 +142,7 @@ func TestProviderFirstOutputDeadlineInterruptsHeadersAndPreamble(t *testing.T) {
 				require.ErrorAs(t, err, &failover)
 				require.Equal(t, http.StatusGatewayTimeout, failover.StatusCode)
 				require.False(t, failover.RetryableOnSameAccount)
+				require.True(t, providerFirstOutputRetry(clientCtx))
 				require.True(t, isProviderTimeoutError(err))
 				require.Less(t, time.Since(started), time.Second)
 				require.NoError(t, clientCtx.Err(), "the client context must survive account timeout")
@@ -249,6 +250,7 @@ func TestProviderFirstOutputProtocolBoundaries(t *testing.T) {
 	for _, raw := range []string{
 		"event: response.output_text.delta\r\ndata: {\"delta\":\r\ndata: \"hello\"}\r\n\r\n",
 		"data: {\"type\":\"error\",\"error\":{\"message\":\"failed\"}}\n\n",
+		"data: {\"type\":\"response.failed\",\"response\":{\"status\":\"failed\"}}\n\n",
 		"data: [DONE]\n\n",
 		"data: {\"unknown_provider_work\":true}\n\n",
 	} {
@@ -335,7 +337,7 @@ func TestProviderFirstOutputJSONHeadersDoNotSatisfyDeadline(t *testing.T) {
 }
 
 func TestProviderFirstOutputLargeConversationUsesExistingBody(t *testing.T) {
-	body := `{"input":"` + strings.Repeat("x", 17<<20) + `","stream":true}`
+	body := `{"input":[{"content":[{"type":"input_image","image_url":"data:image/png;base64,` + strings.Repeat("A", 17<<20) + `"}]}],"stream":true}`
 	for _, reader := range []io.Reader{strings.NewReader(body), bytes.NewReader([]byte(body))} {
 		req, _ := http.NewRequest(http.MethodPost, "https://relay.test/v1/responses", reader)
 		require.True(t, providerFirstOutputStreamRequest(req), "large conversations still receive the account deadline")

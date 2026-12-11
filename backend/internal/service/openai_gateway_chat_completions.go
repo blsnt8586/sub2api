@@ -953,6 +953,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 		return out
 	}
 
+	textReplay := groupTextReplayEnabled(c)
 	processDataLine := func(payload string) bool {
 		payload = string(restoreCodexToolNamesFromContext(c, []byte(payload)))
 		if firstChunk {
@@ -972,6 +973,9 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 				zap.String("request_id", requestID),
 			)
 			return false
+		}
+		if textReplay && event.Type != "response.failed" && event.Type != "error" {
+			textReplay = openAITextReplayEvent(event.Type, []byte(payload))
 		}
 		observer.ObserveOpenAI([]byte(payload), event.Type)
 		refusalDetector.ObservePayload([]byte(payload))
@@ -1024,6 +1028,12 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			shouldFailover := openAIStreamFailedEventShouldFailover(payloadBytes, message)
 			if strings.TrimSpace(event.Type) == "error" {
 				shouldFailover = openAIStreamErrorEventShouldFailover(payloadBytes, message)
+			}
+			if clientOutputStarted && textReplay && !clientDisconnected && groupTextReplayEnabled(c) && !openAIUsageHasTokens(&usage) && searchCount == 0 {
+				if f := s.textModelRejectionRetry(c, account, false, requestID, payloadBytes, message, upstreamModel, resp.Header); f != nil {
+					streamFailoverErr = f
+					return true
+				}
 			}
 			if !clientOutputStarted && shouldFailover {
 				streamFailoverErr = s.newOpenAIStreamFailoverErrorWithModel(c, account, false, requestID, payloadBytes, message, upstreamModel, resp.Header)

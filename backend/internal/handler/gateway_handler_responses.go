@@ -101,6 +101,9 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	}
 	reqLog = reqLog.With(zap.String("model", reqModel), zap.Bool("stream", reqStream))
 
+	if reqStream && !isOpenAIRemoteCompactionV2Request(body) && service.MovableResponsesText(c, body) && !service.IsExplicitImageGenerationIntentValidated("/v1/responses", reqModel, body) {
+		service.EnableGroupTextReplay(c)
+	}
 	setOpsRequestContext(c, reqModel, reqStream)
 	setOpsEndpointContext(c, "", int16(service.RequestTypeFromLegacy(reqStream, false)))
 	c.Request = c.Request.WithContext(service.WithProviderRequestHealth(c.Request.Context()))
@@ -611,7 +614,10 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 			var failoverErr *service.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
 				// Can't failover if streaming content already sent
-				if c.Writer.Size() != writerSizeBeforeForward && !failoverErr.SafeToFailoverAfterWrite {
+				if failoverErr.AllowsModelReplayAfterWrite() && c.Writer.Written() {
+					streamStarted = true
+				}
+				if c.Writer.Size() != writerSizeBeforeForward && !failoverErr.SafeToFailoverAfterWrite && !failoverErr.AllowsModelReplayAfterWrite() {
 					h.handleResponsesFailoverExhausted(c, failoverErr, true)
 					return
 				}
