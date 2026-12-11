@@ -43,9 +43,9 @@ func TestOpenAITextModelRejectionAfterWrite(t *testing.T) {
 					var stream strings.Builder
 					for _, f := range frames {
 						if strings.HasPrefix(f, `{"type":"response.failed"`) {
-							stream.WriteString("event: response.failed\n")
+							_, _ = stream.WriteString("event: response.failed\n")
 						}
-						stream.WriteString("data: " + f + "\n\n")
+						_, _ = stream.WriteString("data: " + f + "\n\n")
 					}
 					resp := &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(stream.String()))}
 					if path == "passthrough" {

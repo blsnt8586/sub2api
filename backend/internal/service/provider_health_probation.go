@@ -50,7 +50,7 @@ func (s *ProviderRequestHealthService) ResetAccountHealthForManualRecovery(ctx c
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	var providerID sql.NullInt64
 	var probationToken string

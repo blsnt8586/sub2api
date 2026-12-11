@@ -44,7 +44,7 @@ func (s *ProviderRequestHealthService) recordRetryQuality(a *Account, ttft *int,
 	defer s.qualityMu.Unlock()
 	q := providerRetryQuality{score: value, samples: 1, binding: binding}
 	if prev, ok := s.policies.Get(key); ok {
-		if old := prev.(providerRetryQuality); old.binding == binding {
+		if old, valid := prev.(providerRetryQuality); valid && old.binding == binding {
 			q.score = 0.75*old.score + 0.25*value
 			q.samples = old.samples + 1
 		}
@@ -55,8 +55,8 @@ func (s *ProviderRequestHealthService) recordRetryQuality(a *Account, ttft *int,
 func (s *RateLimitService) retryQuality(a *Account) (float64, bool) {
 	if s != nil && s.providerHealth != nil && s.providerHealth.policies != nil && a != nil && a.ProviderID != nil {
 		if v, ok := s.providerHealth.policies.Get(retryQualityKey(a.ID)); ok {
-			q := v.(providerRetryQuality)
-			if q.samples >= 3 && q.binding == providerHealthAccountBinding(a) {
+			q, valid := v.(providerRetryQuality)
+			if valid && q.samples >= 3 && q.binding == providerHealthAccountBinding(a) {
 				return q.score, true
 			}
 		}
