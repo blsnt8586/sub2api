@@ -120,6 +120,8 @@ func registerRoutes(
 
 	// API v1
 	v1 := r.Group("/api/v1")
+	// 公告媒体公开读取（仅服务安全文件名，不暴露上传目录列表）。
+	v1.GET("/announcement-media/:filename", h.Admin.Announcement.ServeMedia)
 
 	// 面板 API 限流器：认证接口按用户 ID、公开接口按安全客户端 IP，
 	// 防止高频刷管理面接口打爆数据库（阈值可在系统设置中调整）。

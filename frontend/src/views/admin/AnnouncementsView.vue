@@ -55,6 +55,7 @@
               </div>
               <div class="mt-1 flex items-center gap-2 text-xs text-gray-500 dark:text-dark-400">
                 <span>#{{ row.id }}</span>
+                <span>{{ t(`admin.announcements.form.${parseAnnouncementMedia(row.content)?.type ?? 'text'}`) }}</span>
                 <span class="text-gray-300 dark:text-dark-700">·</span>
                 <span>{{ formatDateTime(row.created_at) }}</span>
               </div>
@@ -181,9 +182,70 @@
           <input v-model="form.title" type="text" class="input" required />
         </div>
 
-        <div>
+        <fieldset>
+          <legend class="input-label">{{ t('admin.announcements.form.format') }}</legend>
+          <div class="flex gap-1 rounded-xl bg-gray-100 p-1 dark:bg-dark-900">
+            <button
+              v-for="format in formats" :key="format" type="button"
+              class="flex-1 rounded-lg py-2 text-sm font-medium transition-colors"
+              :aria-pressed="form.format === format"
+              :class="form.format === format ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-700 dark:text-primary-300' : 'text-gray-600 dark:text-gray-400'"
+              @click="form.format = format"
+            >{{ t(`admin.announcements.form.${format}`) }}</button>
+          </div>
+        </fieldset>
+
+        <div v-if="form.format === 'text'">
           <label class="input-label">{{ t('admin.announcements.form.content') }}</label>
           <textarea v-model="form.content" rows="6" class="input" required></textarea>
+        </div>
+        <div v-else>
+          <input
+            ref="mediaFileInput"
+            type="file"
+            class="sr-only"
+            :accept="form.format === 'video' ? 'video/mp4,video/webm,.mp4,.webm' : 'image/png,image/jpeg,image/gif,image/webp'"
+            @change="handleMediaFile"
+          />
+          <div
+            role="button"
+            tabindex="0"
+            :aria-label="t('admin.announcements.form.uploadMedia')"
+            :aria-disabled="mediaUploading"
+            class="group relative flex min-h-36 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed px-5 py-6 text-center transition-all focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2"
+            :class="isDragActive
+              ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
+              : 'border-gray-300 bg-gray-50/80 hover:border-primary-400 hover:bg-primary-50/60 dark:border-dark-600 dark:bg-dark-800/50 dark:hover:border-primary-500 dark:hover:bg-primary-900/10'"
+            @click="openMediaPicker"
+            @keydown.enter.prevent="openMediaPicker"
+            @keydown.space.prevent="openMediaPicker"
+            @dragenter.prevent="isDragActive = true"
+            @dragover.prevent="isDragActive = true"
+            @dragleave.prevent="isDragActive = false"
+            @drop.prevent="handleMediaDrop"
+          >
+            <div class="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-white text-primary-600 shadow-sm ring-1 ring-gray-200/80 transition-transform group-hover:-translate-y-0.5 dark:bg-dark-700 dark:text-primary-300 dark:ring-dark-600">
+              <svg v-if="!mediaUploading" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15.5v3A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5v-3" />
+              </svg>
+              <svg v-else class="h-5 w-5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle class="opacity-25" cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" />
+                <path class="opacity-80" fill="currentColor" d="M12 3a9 9 0 00-9 9h3a6 6 0 016-6V3z" />
+              </svg>
+            </div>
+            <p class="text-sm font-semibold text-gray-800 dark:text-gray-100">
+              {{ mediaUploading ? `${t('admin.announcements.form.uploading')} ${uploadProgress}%` : (isDragActive ? t('admin.announcements.form.dropNow') : t('admin.announcements.form.dropOrClick')) }}
+            </p>
+            <p class="mt-1 max-w-full truncate text-xs text-gray-500 dark:text-gray-400">
+              <template v-if="mediaUploading">{{ selectedMediaName }}</template>
+              <template v-else-if="mediaReady">{{ selectedMediaName }} · {{ t('admin.announcements.form.mediaReady') }} · {{ t('admin.announcements.form.replaceMedia') }}</template>
+              <template v-else>{{ t(`admin.announcements.form.${form.format}Hint`) }}</template>
+            </p>
+            <p class="mt-2 text-[11px] text-gray-400 dark:text-gray-500">{{ t('admin.announcements.form.uploadLimit') }}</p>
+            <div v-if="mediaUploading" class="absolute inset-x-0 bottom-0 h-1 bg-gray-200 dark:bg-dark-700">
+              <div class="h-full bg-primary-500 transition-all duration-200" :style="{ width: `${uploadProgress}%` }"></div>
+            </div>
+          </div>
         </div>
 
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -219,6 +281,9 @@
 
       <template #footer>
         <div class="flex justify-end gap-3">
+          <button type="button" class="btn btn-secondary mr-auto" :disabled="!form.title.trim() || !content.trim()" @click="previewForm">
+            {{ t('admin.announcements.preview') }}
+          </button>
           <button type="button" @click="closeEdit" class="btn btn-secondary">
             {{ t('common.cancel') }}
           </button>
@@ -279,6 +344,7 @@ import Icon from '@/components/icons/Icon.vue'
 import AnnouncementTargetingEditor from '@/components/admin/announcements/AnnouncementTargetingEditor.vue'
 import AnnouncementReadStatusDialog from '@/components/admin/announcements/AnnouncementReadStatusDialog.vue'
 import AnnouncementPopup from '@/components/common/AnnouncementPopup.vue'
+import { announcementContent, parseAnnouncementMedia, type AnnouncementFormat } from '@/utils/announcementMedia'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -426,8 +492,53 @@ const saving = ref(false)
 const editingAnnouncement = ref<Announcement | null>(null)
 
 const isEditing = computed(() => !!editingAnnouncement.value)
+const mediaReady = computed(() => form.format === 'video' ? !!form.video : form.format === 'image' && !!form.image)
+const mediaFileInput = ref<HTMLInputElement | null>(null)
+const isDragActive = ref(false)
+const selectedMediaName = ref('')
+const mediaUploading = ref(false)
+const uploadProgress = ref(0)
 
+async function handleMediaFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) await uploadMediaFile(file)
+}
+
+function openMediaPicker() {
+  if (!mediaUploading.value) mediaFileInput.value?.click()
+}
+
+function handleMediaDrop(event: DragEvent) {
+  isDragActive.value = false
+  if (mediaUploading.value) return
+  const file = event.dataTransfer?.files[0]
+  if (file) void uploadMediaFile(file)
+}
+
+async function uploadMediaFile(file: File) {
+  selectedMediaName.value = file.name
+  mediaUploading.value = true
+  uploadProgress.value = 0
+  try {
+    const uploaded = await adminAPI.announcements.uploadMedia(file, (progress) => { uploadProgress.value = progress })
+    if (form.format === 'video') form.video = uploaded.url
+    else if (form.format === 'image') form.image = uploaded.url
+    selectedMediaName.value = file.name
+  } catch (error: any) {
+    console.error('Announcement media upload failed:', error)
+    window.alert(error?.response?.data?.message || t('admin.announcements.form.uploadFailed'))
+  } finally {
+    mediaUploading.value = false
+  }
+}
+
+const formats = ['text', 'image', 'video'] as const
 const form = reactive({
+  format: 'text' as AnnouncementFormat,
+  image: '',
+  video: '',
   title: '',
   content: '',
   status: 'draft',
@@ -436,6 +547,8 @@ const form = reactive({
   ends_at_str: '',
   targeting: { any_of: [] } as AnnouncementTargeting
 })
+
+const content = computed(() => announcementContent(form.format, form.content, form.format === 'text' ? '' : form[form.format]))
 
 const subscriptionGroups = ref<AdminGroup[]>([])
 
@@ -450,8 +563,12 @@ async function loadSubscriptionGroups() {
 }
 
 function resetForm() {
+  selectedMediaName.value = ''
   form.title = ''
   form.content = ''
+  form.format = 'text'
+  form.video = ''
+  form.image = ''
   form.status = 'draft'
   form.notify_mode = 'silent'
   form.starts_at_str = ''
@@ -460,8 +577,13 @@ function resetForm() {
 }
 
 function fillFormFromAnnouncement(a: Announcement) {
+  selectedMediaName.value = parseAnnouncementMedia(a.content)?.src.split('/').pop() ?? ''
   form.title = a.title
-  form.content = a.content
+  const media = parseAnnouncementMedia(a.content)
+  form.format = media?.type ?? 'text'
+  form.content = media ? '' : a.content
+  form.image = media?.type === 'image' ? media.src : ''
+  form.video = media?.type === 'video' ? media.src : ''
   form.status = a.status
   form.notify_mode = a.notify_mode || 'silent'
 
@@ -495,7 +617,7 @@ function buildCreatePayload() {
 
   return {
     title: form.title,
-    content: form.content,
+    content: content.value,
     status: form.status as any,
     notify_mode: form.notify_mode as any,
     targeting: form.targeting,
@@ -508,7 +630,7 @@ function buildUpdatePayload(original: Announcement) {
   const payload: any = {}
 
   if (form.title !== original.title) payload.title = form.title
-  if (form.content !== original.content) payload.content = form.content
+  if (content.value !== original.content) payload.content = content.value
   if (form.status !== original.status) payload.status = form.status
   if (form.notify_mode !== (original.notify_mode || 'silent')) payload.notify_mode = form.notify_mode
 
@@ -535,6 +657,11 @@ function buildUpdatePayload(original: Announcement) {
 }
 
 async function handleSave() {
+  if (mediaUploading.value) return
+  if (form.format !== 'text' && !content.value) {
+    appStore.showError(t('admin.announcements.form.mediaRequired'))
+    return
+  }
   // Frontend validation for targeting (to avoid ANNOUNCEMENT_INVALID_TARGET)
   const anyOf = form.targeting?.any_of ?? []
   if (anyOf.length > 50) {
@@ -602,7 +729,11 @@ async function confirmDelete() {
 // ===== Read status =====
 const showReadStatusDialog = ref(false)
 const readStatusAnnouncementId = ref<number | null>(null)
-const previewAnnouncement = ref<Announcement | null>(null)
+const previewAnnouncement = ref<Pick<Announcement, 'title' | 'content' | 'created_at'> | null>(null)
+
+function previewForm() {
+  previewAnnouncement.value = { title: form.title, content: content.value, created_at: new Date().toISOString() }
+}
 
 function openPreview(row: Announcement) {
   previewAnnouncement.value = row

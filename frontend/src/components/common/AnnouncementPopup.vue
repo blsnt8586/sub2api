@@ -2,7 +2,20 @@
   <Teleport to="body">
     <Transition name="popup-fade">
       <div
-        v-if="displayedAnnouncement"
+        v-if="displayedAnnouncement && media"
+        class="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto p-3"
+        :class="media.type === 'video' ? 'announcement-cinema bg-[#070b13]' : 'bg-black/80 backdrop-blur-md'"
+      >
+        <AnnouncementMediaViewer
+          :key="displayedAnnouncement.content"
+          :media="media"
+          :title="displayedAnnouncement.title"
+          :confirm="preview ? undefined : acknowledgeMedia"
+          @close="closeMedia"
+        />
+      </div>
+      <div
+        v-else-if="displayedAnnouncement"
         class="fixed inset-0 z-[120] flex items-start justify-center overflow-y-auto bg-gradient-to-br from-black/70 via-black/60 to-black/70 p-4 pt-[8vh] backdrop-blur-md"
       >
         <div
@@ -95,6 +108,8 @@ import DOMPurify from 'dompurify'
 import { useAnnouncementStore } from '@/stores/announcements'
 import { formatRelativeWithDateTime } from '@/utils/format'
 import type { Announcement, UserAnnouncement } from '@/types'
+import AnnouncementMediaViewer from './AnnouncementMediaViewer.vue'
+import { parseAnnouncementMedia } from '@/utils/announcementMedia'
 import '@/styles/announcement-markdown.css'
 
 type PreviewAnnouncement = Pick<Announcement | UserAnnouncement, 'title' | 'content' | 'created_at'>
@@ -116,6 +131,20 @@ const announcementStore = useAnnouncementStore()
 const displayedAnnouncement = computed(() => (
   props.preview ? props.announcement : announcementStore.currentPopup
 ))
+
+const media = computed(() => parseAnnouncementMedia(displayedAnnouncement.value?.content ?? ''))
+
+async function acknowledgeMedia() {
+  const popup = announcementStore.currentPopup
+  if (!popup || !await announcementStore.markAsRead(popup.id)) return false
+  if (announcementStore.currentPopup === popup) closeMedia()
+  return true
+}
+
+function closeMedia() {
+  if (props.preview) emit('close')
+  else void announcementStore.dismissPopup(false)
+}
 
 marked.setOptions({
   breaks: true,

@@ -182,7 +182,20 @@
     <Teleport to="body">
       <Transition name="modal-fade">
         <div
-          v-if="detailModalOpen && selectedAnnouncement"
+          v-if="detailModalOpen && selectedAnnouncement && selectedMedia"
+          class="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto p-3"
+          :class="selectedMedia.type === 'video' ? 'announcement-cinema bg-[#070b13]' : 'bg-black/80 backdrop-blur-md'"
+        >
+          <AnnouncementMediaViewer
+            :key="selectedAnnouncement.id"
+            :title="selectedAnnouncement.title"
+            :media="selectedMedia"
+            :confirm="selectedAnnouncement.read_at ? undefined : acknowledgeMedia"
+            @close="closeDetail"
+          />
+        </div>
+        <div
+          v-else-if="detailModalOpen && selectedAnnouncement"
           class="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto bg-gradient-to-br from-black/70 via-black/60 to-black/70 p-4 pt-[6vh] backdrop-blur-md"
           @click="closeDetail"
         >
@@ -322,6 +335,8 @@ import { useAnnouncementStore } from '@/stores/announcements'
 import { formatRelativeTime, formatRelativeWithDateTime } from '@/utils/format'
 import type { UserAnnouncement } from '@/types'
 import Icon from '@/components/icons/Icon.vue'
+import AnnouncementMediaViewer from './AnnouncementMediaViewer.vue'
+import { parseAnnouncementMedia } from '@/utils/announcementMedia'
 import '@/styles/announcement-markdown.css'
 
 const { t } = useI18n()
@@ -343,6 +358,15 @@ const isModalOpen = ref(false)
 const detailModalOpen = ref(false)
 const selectedAnnouncement = ref<UserAnnouncement | null>(null)
 
+const selectedMedia = computed(() => parseAnnouncementMedia(selectedAnnouncement.value?.content ?? ''))
+
+async function acknowledgeMedia() {
+  const item = selectedAnnouncement.value
+  if (!item || !await announcementStore.markAsRead(item.id)) return false
+  if (selectedAnnouncement.value === item) closeDetail()
+  return true
+}
+
 // Methods
 function renderMarkdown(content: string): string {
   if (!content) return ''
@@ -361,7 +385,7 @@ function closeModal() {
 function openDetail(announcement: UserAnnouncement) {
   selectedAnnouncement.value = announcement
   detailModalOpen.value = true
-  if (!announcement.read_at) {
+  if (!announcement.read_at && !selectedMedia.value) {
     markAsRead(announcement.id)
   }
 }

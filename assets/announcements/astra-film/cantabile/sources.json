@@ -1,0 +1,60 @@
+{
+  "source": "Original generated artwork, Gugugaga gpt-image-2.6, high, PNG",
+  "processing": "prepare_cantabile.py: WebP 97, no crop. Lacquer is an enamel material. Other assets are environment and reflection maps.",
+  "images": {
+    "lacquer.webp": {
+      "request": "1024x1024",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "png_sha256": "d65197523bf5b990e2c3952a042d8db1dc50161654a59c5369fcd9962819d85b",
+      "webp_sha256": "d8c0c254334c2e97686f50518b9a0a002c5690762266c2cdb2f7ea8707460dc0"
+    },
+    "aether.webp": {
+      "request": "1536x1024",
+      "dimensions": [
+        1536,
+        1024
+      ],
+      "png_sha256": "c48081d8e49b2a0a2b77e78026d3d4ee8ed985178308e5a670f669839e91a6d3",
+      "webp_sha256": "c008589b3d1b433b79ea99db1a80e3f348ee60a9b1f059608905ca15fa5b43f6"
+    },
+    "atelier.webp": {
+      "request": "1536x1024",
+      "dimensions": [
+        1536,
+        1024
+      ],
+      "png_sha256": "87ca29ae4dcd1824a4eb8219a008d0ec9342f769d34b8b2c9f4a4b4e713d41bc",
+      "webp_sha256": "b444153ba4009c0327ca66a351fd23bcd788865c99cbf47022b1758c5b0b1392"
+    },
+    "polis.webp": {
+      "request": "1536x1024",
+      "dimensions": [
+        1536,
+        1024
+      ],
+      "png_sha256": "3e010b73b780f5c7eac965d7c2c887429b617416f049681253ed8232729c9d87",
+      "webp_sha256": "677d328017c495c17a8f2491165573dea59678b953ca5a1151b5e916a5b80325"
+    },
+    "tide.webp": {
+      "request": "1536x1024",
+      "dimensions": [
+        1536,
+        1024
+      ],
+      "png_sha256": "da2b292c0e80572654136f81ff259619d58fb3ec4f66730f9473aecc31812657",
+      "webp_sha256": "ddf0c01282a92260d80016c8e6671d7ad8fea4a30dacc866720cf333588680e3"
+    },
+    "orrery.webp": {
+      "request": "1536x1024",
+      "dimensions": [
+        1536,
+        1024
+      ],
+      "png_sha256": "4a4eab3057103368319c051c6c5c96ed2025c26aa6845b51ec9109cfd95f9f02",
+      "webp_sha256": "7d2265ac644c9a27f1c559602d94b25d9a00e6e888144a198b18f4a3b0b82d91"
+    }
+  }
+}

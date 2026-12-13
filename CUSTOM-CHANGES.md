@@ -9,6 +9,12 @@
 
 ---
 
+## 2026-12-13 图片与视频公告
+
+- 管理后台支持点击或拖放上传、预览、发布。`frontend/src/utils/announcementMedia.ts` 在原 `content` 内识别版本化媒体块，已有 Markdown 公告保持原样，无需数据库迁移。弹窗和消息铃铛复用 `AnnouncementMediaViewer.vue`。
+- 管理接口 `POST /api/v1/admin/announcements/media` 单文件上限 150 MiB。读取接口 `GET /api/v1/announcement-media/:filename` 支持 Range，知道地址即可读取，请只上传公开素材。反向代理需允许相应大小的请求体。
+- 迁移时保留服务工作目录下的 `data/public/announcements/`，容器部署需持久化该目录。媒体不随二进制分发。宣传片生成与上传见 [《回声》说明](assets/announcements/astra-film/README.md)。
+
 ## 2026-12-11 托管文本流换号
 
 - 可迁移的文本分组（Responses、Chat Completions、Messages、Gemini 原生生成）即使已经输出文本，若上游明确报模型不可用，仍在当前请求内排除该账号并试分组的其他候选。不中转中间失败帧；已计量、已触发工具或媒体输出、绑定续链不新增重放。已发出的部分文本可能重复。

@@ -87,6 +87,12 @@ export default {
 
   // Announcements Page
   announcements: {
+    acknowledge: '知道了',
+    later: '稍后再看',
+    playMedia: '点击播放',
+    mediaFailed: '媒体加载失败，请稍后重试。',
+    retryMedia: '重新加载',
+    readFailed: '确认失败，请重试。',
     title: '公告',
     description: '查看系统公告',
     unreadOnly: '仅显示未读',

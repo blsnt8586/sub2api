@@ -75,13 +75,13 @@ export const useAnnouncementStore = defineStore('announcements', () => {
     shownPopupIds.add(currentPopup.value.id)
   }
 
-  async function dismissPopup() {
+  async function dismissPopup(markRead = true) {
     if (!currentPopup.value) return
     const id = currentPopup.value.id
     currentPopup.value = null
 
-    // Mark as read (fire-and-forget, UI already updated)
-    markAsRead(id)
+    // Media announcements handle explicit acknowledgement before closing.
+    if (markRead) void markAsRead(id)
 
     // Show next popup after a short delay
     if (popupQueue.value.length > 0) {

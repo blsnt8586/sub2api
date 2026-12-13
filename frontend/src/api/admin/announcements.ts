@@ -46,6 +46,25 @@ export async function update(id: number, request: UpdateAnnouncementRequest): Pr
   return data
 }
 
+export interface AnnouncementMediaUpload {
+  url: string
+  filename: string
+  size: number
+  content_type: string
+}
+
+export async function uploadMedia(file: File, onProgress?: (percent: number) => void): Promise<AnnouncementMediaUpload> {
+  const form = new FormData()
+  form.append('file', file)
+  const { data } = await apiClient.post<AnnouncementMediaUpload>('/admin/announcements/media', form, {
+    timeout: 300000,
+    onUploadProgress: (event) => {
+      if (event.total) onProgress?.(Math.round((event.loaded / event.total) * 100))
+    }
+  })
+  return data
+}
+
 export async function deleteAnnouncement(id: number): Promise<{ message: string }> {
   const { data } = await apiClient.delete<{ message: string }>(`/admin/announcements/${id}`)
   return data
@@ -80,6 +99,7 @@ const announcementsAPI = {
   create,
   update,
   delete: deleteAnnouncement,
+  uploadMedia,
   getReadStatus
 }
 

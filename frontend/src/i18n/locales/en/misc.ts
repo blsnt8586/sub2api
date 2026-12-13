@@ -89,6 +89,12 @@ export default {
 
   // Announcements Page
   announcements: {
+    acknowledge: 'Got it',
+    later: 'Watch later',
+    playMedia: 'Play',
+    mediaFailed: 'Could not load this announcement. Please try again.',
+    retryMedia: 'Retry',
+    readFailed: 'Could not confirm. Please try again.',
     title: 'Announcements',
     description: 'View system announcements',
     unreadOnly: 'Show unread only',
