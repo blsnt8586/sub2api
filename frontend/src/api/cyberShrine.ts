@@ -22,6 +22,7 @@ export interface ShrineStatus {
   weekly_remaining_usd: number
   weekly_reset: string
   weekly_cap_reached: boolean
+  read_only_fortune?: number
   offering: { guardian: Guardian; fortune: number; amount_usd: number } | null
 }
 

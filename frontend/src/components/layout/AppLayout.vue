@@ -19,7 +19,7 @@
         <slot />
       </main>
     </div>
-    <FeedbackLauncher v-if="!isAdmin && !immersive" />
+    <FeedbackLauncher v-if="!isAdmin && !immersive && !hideFeedbackLauncher" />
   </div>
 </template>
 
@@ -34,7 +34,7 @@ import AppSidebar from './AppSidebar.vue'
 import AppHeader from './AppHeader.vue'
 import FeedbackLauncher from '@/components/feedback/FeedbackLauncher.vue'
 
-withDefaults(defineProps<{ immersive?: boolean }>(), { immersive: false })
+defineProps<{ immersive?: boolean; hideFeedbackLauncher?: boolean }>()
 
 const appStore = useAppStore()
 const authStore = useAuthStore()

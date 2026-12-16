@@ -1,0 +1,117 @@
+.gallery {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-width: 0;
+  background: var(--chamber);
+}
+.portrait,
+.art,
+.shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.art {
+  object-fit: cover;
+  object-position: 52% 37%;
+}
+/* Use the same cover crop for light and video, even in the wide mobile layout. */
+.lights {
+  mix-blend-mode: screen;
+  animation: lights-in 500ms ease-out both;
+}
+@keyframes lights-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.gallery[data-guardian='claude'] .art {
+  object-position: 36% 10%;
+}
+.gallery[data-guardian='gemini'] .art {
+  object-position: 48% 6%;
+}
+.gallery[data-guardian='deepseek'] .art {
+  object-position: 45% 29%;
+}
+.shade {
+  background:
+    radial-gradient(ellipse 53% 27% at bottom left, #090f12cb, transparent),
+    linear-gradient(90deg, transparent var(--fade-start, 78%), var(--chamber)),
+    linear-gradient(0deg, #090b0d69, transparent 18%);
+}
+/* The paper swallow, twin stars and whale reach the right edge in flight. */
+.gallery:not([data-guardian='gpt']) {
+  --fade-start: 92%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .portrait {
+    animation: enter-portrait 0.51s cubic-bezier(0.17, 0.72, 0.32, 1) both;
+  }
+  .portrait-name {
+    animation: lights-in 600ms ease-out both;
+  }
+}
+@keyframes enter-portrait {
+  from {
+    transform: scale(1.055);
+    opacity: 0.3;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@media (max-width: 680px) {
+  .gallery[data-guardian='gpt'] .art {
+    object-position: 52% 31%;
+  }
+  .shade {
+    background:
+      radial-gradient(ellipse 50% 30% at bottom left, #080a10bf, transparent),
+      linear-gradient(0deg, var(--chamber), transparent 18%);
+  }
+}
+
+.portrait-name {
+  position: absolute;
+  bottom: clamp(16px, 3vw, 32px);
+  left: clamp(18px, 3vw, 34px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font:
+    600 1.6rem/1.3 Georgia,
+    var(--serif);
+  color: #fff1d0;
+  letter-spacing: 0.22em;
+  text-shadow:
+    0 1px 4px #000,
+    0 2px 14px #000c;
+}
+.portrait-name::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  background: #ffd888;
+  border: 2px solid #624620;
+  outline: 1px solid #ffda95;
+}
+.portrait-name::after {
+  content: '';
+  width: 70px;
+  height: 1px;
+  background: linear-gradient(90deg, #ffe0a0, transparent);
+}
+.portrait-name:lang(en) {
+  letter-spacing: 0.07em;
+}
+@media (max-width: 680px) {
+  .portrait-name {
+    font-size: 1.18rem;
+    bottom: 10px;
+  }
+}

@@ -1,5 +1,5 @@
 <template>
-  <section class="grid min-h-0 overflow-visible rounded-xl border border-gray-200 bg-white shadow-sm dark:border-dark-700 dark:bg-dark-900 lg:h-[calc(100dvh-13.5rem)] lg:min-h-[32rem] lg:max-h-[54rem] lg:grid-cols-[19rem_minmax(0,1fr)] lg:overflow-hidden">
+  <section class="grid min-h-0 overflow-visible rounded-xl border border-gray-200 bg-white shadow-sm dark:border-dark-700 dark:bg-dark-900 lg:min-h-[32rem] lg:grid-cols-[19rem_minmax(0,1fr)] lg:overflow-hidden">
     <aside class="flex min-h-0 min-w-0 flex-col border-b border-gray-200 dark:border-dark-700 lg:overflow-hidden lg:border-b-0 lg:border-r" aria-label="留言历史">
       <header class="flex shrink-0 items-center justify-between gap-3 border-b border-gray-100 px-4 py-4 dark:border-dark-700">
         <div class="min-w-0">
@@ -69,7 +69,7 @@
       </div>
     </aside>
 
-    <section ref="conversationPanel" class="flex h-[36rem] min-h-0 min-w-0 flex-col overflow-hidden p-4 sm:p-6 lg:h-full" aria-label="留言对话">
+    <section ref="conversationPanel" class="flex h-[36rem] min-h-0 min-w-0 flex-col overflow-y-auto p-4 sm:p-6 lg:h-full" aria-label="留言对话">
       <header class="flex min-h-14 shrink-0 items-start justify-between gap-3 border-b border-gray-100 pb-4 dark:border-dark-700">
         <div class="flex min-w-0 items-start gap-3">
           <span class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-700 dark:bg-primary-950/40 dark:text-primary-300">
@@ -264,8 +264,10 @@ import Icon from '@/components/icons/Icon.vue'
 import '@/components/feedback/feedback.css'
 import { createFeedback, listMyFeedback, replyMyFeedback, type FeedbackThread } from '@/api/feedback'
 import { useAppStore } from '@/stores/app'
+import { useFeedbackNotifications } from '@/composables/useFeedbackNotifications'
 
 const app = useAppStore()
+const { markUserMessagesSeen } = useFeedbackNotifications()
 const threads = ref<FeedbackThread[]>([])
 const selectedThreadId = ref<number | null>(null)
 const newThreadMode = ref(false)
@@ -323,6 +325,7 @@ async function load() {
   try {
     const page = await listMyFeedback()
     threads.value = page.items
+    markUserMessagesSeen(page.items)
     hasMore.value = page.has_more
     if (!newThreadMode.value && !page.items.some(thread => thread.id === selectedThreadId.value)) {
       selectedThreadId.value = page.items[0]?.id ?? null

@@ -228,7 +228,7 @@ interface NavItem {
   label: string
   icon: unknown
   iconSvg?: string
-  accent?: 'affiliate' | 'feedback' | 'radar' | 'downloads' | 'arcade'
+  accent?: 'affiliate' | 'radar' | 'downloads' | 'arcade'
   hideInSimpleMode?: boolean
   children?: NavItem[]
   /**
@@ -292,6 +292,7 @@ const siteVersion = computed(() => appStore.siteVersion)
 const settingsLoaded = computed(() => appStore.publicSettingsLoaded)
 
 // SVG Icon Components
+const ShrineIcon = { render: () => h(Icon, { name: 'incense' }) }
 const DashboardIcon = {
   render: () =>
     h(
@@ -781,7 +782,6 @@ function buildSelfNavItems(withDashboard: boolean): NavItem[] {
     { path: '/redeem', label: t('nav.redeem'), icon: GiftIcon, hideInSimpleMode: true },
     { path: '/profile', label: t('nav.profile'), icon: UserIcon },
     { path: '/affiliate', label: t('nav.affiliate'), icon: UsersIcon, accent: 'affiliate', hideInSimpleMode: true, featureFlag: flagAffiliate },
-    { path: '/feedback', label: t('nav.feedback'), icon: TicketIcon, accent: 'feedback' },
     { path: '/codex-radar', label: t('nav.codexRadar'), icon: CodexRadarIcon, accent: 'radar', hideInSimpleMode: true, featureFlag: flagCodexRadar },
     { path: '/tool-downloads', label: t('nav.toolDownloads'), icon: { render: () => h(Icon, { name: 'download' }) }, accent: 'downloads' },
     { path: '/arcade', label: t('nav.arcade'), icon: { render: () => h(Icon, { name: 'gamepad' }) }, accent: 'arcade', hideInSimpleMode: true },
@@ -848,6 +848,7 @@ const adminNavItems = computed((): NavItem[] => {
     { path: '/admin/sub2api-providers', label: t('nav.sub2apiProviders'), icon: ServerIcon },
     { path: '/admin/plugins', label: t('nav.plugins'), icon: PluginIcon, featureFlag: flagPluginManagement },
     { path: '/admin/announcements', label: t('nav.announcements'), icon: BellIcon },
+    { path: '/admin/cyber-shrine', label: t('shrine.records.title'), icon: ShrineIcon },
     { path: '/admin/feedback', label: t('nav.feedbackManagement'), icon: TicketIcon },
     { path: '/admin/proxies', label: t('nav.proxies'), icon: ServerIcon },
     {

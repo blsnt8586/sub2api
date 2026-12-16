@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
-	"math/rand/v2"
 	"time"
 
 	apperrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
@@ -31,7 +30,18 @@ type ShrineStatus struct {
 	WeeklyRemainingUSD float64         `json:"weekly_remaining_usd"`
 	WeeklyReset        time.Time       `json:"weekly_reset"`
 	WeeklyCapReached   bool            `json:"weekly_cap_reached"`
+	ReadOnlyFortune    int             `json:"read_only_fortune,omitempty"`
 	Offering           *ShrineOffering `json:"offering"`
+}
+
+// IDs 0–11 belong to earlier collections and must still resolve on old receipts.
+// Keep in sync with anthology.ts: 8 and 39 are coprime, so all 39 entries
+// appear once per cycle, with a novel or quotation (43–50) every 4–5 days.
+// The UTC day containing the next Beijing midnight (16:00 UTC) is the reward day.
+func (s *ShrineStatus) dailyFortune(userID int64) int {
+	const first, count, stride = 12, 39, 8
+	day := s.NextReset.Unix() / 86400
+	return first + int((day+userID%count)*stride%count)
 }
 
 type CyberShrineService struct {
@@ -97,6 +107,9 @@ func (s *CyberShrineService) Status(ctx context.Context, userID int64) (*ShrineS
 	var receipt ShrineOffering
 	err = s.db.QueryRowContext(ctx, shrineReceiptSQL, userID, status.Day).Scan(&receipt.Guardian, &receipt.Fortune, &receipt.Amount)
 	if errors.Is(err, sql.ErrNoRows) {
+		if status.WeeklyCapReached {
+			status.ReadOnlyFortune = status.dailyFortune(userID)
+		}
 		return status, nil
 	}
 	if err != nil {
@@ -106,10 +119,17 @@ func (s *CyberShrineService) Status(ctx context.Context, userID int64) (*ShrineS
 	return status, nil
 }
 
-func (s *CyberShrineService) Offer(ctx context.Context, userID int64, guardian, day string) (*ShrineStatus, error) {
+func validShrineGuardian(guardian string) bool {
 	switch guardian {
 	case "gpt", "claude", "gemini", "deepseek":
+		return true
 	default:
+		return false
+	}
+}
+
+func (s *CyberShrineService) Offer(ctx context.Context, userID int64, guardian, day string) (*ShrineStatus, error) {
+	if !validShrineGuardian(guardian) {
 		return nil, apperrors.BadRequest("INVALID_GUARDIAN", "Unknown shrine guardian")
 	}
 	policy, err := s.settings.GetCyberShrineRewardPolicy(ctx)
@@ -156,6 +176,7 @@ func (s *CyberShrineService) Offer(ctx context.Context, userID int64, guardian, 
 		return nil, err
 	}
 	if remaining == 0 {
+		status.ReadOnlyFortune = status.dailyFortune(userID)
 		return status, nil // No zero-dollar ledger entry; the next week is unaffected.
 	}
 	minCents, _ := shrineCents(policy.MinUSD)
@@ -169,7 +190,7 @@ func (s *CyberShrineService) Offer(ctx context.Context, userID int64, guardian, 
 	if amountCents < minCents || amountCents > maxCents {
 		return nil, errors.New("shrine reward outside permitted range")
 	}
-	receipt = ShrineOffering{Guardian: guardian, Fortune: rand.IntN(4), Amount: float64(amountCents) / 100}
+	receipt = ShrineOffering{Guardian: guardian, Fortune: status.dailyFortune(userID), Amount: float64(amountCents) / 100}
 	// Send exact decimal cents to PostgreSQL, avoiding float arithmetic in money updates.
 	amount := fmt.Sprintf("%d.%02d", amountCents/100, amountCents%100)
 	_, err = tx.ExecContext(ctx, `INSERT INTO cyber_shrine_offerings (user_id,reward_day,guardian,fortune,amount) VALUES ($1,$2,$3,$4,$5)`, userID, day, guardian, receipt.Fortune, amount)

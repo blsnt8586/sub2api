@@ -714,6 +714,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/cyber-shrine',
+    name: 'AdminCyberShrineRecords',
+    component: () => import('@/views/admin/CyberShrineRecordsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Shrine Records',
+      titleKey: 'shrine.records.title',
+      descriptionKey: 'shrine.records.description'
+    }
+  },
+  {
     path: '/admin/proxies',
     name: 'AdminProxies',
     component: () => import('@/views/admin/ProxiesView.vue'),

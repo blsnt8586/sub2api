@@ -6,6 +6,7 @@ import NavigationProgress from '@/components/common/NavigationProgress.vue'
 import AdminComplianceDialog from '@/components/admin/AdminComplianceDialog.vue'
 import { resolveRouteDocumentTitle } from '@/router/title'
 import AnnouncementPopup from '@/components/common/AnnouncementPopup.vue'
+import ShrineLauncher from '@/components/shrine/ShrineLauncher.vue'
 import { useAppStore, useAuthStore, useSubscriptionStore, useAnnouncementStore, useAdminComplianceStore, useAdminSettingsStore } from '@/stores'
 import { getSetupStatus } from '@/api/setup'
 import { updateFavicon } from '@/utils/branding'
@@ -165,6 +166,11 @@ onMounted(async () => {
   <NavigationProgress />
   <RouterView />
   <Toast />
+  <ShrineLauncher
+    v-if="authStore.isAuthenticated && authStore.user"
+    :key="authStore.user.id"
+    :user-id="authStore.user.id"
+  />
   <AnnouncementPopup />
   <AdminComplianceDialog />
 </template>

@@ -6,10 +6,14 @@ import type { FeedbackThread, FeedbackThreadPage } from '@/api/feedback'
 const listMyFeedback = vi.hoisted(() => vi.fn())
 const createFeedback = vi.hoisted(() => vi.fn())
 const replyMyFeedback = vi.hoisted(() => vi.fn())
+const markUserMessagesSeen = vi.hoisted(() => vi.fn())
 const showError = vi.hoisted(() => vi.fn())
 const showSuccess = vi.hoisted(() => vi.fn())
 
 vi.mock('@/api/feedback', () => ({ listMyFeedback, createFeedback, replyMyFeedback }))
+vi.mock('@/composables/useFeedbackNotifications', () => ({
+  useFeedbackNotifications: () => ({ markUserMessagesSeen }),
+}))
 vi.mock('@/stores/app', () => ({
   useAppStore: () => ({ showError, showSuccess }),
 }))
@@ -55,12 +59,22 @@ describe('FeedbackBoard', () => {
     listMyFeedback.mockReset().mockResolvedValue(page([]))
     createFeedback.mockReset()
     replyMyFeedback.mockReset()
+    markUserMessagesSeen.mockReset()
     showError.mockReset()
     showSuccess.mockReset()
   })
 
   afterEach(() => {
     wrappers.splice(0).forEach(wrapper => wrapper.unmount())
+  })
+
+  it('marks replies seen using the page that was successfully loaded', async () => {
+    const items = [makeThread(1, '留言')]
+    listMyFeedback.mockResolvedValue(page(items))
+    mountBoard()
+    await flushPromises()
+    expect(markUserMessagesSeen).toHaveBeenCalledWith(items)
+    expect(listMyFeedback).toHaveBeenCalledTimes(1)
   })
 
   it('opens the emoji picker as an absolutely positioned popover and inserts at the caret', async () => {

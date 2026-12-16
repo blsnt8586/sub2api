@@ -40,6 +40,18 @@ describe('API Client', () => {
       )
     })
 
+    it('公告上传经过请求转换后仍包含原始文件', async () => {
+      const { uploadMedia } = await import('@/api/admin/announcements')
+      const file = new File(['video'], 'clip.mp4', { type: 'video/mp4' })
+      const adapter = vi.fn().mockResolvedValue({ status: 200, data: { code: 0, data: {} } })
+      apiClient.defaults.adapter = adapter
+      await uploadMedia(file)
+      const config = adapter.mock.calls[0][0]
+      expect(config.data).toBeInstanceOf(FormData)
+      expect(config.data.get('file')).toBe(file)
+      expect(config.headers.getContentType()).toBe('multipart/form-data')
+    })
+
     it('自动附加 Authorization 头', async () => {
       localStorage.setItem('auth_token', 'my-jwt-token')
 

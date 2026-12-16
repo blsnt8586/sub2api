@@ -59,6 +59,9 @@ func RegisterAdminRoutes(
 
 		// 公告管理
 		registerAnnouncementRoutes(admin, h)
+		if h.CyberShrine != nil {
+			admin.GET("/cyber-shrine/offerings", h.CyberShrine.AdminListOfferings)
+		}
 		admin.GET("/feedback", h.RadarFeedback.AdminList)
 		admin.GET("/feedback/users", h.RadarFeedback.AdminUsers)
 		admin.GET("/feedback/users/:user_id/threads", h.RadarFeedback.AdminUserThreads)

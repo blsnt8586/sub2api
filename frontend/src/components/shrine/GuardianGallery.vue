@@ -1,100 +1,90 @@
 <template>
-  <div class="gallery">
-    <img class="art" :src="poster" :alt="t(`shrine.${guardian}.name`)" />
-    <video
-      v-if="!reduced && visibility === 'visible' && failed !== guardian"
-      :key="guardian"
-      autoplay
-      class="art"
-      :src="loops[guardian]"
-      :poster="poster"
-      aria-hidden="true"
-      muted
-      loop
-      playsinline
-      disablepictureinpicture
-      @error="failed = guardian"
-    />
-    <div class="shade" aria-hidden="true" />
-    <div v-if="lit && !reduced" :key="reveal" class="embers" aria-hidden="true">
-      <i v-for="n in 7" :key="n" :style="{ '--i': n }" />
+  <div class="gallery" :data-guardian="guardian">
+    <div :key="guardian" class="portrait">
+      <img class="art" :src="film.poster" alt="" />
+      <video
+        v-if="showPortraitVideo"
+        ref="portrait"
+        class="art"
+        :src="film.src"
+        :poster="film.poster"
+        aria-hidden="true"
+        autoplay
+        muted
+        loop
+        playsinline
+        disablepictureinpicture
+        @error="onPortraitError"
+      />
+      <canvas v-if="showPortraitVideo && !playing" ref="lights" class="art lights" aria-hidden="true" />
     </div>
+    <div class="shade" aria-hidden="true" />
+    <h2 v-show="!playing" class="portrait-name">{{ t(`shrine.${guardian}.name`) }}</h2>
+    <IncenseCeremony
+      v-if="playing && motion"
+      :key="guardian"
+      :guardian="guardian"
+      @settled="emit('settled')"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useDocumentVisibility, useMediaQuery } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import type { Guardian } from '@/api/cyberShrine'
-import gpt from '@/assets/cyber-shrine/gpt-loop.mp4'
-import claude from '@/assets/cyber-shrine/claude-loop.mp4'
-import gemini from '@/assets/cyber-shrine/gemini-loop.mp4'
-import deepseek from '@/assets/cyber-shrine/deepseek-loop.mp4'
+import gpt from '@/assets/cyber-shrine/gpt-wangshu-loop.mp4'
+import gptPoster from '@/assets/cyber-shrine/gpt-wangshu-poster.webp'
+import claude from '@/assets/cyber-shrine/claude-yingtang-loop.mp4'
+import claudePoster from '@/assets/cyber-shrine/claude-yingtang-poster.webp'
+import gemini from '@/assets/cyber-shrine/gemini-xinglan-loop.mp4'
+import geminiPoster from '@/assets/cyber-shrine/gemini-xinglan-poster.webp'
+import deepseek from '@/assets/cyber-shrine/deepseek-tinglan-loop.mp4'
+import deepseekPoster from '@/assets/cyber-shrine/deepseek-tinglan-poster.webp'
+import IncenseCeremony from './IncenseCeremony.vue'
+import { illuminatePortrait } from './portraitLights'
 
-defineProps<{ guardian: Guardian; poster: string; lit: boolean; reveal: number }>()
+const props = defineProps<{ guardian: Guardian; playing: boolean }>()
+const emit = defineEmits<{ settled: [] }>()
 const { t } = useI18n()
-const loops = { gpt, claude, gemini, deepseek }
-const failed = ref<Guardian>()
+const films = {
+  gpt: { src: gpt, poster: gptPoster },
+  claude: { src: claude, poster: claudePoster },
+  gemini: { src: gemini, poster: geminiPoster },
+  deepseek: { src: deepseek, poster: deepseekPoster },
+}
+const film = computed(() => films[props.guardian])
+const failed = reactive<Partial<Record<Guardian, boolean>>>({})
 const visibility = useDocumentVisibility()
 const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
+const motion = computed(() => !reduced.value && visibility.value === 'visible')
+const showPortraitVideo = computed(() => motion.value && !failed[props.guardian])
+
+const portrait = ref<HTMLVideoElement>()
+const lights = ref<HTMLCanvasElement>()
+
+function onPortraitError(event: Event) {
+  if (event.currentTarget === portrait.value) failed[props.guardian] = true
+}
+
+watch(
+  [portrait, lights],
+  ([video, canvas], _, onCleanup) => {
+    if (!video || !canvas) return
+    const dispose = illuminatePortrait(props.guardian, video, canvas)
+    if (dispose) onCleanup(dispose)
+  },
+  { flush: 'post' },
+)
+
+watch(
+  [() => props.playing, motion],
+  ([playing, enabled]) => {
+    if (playing && !enabled) emit('settled')
+  },
+  { immediate: true },
+)
 </script>
 
-<style scoped>
-.gallery {
-  position: relative;
-  isolation: isolate;
-  background: #162321;
-  overflow: hidden;
-  min-width: 0;
-  min-height: 0;
-}
-.art,
-.shade,
-.embers {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.art {
-  object-fit: cover;
-  object-position: 52% 38%;
-}
-.shade {
-  pointer-events: none;
-  background:
-    linear-gradient(90deg, transparent 75%, #152120),
-    linear-gradient(0deg, #11202036, transparent 22%);
-}
-.embers {
-  pointer-events: none;
-}
-.embers i {
-  position: absolute;
-  bottom: 0;
-  left: calc(6% + var(--i) * 10%);
-  width: 3px;
-  height: 4px;
-  border-radius: 50%;
-  opacity: 0;
-  background: #ffe1a6;
-  box-shadow: 0 0 9px #efb577;
-  animation: drift 3.6s ease-out 2;
-  animation-delay: calc(var(--i) * -0.37s);
-}
-@keyframes drift {
-  22% {
-    opacity: 0.9;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-18px, -125px);
-  }
-}
-@media (max-width: 640px) {
-  .shade {
-    background: linear-gradient(0deg, #152120, transparent 17%);
-  }
-}
-</style>
+<style scoped src="./gallery.css"></style>

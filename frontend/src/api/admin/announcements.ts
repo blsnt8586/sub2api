@@ -57,6 +57,8 @@ export async function uploadMedia(file: File, onProgress?: (percent: number) => 
   const form = new FormData()
   form.append('file', file)
   const { data } = await apiClient.post<AnnouncementMediaUpload>('/admin/announcements/media', form, {
+    // Override the client's JSON default so Axios preserves the file and the browser adds the boundary.
+    headers: { 'Content-Type': 'multipart/form-data' },
     timeout: 300000,
     onUploadProgress: (event) => {
       if (event.total) onProgress?.(Math.round((event.loaded / event.total) * 100))

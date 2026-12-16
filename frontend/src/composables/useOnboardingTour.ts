@@ -1,4 +1,5 @@
-import { onMounted, onUnmounted, nextTick } from 'vue'
+import { onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { useAppStore } from '@/stores/app'
 import { driver, type Driver, type DriveStep } from 'driver.js'
 import 'driver.js/dist/driver.css'
 import { useAuthStore as useUserStore } from '@/stores/auth'
@@ -14,6 +15,7 @@ export interface OnboardingOptions {
 export function useOnboardingTour(options: OnboardingOptions) {
   const { t } = useI18n()
   const userStore = useUserStore()
+  const app = useAppStore()
   const onboardingStore = useOnboardingStore()
   const storageVersion = 'v4_interactive' // Bump version for new tour type
 
@@ -54,7 +56,7 @@ export function useOnboardingTour(options: OnboardingOptions) {
     originalTabIndex?: string | null
     eventTypes?: string[] // Track which event types were added
   } | null = null
-  let autoStartTimer: ReturnType<typeof setTimeout> | null = null
+  let unmounted = false
   let globalKeyboardHandler: ((e: KeyboardEvent) => void) | null = null
 
   const getStorageKey = () => {
@@ -106,6 +108,8 @@ export function useOnboardingTour(options: OnboardingOptions) {
       await ensureElement(currentStep.element, TIMING.ELEMENT_TIMEOUT_MS)
     }
 
+    // The shrine may have opened while the target element was mounting.
+    if (unmounted || app.shrineOpen) return
     if (driverInstance) {
       driverInstance.destroy()
     }
@@ -543,16 +547,20 @@ export function useOnboardingTour(options: OnboardingOptions) {
     }
 
     if (!options.autoStart || hasSeen()) return
-    autoStartTimer = setTimeout(() => {
-      void startTour()
-    }, TIMING.AUTO_START_DELAY_MS)
+    // Driver disables pointer events outside its target, including native dialogs.
+    // Wait for the first visit to the shrine to finish before starting the tour.
+    const stopWaiting = watch(() => app.shrineOpen, (open, _, onCleanup) => {
+      if (open) return
+      const timer = setTimeout(async () => {
+        if (!hasSeen() && !onboardingStore.isDriverActive()) await startTour()
+        if (!app.shrineOpen) stopWaiting()
+      }, TIMING.AUTO_START_DELAY_MS)
+      onCleanup(() => clearTimeout(timer))
+    }, { immediate: true })
   })
 
   onUnmounted(() => {
-    if (autoStartTimer) {
-      clearTimeout(autoStartTimer)
-      autoStartTimer = null
-    }
+    unmounted = true
     // 关键修复：不再此处清理 globalKeyboardHandler，交由 driver.onDestroyed 管理
     onboardingStore.clearControlMethods()
   })

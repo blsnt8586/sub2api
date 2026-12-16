@@ -188,9 +188,10 @@
             <button
               v-for="format in formats" :key="format" type="button"
               class="flex-1 rounded-lg py-2 text-sm font-medium transition-colors"
+              :disabled="mediaUploading"
               :aria-pressed="form.format === format"
               :class="form.format === format ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-700 dark:text-primary-300' : 'text-gray-600 dark:text-gray-400'"
-              @click="form.format = format"
+              @click="form.format = format; mediaFailed = false"
             >{{ t(`admin.announcements.form.${format}`) }}</button>
           </div>
         </fieldset>
@@ -208,42 +209,72 @@
             @change="handleMediaFile"
           />
           <div
-            role="button"
-            tabindex="0"
-            :aria-label="t('admin.announcements.form.uploadMedia')"
-            :aria-disabled="mediaUploading"
-            class="group relative flex min-h-36 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed px-5 py-6 text-center transition-all focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2"
-            :class="isDragActive
-              ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
-              : 'border-gray-300 bg-gray-50/80 hover:border-primary-400 hover:bg-primary-50/60 dark:border-dark-600 dark:bg-dark-800/50 dark:hover:border-primary-500 dark:hover:bg-primary-900/10'"
-            @click="openMediaPicker"
-            @keydown.enter.prevent="openMediaPicker"
-            @keydown.space.prevent="openMediaPicker"
+            class="relative rounded-2xl"
+            :class="{ 'ring-2 ring-primary-500 ring-offset-2 dark:ring-offset-dark-800': isDragActive }"
             @dragenter.prevent="isDragActive = true"
             @dragover.prevent="isDragActive = true"
-            @dragleave.prevent="isDragActive = false"
+            @dragleave.self.prevent="isDragActive = false"
             @drop.prevent="handleMediaDrop"
           >
-            <div class="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-white text-primary-600 shadow-sm ring-1 ring-gray-200/80 transition-transform group-hover:-translate-y-0.5 dark:bg-dark-700 dark:text-primary-300 dark:ring-dark-600">
-              <svg v-if="!mediaUploading" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15.5v3A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5v-3" />
-              </svg>
-              <svg v-else class="h-5 w-5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <circle class="opacity-25" cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" />
-                <path class="opacity-80" fill="currentColor" d="M12 3a9 9 0 00-9 9h3a6 6 0 016-6V3z" />
-              </svg>
+            <div v-if="previewMedia && !mediaUploading" class="overflow-hidden rounded-2xl border border-gray-200 dark:border-dark-700">
+              <div v-if="mediaFailed" role="alert" class="flex flex-col items-center gap-3 bg-gray-50 p-6 text-sm dark:bg-dark-900">
+                {{ t('announcements.mediaFailed') }}
+                <button type="button" class="btn btn-secondary btn-sm" @click="mediaFailed = false">
+                  {{ t('announcements.retryMedia') }}
+                </button>
+              </div>
+              <video
+                v-else-if="previewMedia.type === 'video'"
+                ref="inlineVideo"
+                :src="previewMedia.src"
+                :aria-label="form.title || selectedMediaName"
+                class="aspect-video max-h-[min(36vh,320px)] w-full bg-black object-contain"
+                controls playsinline preload="metadata"
+                @error="mediaFailed = true"
+              />
+              <img
+                v-else
+                :src="previewMedia.src"
+                :alt="form.title || selectedMediaName"
+                class="max-h-[min(36vh,320px)] w-full bg-gray-50 object-contain dark:bg-dark-900"
+                draggable="false"
+                @error="mediaFailed = true"
+              />
+              <div class="flex items-center gap-3 bg-gray-50 px-3 py-2 dark:bg-dark-900/50">
+                <span class="min-w-0 flex-1 truncate text-xs text-gray-600 dark:text-gray-300" :title="selectedMediaName">
+                  {{ selectedMediaName }}
+                </span>
+                <button type="button" class="btn btn-secondary btn-sm shrink-0 gap-1.5" @click="openMediaPicker">
+                  <Icon name="swap" size="sm" />{{ t('admin.announcements.form.replaceMedia') }}
+                </button>
+              </div>
             </div>
-            <p class="text-sm font-semibold text-gray-800 dark:text-gray-100">
-              {{ mediaUploading ? `${t('admin.announcements.form.uploading')} ${uploadProgress}%` : (isDragActive ? t('admin.announcements.form.dropNow') : t('admin.announcements.form.dropOrClick')) }}
-            </p>
-            <p class="mt-1 max-w-full truncate text-xs text-gray-500 dark:text-gray-400">
-              <template v-if="mediaUploading">{{ selectedMediaName }}</template>
-              <template v-else-if="mediaReady">{{ selectedMediaName }} · {{ t('admin.announcements.form.mediaReady') }} · {{ t('admin.announcements.form.replaceMedia') }}</template>
-              <template v-else>{{ t(`admin.announcements.form.${form.format}Hint`) }}</template>
-            </p>
-            <p class="mt-2 text-[11px] text-gray-400 dark:text-gray-500">{{ t('admin.announcements.form.uploadLimit') }}</p>
-            <div v-if="mediaUploading" class="absolute inset-x-0 bottom-0 h-1 bg-gray-200 dark:bg-dark-700">
-              <div class="h-full bg-primary-500 transition-all duration-200" :style="{ width: `${uploadProgress}%` }"></div>
+            <button
+              v-else
+              type="button"
+              :aria-label="t('admin.announcements.form.uploadMedia')"
+              :disabled="mediaUploading"
+              class="flex min-h-36 w-full flex-col items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-gray-300 bg-gray-50/80 px-5 py-6 text-center transition-colors hover:border-primary-400 hover:bg-primary-50/60 focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-dark-600 dark:bg-dark-800/50"
+              @click="openMediaPicker"
+            >
+              <span class="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-white text-primary-600 shadow-sm ring-1 ring-gray-200/80 dark:bg-dark-700 dark:text-primary-300 dark:ring-dark-600">
+                <Icon :name="mediaUploading ? 'refresh' : 'upload'" :class="{ 'animate-spin': mediaUploading }" />
+              </span>
+              <span class="text-sm font-semibold text-gray-800 dark:text-gray-100">
+                <template v-if="mediaUploading && uploadProgress >= 100">{{ t('admin.announcements.form.processingMedia') }}</template>
+                <template v-else-if="mediaUploading">{{ t('admin.announcements.form.uploading') }} {{ uploadProgress }}%</template>
+                <template v-else>{{ t('admin.announcements.form.dropOrClick') }}</template>
+              </span>
+              <span class="mt-1 max-w-full truncate text-xs text-gray-500 dark:text-gray-400">
+                {{ mediaUploading ? uploadingName : t(`admin.announcements.form.${form.format}Hint`) }}
+              </span>
+              <span class="mt-2 text-[11px] text-gray-400 dark:text-gray-500">{{ t('admin.announcements.form.uploadLimit') }}</span>
+              <span v-if="mediaUploading" class="mt-3 h-1 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
+                <span class="block h-full bg-primary-500 transition-all duration-200" :style="{ width: `${uploadProgress}%` }"></span>
+              </span>
+            </button>
+            <div v-if="isDragActive && !mediaUploading" class="absolute inset-0 grid place-items-center rounded-2xl bg-primary-50/95 font-medium text-primary-800 dark:bg-dark-900/95 dark:text-primary-300" @dragleave.prevent="isDragActive = false">
+              {{ t('admin.announcements.form.dropNow') }}
             </div>
           </div>
         </div>
@@ -281,13 +312,13 @@
 
       <template #footer>
         <div class="flex justify-end gap-3">
-          <button type="button" class="btn btn-secondary mr-auto" :disabled="!form.title.trim() || !content.trim()" @click="previewForm">
+          <button type="button" class="btn btn-secondary mr-auto" :disabled="mediaUploading || !form.title.trim() || !content.trim()" @click="previewForm">
             {{ t('admin.announcements.preview') }}
           </button>
           <button type="button" @click="closeEdit" class="btn btn-secondary">
             {{ t('common.cancel') }}
           </button>
-          <button type="submit" form="announcement-form" :disabled="saving" class="btn btn-primary">
+          <button type="submit" form="announcement-form" :disabled="saving || mediaUploading" class="btn btn-primary">
             {{ saving ? t('common.saving') : t('common.save') }}
           </button>
         </div>
@@ -327,6 +358,7 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { adminAPI } from '@/api/admin'
+import { extractErrorMessage } from '@/utils/errorHandler'
 import { formatDateTime, formatDateTimeLocalInput, parseDateTimeLocalInput } from '@/utils/format'
 import type { AdminGroup, Announcement, AnnouncementTargeting } from '@/types'
 import type { Column } from '@/components/common/types'
@@ -492,11 +524,14 @@ const saving = ref(false)
 const editingAnnouncement = ref<Announcement | null>(null)
 
 const isEditing = computed(() => !!editingAnnouncement.value)
-const mediaReady = computed(() => form.format === 'video' ? !!form.video : form.format === 'image' && !!form.image)
+const inlineVideo = ref<HTMLVideoElement>()
+const mediaFailed = ref(false)
 const mediaFileInput = ref<HTMLInputElement | null>(null)
 const isDragActive = ref(false)
-const selectedMediaName = ref('')
-const mediaUploading = ref(false)
+const mediaNames = reactive({ video: '', image: '' })
+const uploadingName = ref('')
+const mediaUploading = computed(() => !!uploadingName.value)
+let uploadId = 0
 const uploadProgress = ref(0)
 
 async function handleMediaFile(event: Event) {
@@ -518,19 +553,28 @@ function handleMediaDrop(event: DragEvent) {
 }
 
 async function uploadMediaFile(file: File) {
-  selectedMediaName.value = file.name
-  mediaUploading.value = true
+  const format = form.format
+  if (mediaUploading.value || format === 'text') return
+  const allowed = format === 'video' ? /\.(mp4|webm)$/i : /\.(png|jpe?g|gif|webp)$/i
+  if (!allowed.test(file.name)) {
+    appStore.showError(t('admin.announcements.form.uploadFailed'))
+    return
+  }
+  const id = ++uploadId
+  uploadingName.value = file.name
   uploadProgress.value = 0
   try {
-    const uploaded = await adminAPI.announcements.uploadMedia(file, (progress) => { uploadProgress.value = progress })
-    if (form.format === 'video') form.video = uploaded.url
-    else if (form.format === 'image') form.image = uploaded.url
-    selectedMediaName.value = file.name
-  } catch (error: any) {
-    console.error('Announcement media upload failed:', error)
-    window.alert(error?.response?.data?.message || t('admin.announcements.form.uploadFailed'))
+    const uploaded = await adminAPI.announcements.uploadMedia(file, (progress) => {
+      if (id === uploadId) uploadProgress.value = progress
+    })
+    if (id !== uploadId) return
+    form[format] = uploaded.url
+    mediaNames[format] = file.name
+    mediaFailed.value = false
+  } catch (error) {
+    if (id === uploadId) appStore.showError(extractErrorMessage(error, t('admin.announcements.form.uploadFailed')))
   } finally {
-    mediaUploading.value = false
+    if (id === uploadId) uploadingName.value = ''
   }
 }
 
@@ -550,6 +594,14 @@ const form = reactive({
 
 const content = computed(() => announcementContent(form.format, form.content, form.format === 'text' ? '' : form[form.format]))
 
+const previewMedia = computed(() => form.format === 'text' ? null : parseAnnouncementMedia(content.value))
+const selectedMediaName = computed(() => {
+  const media = previewMedia.value
+  if (!media) return ''
+  const filename = media.src.split(/[?#]/)[0].split('/').pop()
+  return mediaNames[media.type] || filename || t('admin.announcements.form.mediaReady')
+})
+
 const subscriptionGroups = ref<AdminGroup[]>([])
 
 async function loadSubscriptionGroups() {
@@ -563,7 +615,9 @@ async function loadSubscriptionGroups() {
 }
 
 function resetForm() {
-  selectedMediaName.value = ''
+  mediaNames.video = mediaNames.image = ''
+  mediaFailed.value = false
+  isDragActive.value = false
   form.title = ''
   form.content = ''
   form.format = 'text'
@@ -577,7 +631,6 @@ function resetForm() {
 }
 
 function fillFormFromAnnouncement(a: Announcement) {
-  selectedMediaName.value = parseAnnouncementMedia(a.content)?.src.split('/').pop() ?? ''
   form.title = a.title
   const media = parseAnnouncementMedia(a.content)
   form.format = media?.type ?? 'text'
@@ -601,12 +654,16 @@ function openCreateDialog() {
 }
 
 function openEditDialog(row: Announcement) {
+  resetForm()
   editingAnnouncement.value = row
   fillFormFromAnnouncement(row)
   showEditDialog.value = true
 }
 
 function closeEdit() {
+  // Ignore late responses when another announcement has been opened.
+  uploadId++
+  uploadingName.value = ''
   showEditDialog.value = false
   editingAnnouncement.value = null
 }
@@ -732,6 +789,7 @@ const readStatusAnnouncementId = ref<number | null>(null)
 const previewAnnouncement = ref<Pick<Announcement, 'title' | 'content' | 'created_at'> | null>(null)
 
 function previewForm() {
+  if (inlineVideo.value && !inlineVideo.value.paused) inlineVideo.value.pause()
   previewAnnouncement.value = { title: form.title, content: content.value, created_at: new Date().toISOString() }
 }
 

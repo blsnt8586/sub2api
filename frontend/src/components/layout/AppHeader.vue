@@ -34,7 +34,19 @@
           <span class="hidden sm:inline">{{ t('nav.docs') }}</span>
         </router-link>
 
-        <ShrineLauncher v-if="user" :key="user.id" />
+        <button
+          v-if="user"
+          type="button"
+          class="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium text-amber-800 hover:bg-amber-50 focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-amber-300 dark:hover:bg-amber-950/40"
+          :title="t('shrine.title')"
+          :aria-label="t('shrine.title')"
+          aria-haspopup="dialog"
+          :aria-expanded="appStore.shrineOpen"
+          @click="appStore.shrineOpen = true"
+        >
+          <Icon name="incense" size="md" />
+          <span class="hidden lg:inline">{{ t('shrine.title') }}</span>
+        </button>
 
         <!-- Announcement Bell -->
         <AnnouncementBell v-if="user" />
@@ -258,7 +270,6 @@ import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAppStore, useAuthStore, useOnboardingStore } from '@/stores'
 import { useAdminSettingsStore } from '@/stores/adminSettings'
-import ShrineLauncher from '@/components/shrine/ShrineLauncher.vue'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import SubscriptionProgressMini from '@/components/common/SubscriptionProgressMini.vue'
 import AnnouncementBell from '@/components/common/AnnouncementBell.vue'

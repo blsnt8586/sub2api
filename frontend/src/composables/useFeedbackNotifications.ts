@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { listFeedbackUsers, listMyFeedback } from '@/api/feedback'
+import { listFeedbackUsers, listMyFeedback, type FeedbackThread } from '@/api/feedback'
 import { useAuthStore } from '@/stores/auth'
 
 const adminUnread = ref(0)
@@ -49,16 +49,19 @@ export function useFeedbackNotifications() {
   const isAdmin = computed(() => auth.user?.role === 'admin')
   const userID = computed(() => Number(auth.user?.id ?? 0))
 
-  function markUserMessagesSeen() {
+  function markUserMessagesSeen(threads: FeedbackThread[]) {
     const id = userID.value
-    if (!id) return
-    void listMyFeedback().then(page => {
-      const latest = page.items.flatMap(thread => thread.messages ?? [])
-        .filter(message => message.author_type === 'admin')
-        .reduce((max, message) => Math.max(max, message.id), 0)
-      if (latest) localStorage.setItem(userWatermarkKey(id), String(latest))
+    if (!id || isAdmin.value) return
+    const latest = threads.flatMap(thread => thread.messages ?? [])
+      .filter(message => message.author_type === 'admin')
+      .reduce((max, message) => Math.max(max, message.id), 0)
+    try {
+      const key = userWatermarkKey(id)
+      if (latest > Number(localStorage.getItem(key) || 0)) localStorage.setItem(key, String(latest))
       userUnread.value = 0
-    }).catch(() => {})
+    } catch {
+      // Storage may be disabled. Keep the conversation usable.
+    }
   }
 
   onMounted(() => {

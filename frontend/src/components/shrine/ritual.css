@@ -1,49 +1,96 @@
+.shrine,
+.guardian-card[data-guardian='gpt'] {
+  --tint: #b9f1dc;
+  --chamber: #101c1b;
+  --landscape: url('@/assets/cyber-shrine/moonlit-hills.webp');
+}
+.shrine[data-guardian='claude'],
+.guardian-card[data-guardian='claude'] {
+  --tint: #ffc995;
+  --chamber: #241813;
+  --landscape: url('@/assets/cyber-shrine/lantern-town.webp');
+}
+.shrine[data-guardian='gemini'],
+.guardian-card[data-guardian='gemini'] {
+  --tint: #e0c8ff;
+  --chamber: #1b1428;
+  --landscape: url('@/assets/cyber-shrine/star-atlas.webp');
+}
+.shrine[data-guardian='deepseek'],
+.guardian-card[data-guardian='deepseek'] {
+  --tint: #9eeaff;
+  --chamber: #0c202b;
+  --landscape: url('@/assets/cyber-shrine/gilded-tide.webp');
+}
 .shrine {
-  --tint: #b7e5d2;
-  color: #f8f1e2;
-}
-.shrine[data-guardian='claude'] {
-  --tint: #f1bc98;
-}
-.shrine[data-guardian='gemini'] {
-  --tint: #d7c4fb;
-}
-.shrine[data-guardian='deepseek'] {
-  --tint: #a2e1f3;
+  --serif: 'Noto Serif SC', 'Noto Serif CJK SC', 'Songti SC', SimSun, serif;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  color: #fff5e6;
+  background: var(--chamber);
+  transition: background-color 230ms ease;
 }
 .guardian-shelf {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
-  padding: 10px 16px;
-  background: #182523;
-  border-bottom: 1px solid #e9d3a62b;
+  padding: 8px 16px;
+  border-bottom: 1px solid #f5deb32b;
+  background: linear-gradient(#121a1a, #0f1617);
 }
 .guardian-card {
   position: relative;
   display: flex;
   align-items: center;
+  gap: 11px;
   min-width: 0;
-  gap: 10px;
-  min-height: 48px;
-  padding: 5px;
-  border: 1px solid transparent;
+  min-height: 52px;
+  padding: 5px 12px 5px 8px;
+  border: 1px solid #fcf1db2b;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--tint) 7%, transparent), transparent);
   border-radius: 8px;
+  color: #f2ece0;
   text-align: left;
-  color: #dee1d7;
+  transition:
+    background-color 180ms,
+    border-color 180ms;
 }
-.guardian-card:hover {
-  background: #ffffff09;
+.guardian-card:enabled,
+.ritual-action button:enabled {
+  cursor: pointer;
+}
+.guardian-card:hover:enabled {
+  background: #ffffff12;
+  border-color: #fcf1db60;
 }
 .guardian-card[aria-pressed='true'] {
-  border-color: #b6a78288;
-  background: #ffffff09;
+  border-color: #dcba7c;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--tint) 14%, #101819), #d6aa5314);
+  box-shadow:
+    inset 0 0 0 3px #10181555,
+    inset 0 0 0 4px #f8d18d24;
+  color: #ffe4a8;
+}
+.guardian-card:disabled {
+  cursor: default;
+}
+.guardian-card[data-locked='true'] {
+  cursor: not-allowed;
+  color: #c4c4be;
+  background: #111719;
+}
+.guardian-card[data-locked='true'] img {
+  filter: saturate(0.33) brightness(0.8);
+}
+.guardian-card[data-locked='true'] small {
+  color: #a7aeac;
 }
 .guardian-card img {
   flex: none;
   width: 40px;
   height: 40px;
-  border-radius: 5px;
+  border: 1px solid #f8d59994;
+  border-radius: 50%;
   object-fit: cover;
 }
 .guardian-card strong,
@@ -52,27 +99,57 @@
 }
 .guardian-card strong {
   font:
-    600 0.96rem/1.3 Georgia,
+    600 0.95rem/1.32 Georgia,
     serif;
 }
 .guardian-card small {
-  color: #c2c8bd;
-  font-size: 0.69rem;
+  color: var(--tint);
+  font-size: 0.71rem;
 }
+.lock-mark,
 .selected-mark {
   margin-left: auto;
-  margin-right: 5px;
-  color: var(--tint);
+  flex: none;
+  color: #aaa99e;
+}
+.selected-mark {
+  width: 13px;
+  height: 17px;
+  background: #f2cd85;
+  clip-path: polygon(50% 0, 65% 36%, 100% 50%, 65% 64%, 50% 100%, 35% 64%, 0 50%, 35% 36%);
+}
+@media (min-width: 681px) and (max-width: 805px) {
+  .guardian-shelf {
+    padding-inline: 10px;
+    gap: 6px;
+  }
+  .guardian-card {
+    gap: 6px;
+    padding-inline: 5px;
+  }
+  .guardian-card strong {
+    font-size: 0.85rem;
+  }
+  .guardian-card img {
+    width: 34px;
+    height: 34px;
+  }
 }
 .altar {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  min-height: 374px;
-  background: #152120;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  min-height: 408px;
 }
 .ritual-stack {
+  container-type: inline-size;
+  position: relative;
   display: grid;
   min-width: 0;
+  background: radial-gradient(
+    ellipse at 90% 6%,
+    color-mix(in srgb, var(--tint) 9%, transparent),
+    transparent 67%
+  );
 }
 .ritual[aria-hidden='true'] {
   visibility: hidden;
@@ -81,126 +158,439 @@
   grid-area: 1 / 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   min-width: 0;
-  padding: 28px 28px 30px 14px;
+  padding: 16px 20px 16px 12px;
 }
-.ritual-heading,
-.ritual-state,
-.credited {
+/* Keep all states the same size. The inscription scrolls independently on short screens. */
+.ritual-copy {
+  position: relative;
+  isolation: isolate;
+  container-type: size;
+  flex: 1 0 0;
+  min-height: 222px;
+  overflow: hidden;
+  border: 1px solid #ddbd7b7d;
+  border-radius: 10px;
+  background:
+    radial-gradient(ellipse at top, color-mix(in srgb, var(--tint) 11%, transparent), transparent 74%),
+    var(--chamber);
+  box-shadow: inset 0 0 26px #00000022;
+}
+.ritual-copy::before,
+.ritual-copy::after {
+  position: absolute;
+  content: '';
+  pointer-events: none;
+}
+.ritual-copy::before {
+  inset: auto 0 0;
+  height: min(45%, 37cqw);
+  background: var(--landscape) center bottom / cover no-repeat;
+  mask-image: linear-gradient(transparent, black 49%);
+  z-index: -1;
+}
+.ritual-copy::after {
+  inset: 5px;
+  border: 1px solid #dfbe783b;
+  border-radius: 6px;
+  background:
+    linear-gradient(90deg, transparent 33%, #ffdc92aa, transparent 67%) top / 100% 1px no-repeat,
+    linear-gradient(90deg, transparent 33%, #ffdc92aa, transparent 67%) bottom / 100% 1px no-repeat;
+}
+.inscription {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  align-items: center;
+  gap: clamp(8px, 5.5cqh, 24px);
+  height: 100%;
+  padding: 16px 6% min(18cqh, 17cqw);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  text-align: center;
+  text-shadow: 0 1px 4px #0008;
+}
+.inscription > * {
+  flex: none;
+  max-width: 100%;
+}
+.inscription > :is(h3, .fortune-heading) {
   display: flex;
   align-items: center;
-}
-.ritual-heading {
   gap: 12px;
-  flex-wrap: wrap;
 }
-.divinity-brand {
+.inscription h3 {
+  color: #ead09c;
   font:
-    600 0.72rem/1.2 ui-monospace,
-    monospace;
-  letter-spacing: 0.14em;
-  color: var(--tint);
+    600 0.84rem/1.35 Georgia,
+    var(--serif);
+  letter-spacing: 0.27em;
 }
-.ritual-state {
-  gap: 6px;
-  border-left: 1px solid #d2c29250;
-  padding-left: 12px;
-  font-size: 0.72rem;
-  color: #d6d8cd;
+.inscription > :is(h3, .fortune-heading)::before,
+.inscription > :is(h3, .fortune-heading)::after {
+  content: '';
+  width: 14cqw;
+  height: 8px;
+  background: linear-gradient(90deg, transparent, #ebc47c);
+  clip-path: polygon(0 44%, 78% 44%, 88% 0, 100% 50%, 88% 100%, 78% 56%, 0 56%);
 }
-.ritual-state i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--tint);
+.inscription > :is(h3, .fortune-heading)::after {
+  transform: scaleX(-1);
 }
-.ritual h2,
 .saying {
-  font-family: Georgia, 'Noto Serif CJK SC', 'Songti SC', serif;
-}
-.ritual h2 {
-  font-size: clamp(2.2rem, 3.3vw, 3.15rem);
-  line-height: 1.12;
-  margin: 10px 0 18px;
+  font-family: Georgia, var(--serif);
+  font-size: clamp(1rem, 4.7cqw, 1.15rem);
+  line-height: 1.85;
   text-wrap: balance;
 }
-.ritual-copy h3 {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  color: #ebcfa0;
-  font-size: 0.78rem;
-  letter-spacing: 0.1em;
+.sealed-scroll {
+  width: min(69cqw, 78cqh, 245px);
+  aspect-ratio: 3 / 1;
+}
+.awaiting {
+  font:
+    0.92rem/1.5 Georgia,
+    var(--serif);
+  letter-spacing: 0.12em;
+  color: #eadcc1;
+}
+.awaiting:lang(en) {
+  letter-spacing: normal;
+}
+.invocation {
+  font-size: clamp(1.2rem, 6.3cqw, 1.62rem);
+  line-height: 1.96;
+  letter-spacing: 0.13em;
+  color: #ffe4aa;
+}
+.invocation span {
+  display: block;
+}
+.invocation:lang(zh) span {
+  /* Hang the punctuation beyond the centered seven-character line. */
+  padding-inline-start: 1.13em;
+}
+.saying.verse {
+  font-size: min(6.6cqw, 1.55rem);
+  line-height: 1.65;
+  white-space: pre-line;
+  letter-spacing: 0.08em;
+  color: #ffe4aa;
   font-weight: 600;
 }
-.ritual-copy h3::before {
-  content: '';
-  width: 20px;
-  height: 1px;
-  background: currentColor;
+.verse:lang(zh) {
+  /* Compensate for the empty space after the final full-width stop. */
+  padding-inline-start: 0.65em;
 }
-.saying {
-  margin-top: 6px;
-  font-size: 1.05rem;
-  line-height: 1.65;
-  color: #f2efe3;
+.seal {
+  padding: 0.27em 0.42em 0.27em 0.54em;
+  color: #fff1ce;
+  background: linear-gradient(148deg, #bb4634, #8c2b26);
+  border: 1px solid #f79778;
+  border-radius: 4px 3px 5px 3px;
+  box-shadow:
+    inset 0 0 0 2px #992e27,
+    inset 0 0 0 3px #ffd6a6a8,
+    0 2px 7px #29030342;
+  font:
+    600 0.86rem/1.26 'Kaiti SC',
+    KaiTi,
+    var(--serif);
+  letter-spacing: 0.12em;
+  transform: rotate(-3deg);
+}
+.source {
+  font: clamp(0.75rem, 4.25cqw, 0.875rem) / 1.5 var(--serif);
+  letter-spacing: 0.04em;
+  text-wrap: balance;
+  color: #decaab;
 }
 .credited {
-  color: var(--tint);
-  gap: 6px;
-  font-size: 0.82rem;
-  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  color: #f6ca70;
+  font-size: 0.85rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.credited strong {
+  margin-inline-end: 3px;
+  color: #ffda80;
+  text-shadow:
+    0 1px 4px #0008,
+    0 0 12px #ffb82f40;
+  font:
+    600 1.13rem/1.25 Georgia,
+    serif;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.ritual-copy:lang(en) {
+  min-height: 254px;
+}
+.ritual-copy:lang(en)::before {
+  height: min(34%, 30cqw);
+  mask-image: linear-gradient(transparent 20%, black);
+}
+.inscription:lang(en) {
+  gap: clamp(6px, 3cqh, 12px);
+  padding-bottom: 13cqh;
+}
+.inscription:lang(en) h3 {
+  letter-spacing: 0.09em;
+}
+.inscription > .fortune-heading:lang(en) {
+  gap: 2cqw;
+  overflow-wrap: normal;
+}
+.fortune-heading:lang(en) > * {
+  flex: none;
+}
+.seal:lang(en) {
+  transform: none;
+  padding: 0.26em 0.56em;
+  font:
+    600 0.77rem/1.3 Georgia,
+    var(--serif);
+  letter-spacing: 0.02em;
+}
+.saying:lang(en) {
+  font-size: 1.07rem;
+  letter-spacing: 0;
+  line-height: 1.45;
+}
+/* Keep the scroll, verse and inlaid action together even on a short screen. */
+.inscription:has(.ritual-action small) {
+  gap: clamp(6px, 2.6cqh, 10px);
+  padding-bottom: min(10cqh, 12cqw);
+  background: linear-gradient(
+    transparent 58%,
+    color-mix(in srgb, var(--chamber) 55%, transparent) 80%,
+    transparent
+  );
+}
+@container (min-height: 350px) {
+  .saying.verse.short-lines {
+    font-size: min(8cqw, 1.8rem);
+  }
+  .inscription:has(.ritual-action small) {
+    gap: 3.5cqh;
+  }
+  /* A settled receipt has no button. Give the text and landscape that space,
+     and keep the reset notice close to the credit below the fine gold rule. */
+  .inscription.settled:has(.credited) {
+    gap: 4.6cqh;
+    padding-bottom: 18cqh;
+    background: none;
+  }
+  .settled .credited {
+    position: relative;
+    justify-content: center;
+    width: 100%;
+    padding-top: 4.6cqh;
+  }
+  .settled .credited::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    width: 58%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #d6af68 46%, transparent 46% 54%, #d6af68 54%, transparent);
+  }
+  .settled .credited::after {
+    content: '';
+    position: absolute;
+    top: -2.5px;
+    width: 6px;
+    height: 6px;
+    background: #d6af68;
+    transform: rotate(45deg);
+  }
+  .settled .ritual-action {
+    margin-top: -2cqh;
+  }
+}
+@container (max-height: 305px) {
+  .inscription,
+  .inscription:has(.ritual-action small) {
+    gap: 6px;
+    padding-block: 12px;
+  }
+  .sealed-scroll {
+    width: min(62cqw, 65cqh);
+  }
+}
+@container (max-width: 320px) or (max-height: 276px) {
+  .saying:lang(en) {
+    font-size: 1rem;
+    line-height: 1.3;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .invocation span {
+    mask: linear-gradient(90deg, black 40%, transparent 60%) 100% 0 / 250% 100% no-repeat;
+    animation: incense-line 2s 160ms ease-in-out both;
+  }
+  .invocation span + span {
+    animation-delay: 2.1s;
+  }
+  /* Follow the actual movie start and return, including a slow initial load. */
+  .altar:has([data-ceremony='loading']) .invocation span {
+    animation-play-state: paused;
+  }
+  .altar:has([data-ceremony='returning']) .inscription {
+    animation: release-poem 850ms 200ms ease-in-out both;
+  }
+  .inscription:has(.invocation) h3,
+  .inscription:has(.sealed-scroll),
+  .ritual-copy[data-received='true'] .inscription {
+    animation: unfold-fortune 680ms ease-out both;
+  }
+  .ritual-copy[data-received='true'] :is(.source, .credited) {
+    animation: unfold-fortune 720ms 320ms ease-out both;
+  }
+  .ritual-copy[data-received='true']::after {
+    animation: gilded-edge 1.2s ease-out;
+  }
+  .ritual-copy[data-received='true'] .seal {
+    animation: stamp-seal 390ms 220ms ease-out both;
+  }
 }
 .ritual-action {
-  margin-top: 19px;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: 100%;
+  font-size: 0.75rem;
+  text-wrap: balance;
+}
+.ritual-note {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  color: var(--tint);
+  letter-spacing: 0.08em;
+  font-size: inherit;
 }
 .ritual-action p {
-  color: #f5d4b4;
-  font-size: 0.82rem;
-  margin-bottom: 5px;
+  color: #ffd4bc;
+  font-size: 0.8rem;
 }
 .ritual-action button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 42px;
-  border-radius: 7px;
-  padding: 8px 20px;
-  background: #ecd8b0;
-  color: #30291e;
-  font-size: 0.94rem;
-  font-weight: 650;
+  min-height: 44px;
+  min-width: min(100%, clamp(154px, 52cqw, 186px));
+  max-width: 100%;
+  padding: 7px 18px;
+  border: 1px solid #f6d99b;
+  border-radius: 8px;
+  background: linear-gradient(115deg, #deb674, #ffedbf 48%, #e9bd71);
+  box-shadow:
+    inset 0 0 0 3px #fae1aa,
+    inset 0 0 0 4px #a9773e80,
+    0 4px 18px #edb65517;
+  text-shadow: none;
+  letter-spacing: 0.08em;
+  color: #3e2a15;
+  font-size: 0.96rem;
+  font-weight: 700;
+  transition:
+    filter 180ms ease,
+    box-shadow 180ms ease;
+}
+.ritual-action button:lang(en) {
+  letter-spacing: normal;
 }
 .ritual-action button:hover:enabled {
-  background: #fae8c8;
+  filter: brightness(1.1);
+  box-shadow: 0 4px 22px color-mix(in srgb, var(--tint) 36%, transparent);
 }
 .ritual-action button:disabled {
-  background: #30403b;
-  color: #d9ded5;
+  border-color: #fff4e524;
+  background: #ffffff10;
+  box-shadow: none;
+  color: #eee8dc;
 }
 .ritual-action small {
-  display: block;
-  color: #c2c7b9;
-  font-size: 0.73rem;
-  line-height: 1.4;
-  margin-top: 8px;
+  color: #ddd9cf;
+  font-size: inherit;
+  line-height: 1.45;
 }
 .shrine button:focus-visible {
-  outline: 2px solid #e8c889;
+  outline: 2px solid #f9ddb0;
   outline-offset: 2px;
 }
-@media (max-width: 640px) {
+@keyframes incense-line {
+  from {
+    opacity: 0;
+    mask-position: 100% 0;
+    transform: translateY(0.18em);
+  }
+  45% {
+    opacity: 1;
+  }
+  to {
+    mask-position: 0 0;
+    transform: translateY(0);
+  }
+}
+@keyframes release-poem {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@keyframes unfold-fortune {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes gilded-edge {
+  28% {
+    border-color: #ffdc92ab;
+    box-shadow:
+      inset 0 0 20px #ffcd7624,
+      0 0 8px #ffcd7638;
+  }
+}
+@keyframes stamp-seal {
+  from {
+    opacity: 0;
+    scale: 1.38;
+  }
+  58% {
+    opacity: 1;
+    scale: 0.93;
+  }
+  to {
+    scale: 1;
+  }
+}
+@media (min-width: 681px) and (max-height: 640px) {
+  .ritual {
+    padding-block: 10px;
+  }
+}
+@media (max-width: 680px) {
   .guardian-shelf {
-    padding: 7px 9px;
-    gap: 4px;
+    padding: 7px 8px;
+    gap: 5px;
   }
   .guardian-card {
     flex-direction: column;
     justify-content: center;
     gap: 3px;
     padding: 4px 1px;
+    text-align: center;
   }
   .guardian-card img {
     width: 29px;
@@ -209,34 +599,56 @@
   .guardian-card strong {
     font-size: 0.78rem;
   }
-  .guardian-card small,
-  .selected-mark {
+  .guardian-card small {
     display: none;
   }
+  .lock-mark,
+  .selected-mark {
+    position: absolute;
+    top: 6px;
+    right: 5px;
+    width: 11px;
+    height: 12px;
+  }
   .altar {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
   .altar :deep(.gallery) {
-    height: clamp(175px, min(73vw, 37dvh), 320px);
+    height: clamp(155px, min(60vw, 31dvh), 270px);
+  }
+  .shrine:lang(en) .altar :deep(.gallery) {
+    height: clamp(155px, min(50vw, 26dvh, 100dvh - 568px), 236px);
   }
   .ritual {
-    padding: 6px 18px 18px;
+    padding: 12px 14px;
   }
-  .ritual h2 {
-    font-size: 2.1rem;
-    margin: 5px 0 10px;
+}
+/* Budget enough room for the card and action on a short phone, including
+   the two-line hint. Keep the same portrait height through the entire rite. */
+@media (max-width: 680px) and (max-height: 749px) {
+  .shrine .altar :deep(.gallery) {
+    height: clamp(126px, min(60vw, 100dvh - 506px), 226px);
   }
-  .saying {
-    font-size: 0.95rem;
-    line-height: 1.55;
+  .shrine:lang(en) .altar :deep(.gallery) {
+    height: clamp(112px, min(50vw, 100dvh - 550px), 200px);
   }
-  .ritual-action {
-    margin-top: 13px;
+  .guardian-shelf {
+    padding-block: 4px;
   }
+  .ritual {
+    padding-block: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shrine,
+  .guardian-card,
   .ritual-action button {
-    width: 100%;
+    transition: none;
   }
-  .ritual-action small {
-    text-align: center;
+}
+@media (min-width: 681px) and (max-width: 860px) {
+  .ritual {
+    padding-inline-end: 14px;
   }
 }

@@ -318,6 +318,8 @@ func prepareNonTransactionalMigration(ctx context.Context, db migrationConnectio
 		return dropInvalidIndexIfPresent(ctx, db, usageLogsUpstreamRequestIDIndex)
 	case usageLogsAPIKeyCostIndexMigration:
 		return dropInvalidIndexIfPresent(ctx, db, usageLogsAPIKeyCostIndex)
+	case "284_cyber_shrine_records_order_notx.sql":
+		return dropInvalidIndexIfPresent(ctx, db, "idx_cyber_shrine_offerings_record_order")
 	default:
 		return nil
 	}

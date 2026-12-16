@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -44,4 +45,25 @@ func (h *CyberShrineHandler) Offer(c *gin.Context) {
 		return
 	}
 	response.Success(c, status)
+}
+
+func (h *CyberShrineHandler) AdminListOfferings(c *gin.Context) {
+	var query struct {
+		Guardian string `form:"guardian"`
+		FromDay  string `form:"from_day"`
+		ToDay    string `form:"to_day"`
+		UserID   int64  `form:"user_id" binding:"min=0"`
+	}
+	if err := c.ShouldBindQuery(&query); err != nil {
+		response.BadRequest(c, "Invalid offering filters")
+		return
+	}
+	page, size := response.ParsePagination(c)
+	result, err := h.shrine.ListOfferings(c.Request.Context(), service.ShrineRecordFilters{
+		Guardian: query.Guardian, FromDay: query.FromDay, ToDay: query.ToDay, UserID: query.UserID,
+	}, pagination.PaginationParams{Page: page, PageSize: size})
+	if response.ErrorFrom(c, err) {
+		return
+	}
+	response.Success(c, result)
 }

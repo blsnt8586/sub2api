@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 72" fill="none" stroke="#e8c88a" stroke-width=".85" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="wash" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#f0cf90" stop-opacity=".9"/><stop offset="1" stop-color="#eac078" stop-opacity="0"/>
+    </linearGradient>
+    <g id="cloud">
+      <path d="M22 44h106c8 0 8-7 3-7s-4 4-2 4M76 40h42c-2-5 2-11 8-11 5 0 6 3 7 5 10-2 13 10 2 13h-28m34-2h35m-21 4h32"/>
+      <path opacity=".7" d="M42 36h57c-4-8 6-15 12-9 3-12 19-11 21-1 8-3 15 2 15 10h28m-30 4h18m-46-10c-6-10-16 1-9 5h6M74 50h24"/>
+      <path d="M193 36a17 17 0 0 1 17-17m-21 17a21 21 0 0 1 21-21m-26 21a26 26 0 0 1 26-26" opacity=".55"/>
+      <path d="M197 51h-13m-17 4h24m-43 2h-27m-48-5H0M78 29H48" opacity=".5"/>
+      <path d="m153 19 1.6 4.4L159 25l-4.4 1.6L153 31l-1.6-4.4L147 25l4.4-1.6Z" fill="#e8c88a" stroke="none"/>
+      <circle cx="171" cy="17" r=".9"/><circle cx="92" cy="23" r=".7"/>
+    </g>
+  </defs>
+  <use href="#cloud"/><use href="#cloud" transform="translate(420) scale(-1 1)"/>
+  <circle cx="210" cy="36" r="13" fill="url(#wash)" stroke="none"/>
+  <path d="M177 44h66m-45 4h26m-30 4h32m-23 4h14m-9 4h4"/>
+</svg>
