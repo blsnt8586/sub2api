@@ -228,44 +228,14 @@ func (s *AccountTestService) FetchOpenAIAccountModels(ctx context.Context, accou
 		}
 	}
 	// Codex discovery lists Responses drivers, not image_generation tool models.
-	// Add locally supported image choices only to the OAuth test picker; keep the
+	// Add locally supported image choices only for OAuth accounts; keep the
 	// shared upstream catalog and API-key discovery authoritative.
 	if account != nil && account.IsOpenAIOAuthLike() {
-		passthrough := account.IsOpenAIPassthroughEnabled()
-		seen := make(map[string]bool, len(payload.Data))
+		seen := make(map[string]struct{}, len(payload.Data))
 		for _, model := range payload.Data {
-			seen[model.ID] = true
+			seen[model.ID] = struct{}{}
 		}
-		for _, model := range openai.DefaultModels {
-			if IsGPTImageGenerationModel(model.ID) && account.IsModelSupported(model.ID) && !seen[model.ID] {
-				if !passthrough && !IsGPTImageGenerationModel(account.GetMappedModel(model.ID)) {
-					continue
-				}
-				payload.Data = append(payload.Data, model)
-				seen[model.ID] = true
-			}
-		}
-		// Image models that a configured alias points at are absent from the Codex
-		// manifest, so the projection alone cannot surface them. Resolve each public
-		// name to its target and keep the entry when that target is an image model.
-		// Judging by the target rather than the public name keeps a lookalike name
-		// (for example an alias spelled "gpt-image-*" that maps to a text model)
-		// from being synthesized into the picker.
-		// Passthrough keeps native image names without applying mapping targets.
-		for publicID := range account.GetModelMapping() {
-			if strings.Contains(publicID, "*") || seen[publicID] {
-				continue
-			}
-			target := publicID
-			if !passthrough {
-				target = account.GetMappedModel(publicID)
-			}
-			if !IsGPTImageGenerationModel(target) {
-				continue
-			}
-			payload.Data = append(payload.Data, openai.Model{ID: publicID, Object: "model", Type: "model", OwnedBy: "openai", DisplayName: openaiCodexDisplayName(publicID)})
-			seen[publicID] = true
-		}
+		payload.Data = append(payload.Data, openAIOAuthSupplementImageModels(account, seen)...)
 	}
 	return payload.Data, nil
 }
@@ -369,8 +339,77 @@ func createTestPayload(modelID string) (map[string]any, error) {
 	return payload, nil
 }
 
-// TestAccountConnection tests an account's connection by sending a test request
-// All account types use full Claude Code client characteristics, only auth header differs
+// isOfficialAnthropicAPIBaseURL reports whether baseURL targets Anthropic's
+// official API host (api.anthropic.com) or is empty (which defaults to it).
+// Custom third-party relay hosts return false so relays that enforce Claude
+// Code client validation continue receiving the Claude Code probe.
+func isOfficialAnthropicAPIBaseURL(baseURL string) bool {
+	trimmed := strings.TrimSpace(baseURL)
+	if trimmed == "" {
+		return true
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil {
+		return false
+	}
+	host := strings.TrimSuffix(strings.ToLower(parsed.Hostname()), ".")
+	return host == "api.anthropic.com"
+}
+
+func shouldUseStandardAnthropicAPIKeyProbe(account *Account) bool {
+	if account == nil || account.Type != AccountTypeAPIKey {
+		return false
+	}
+	return isOfficialAnthropicAPIBaseURL(account.GetBaseURL())
+}
+
+func createClaudeAccountTestPayload(account *Account, modelID string) (map[string]any, error) {
+	if shouldUseStandardAnthropicAPIKeyProbe(account) {
+		return map[string]any{
+			"model":      modelID,
+			"messages":   []map[string]any{{"role": "user", "content": "hi"}},
+			"max_tokens": 128,
+			"stream":     true,
+		}, nil
+	}
+	return createTestPayload(modelID)
+}
+
+func applyClaudeAccountTestHeaders(req *http.Request, account *Account, authToken string) {
+	if req == nil || account == nil {
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("anthropic-version", "2023-06-01")
+
+	if account.IsOAuth() {
+		for key, value := range claude.DefaultHeaders() {
+			req.Header.Set(key, value)
+		}
+		req.Header.Set("anthropic-beta", claude.DefaultBetaHeader)
+		req.Header.Set("Authorization", "Bearer "+authToken)
+	} else {
+		if !shouldUseStandardAnthropicAPIKeyProbe(account) {
+			// Third-party Anthropic-compatible relays (e.g. Claude Code-only
+			// relays or cascaded Sub2API groups) often enforce Claude Code
+			// client headers and beta tokens.
+			for key, value := range claude.DefaultHeaders() {
+				req.Header.Set(key, value)
+			}
+			req.Header.Set("anthropic-beta", claude.APIKeyBetaHeader)
+		}
+		// Ollama Cloud Anthropic 兼容端点按实际 base_url 强制 Bearer，
+		// 其余保持 extra/default 行为。
+		setAnthropicAPIKeyAuthHeader(req.Header, account, authToken, account.GetBaseURL())
+	}
+
+	// 账号级请求头覆写：测试请求与真实转发保持一致的最终头
+	account.ApplyHeaderOverrides(req.Context(), req.Header)
+}
+
+// TestAccountConnection tests an account's connection by sending a test request.
+// Official Anthropic API keys (api.anthropic.com) use standard API probes;
+// OAuth and third-party Anthropic relays retain Claude Code probes.
 // modelID is optional - if empty, defaults to claude.DefaultTestModel
 // mode is optional - "compact" routes OpenAI accounts to the /responses/compact probe path
 // opts is optional media (image/audio data URLs for real generation / STT).
@@ -440,8 +479,9 @@ func (s *AccountTestService) TestAccountConnection(c *gin.Context, accountID int
 	if account.IsCanvas() {
 		return s.testJimengAccountConnection(c, account, modelID, prompt)
 	}
-	if account.IsOpenCodeGo() {
-		return s.testOpenCodeGoAccountConnection(c, account, modelID, prompt)
+	// 按模型分流的聚合平台（OpenCode、Command Code 等）共用网关的协议路由规则。
+	if account.routesByModel() {
+		return s.testModelRoutedAccountConnection(c, account, modelID, prompt)
 	}
 
 	if account.IsTypeSafe() {
@@ -770,10 +810,34 @@ func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account
 	c.Writer.Header().Set("X-Accel-Buffering", "no")
 	c.Writer.Flush()
 
-	// Create Claude Code style payload (same for all account types)
-	payload, err := createAccountTestClaudePayload(ctx, testModelID)
+	payload, err := createClaudeAccountTestPayload(account, testModelID)
 	if err != nil {
 		return s.sendErrorAndEnd(c, "Failed to create test payload")
+	}
+	// Retain request-local provider-probe challenges while using the upstream's
+	// account-aware payload shape for official Anthropic API-key accounts.
+	probePrompt, probeMaxTokens, probeChallenge := accountProbePromptForModel(ctx, testModelID, "hi")
+	customProbePrompt, _ := ctx.Value(accountAnswerPromptContextKey{}).(string)
+	if probeChallenge || strings.TrimSpace(customProbePrompt) != "" {
+		messages, ok := payload["messages"].([]map[string]any)
+		if !ok || len(messages) == 0 {
+			return s.sendErrorAndEnd(c, "Failed to create test payload")
+		}
+		message := messages[0]
+		switch content := message["content"].(type) {
+		case string:
+			message["content"] = probePrompt
+		case []map[string]any:
+			if len(content) == 0 {
+				return s.sendErrorAndEnd(c, "Failed to create test payload")
+			}
+			content[0]["text"] = probePrompt
+		default:
+			return s.sendErrorAndEnd(c, "Failed to create test payload")
+		}
+		if probeChallenge {
+			payload["max_tokens"] = probeMaxTokens
+		}
 	}
 	payloadBytes, _ := json.Marshal(payload)
 
@@ -785,28 +849,7 @@ func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account
 		return s.sendErrorAndEnd(c, "Failed to create request")
 	}
 
-	// Set common headers
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("anthropic-version", "2023-06-01")
-
-	// Apply Claude Code client headers
-	for key, value := range claude.DefaultHeaders() {
-		req.Header.Set(key, value)
-	}
-
-	// Set authentication header
-	if account.IsOAuth() {
-		req.Header.Set("anthropic-beta", claude.DefaultBetaHeader)
-		req.Header.Set("Authorization", "Bearer "+authToken)
-	} else {
-		req.Header.Set("anthropic-beta", claude.APIKeyBetaHeader)
-		// Ollama Cloud Anthropic 兼容端点按实际 base_url 强制 Bearer，
-		// 其余保持 extra/default 行为。
-		setAnthropicAPIKeyAuthHeader(req.Header, account, authToken, account.GetBaseURL())
-	}
-
-	// 账号级请求头覆写：测试请求与真实转发保持一致的最终头
-	account.ApplyHeaderOverrides(req.Context(), req.Header)
+	applyClaudeAccountTestHeaders(req, account, authToken)
 
 	// Get proxy URL
 	proxyURL := ""
@@ -1122,7 +1165,13 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 	if isOAuth {
 		upstreamTestModelID = normalizeOpenAIModelForUpstream(credentialAccount, testModelID)
 	}
+	// A standard Platform API connectivity test must not identify as Codex:
+	// an organization can have Responses access without Codex API-key access.
+	officialAPIKey := credentialAccount.IsOpenAIApiKey() && isOfficialOpenAIModelsBaseURL(apiURL)
 	payload := createAccountTestOpenAIResponsesPayload(ctx, upstreamTestModelID, isOAuth)
+	if officialAPIKey {
+		delete(payload, "instructions")
+	}
 	payloadBytes, _ := json.Marshal(payload)
 
 	// Send test_start event once. A task-invalid Agent Identity response may
@@ -1139,7 +1188,7 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 
 	// Set common headers
 	req.Header.Set("Content-Type", "application/json")
-	if !isOAuth {
+	if !isOAuth && !officialAPIKey {
 		applyOpenAICodexProbeHeaders(req.Header)
 	}
 	if credentialAccount.IsOpenAIAgentIdentity() {
@@ -1177,7 +1226,7 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 	// 账号级请求头覆写：测试请求与真实转发保持一致的最终头
 	credentialAccount.ApplyHeaderOverrides(req.Context(), req.Header)
 
-	if account.Platform == PlatformOpenAI {
+	if account.Platform == PlatformOpenAI && !officialAPIKey {
 		applyFreshAccountTestSessionHeaders(req.Header)
 	}
 
@@ -3053,7 +3102,7 @@ func createOpenAITestPayload(modelID string, isOAuth bool) map[string]any {
 		payload["store"] = false
 	}
 
-	// All accounts require instructions for Responses API
+	// Codex and compatible upstreams use the default Codex instructions.
 	payload["instructions"] = openai.DefaultInstructions
 
 	return payload

@@ -193,14 +193,14 @@ func apiKeyAuthWithSubscriptionAndSmartGroups(apiKeyService *service.APIKeyServi
 		// Async image task polling only reads data that already belongs to the
 		// authenticated key and must remain available after the completed
 		// generation consumes the key's remaining balance.
-		//
-		// /v1/sub2api/canvas/model-caps returns the static avi2api capability
-		// registry — identical for every key, no upstream call, no billing. The
-		// canvas frontend fetches it on startup to build its parameter panels,
-		// so it must stay reachable for expired or exhausted keys; otherwise the
-		// UI would silently fall back to its bundled snapshot.
+		// /v1/sub2api/canvas/model-caps returns a static capability registry,
+		// identical for every key and requiring no upstream call or billing.
 		capsRequest := c.Request.URL.Path == "/v1/sub2api/canvas/model-caps"
-		skipBilling := c.Request.URL.Path == "/v1/usage" || c.Request.URL.Path == "/v1/models" || billingInfoRequest || capsRequest || isAsyncImageTaskRead(c.Request.Method, c.Request.URL.Path)
+		skipBilling := c.Request.URL.Path == "/v1/usage" ||
+			c.Request.URL.Path == "/v1/models" ||
+			billingInfoRequest || capsRequest ||
+			isAsyncImageTaskRead(c.Request.Method, c.Request.URL.Path) ||
+			isStagedFileDelete(c.Request.Method, c.Request.URL.Path)
 
 		// ── 4. SimpleMode → early return ─────────────────────────────
 
@@ -476,6 +476,8 @@ func isOpenAICompatibleAPIKeyRequest(c *gin.Context) bool {
 		"/openai/v1/responses",
 		"/responses",
 		"/backend-api/codex/responses",
+		"/v1/files",
+		"/files",
 	} {
 		if path == root || strings.HasPrefix(path, root+"/") {
 			return true
@@ -507,6 +509,13 @@ func isAsyncImageTaskRead(method, path string) bool {
 		}
 	}
 	return false
+}
+
+func isStagedFileDelete(method, path string) bool {
+	if method != http.MethodDelete {
+		return false
+	}
+	return strings.HasPrefix(path, "/v1/files/") || strings.HasPrefix(path, "/files/")
 }
 
 // GetAPIKeyFromContext 从上下文中获取API key
