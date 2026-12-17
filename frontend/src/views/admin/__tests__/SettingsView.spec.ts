@@ -752,28 +752,54 @@ describe("admin SettingsView payment visible method controls", () => {
     );
   });
 
-  it("loads and saves the shrine range and weekly budget", async () => {
+  it("loads and saves the shrine range, monthly budget and recharge threshold", async () => {
     getSettings.mockResolvedValue({
       ...baseSettingsResponse,
-      cyber_shrine_reward: { min_usd: 0.15, max_usd: 0.7, weekly_cap_usd: 2.5 },
+      cyber_shrine_reward: { min_usd: 0.15, max_usd: 0.7, monthly_cap_usd: 2.5, unlock_recharge_usd: 15 },
     });
     const wrapper = mountView();
     await flushPromises();
     await openPaymentTab(wrapper);
     expect((wrapper.get('#shrine-reward-min_usd').element as HTMLInputElement).value).toBe('0.15');
-    await wrapper.get('#shrine-reward-max_usd').setValue('0.65');
-    await wrapper.get('#shrine-reward-weekly_cap_usd').setValue('2');
+    const threshold = wrapper.get<HTMLInputElement>('#shrine-reward-unlock_recharge_usd');
+    expect(threshold.element.value).toBe('15');
+    await threshold.setValue('12.34');
+    const maximum = wrapper.get<HTMLInputElement>('#shrine-reward-max_usd');
+    const monthlyCap = wrapper.get<HTMLInputElement>('#shrine-reward-monthly_cap_usd');
+    expect(maximum.attributes('max')).toBeUndefined();
+    expect(monthlyCap.attributes('max')).toBeUndefined();
+    await maximum.setValue('25');
+    await monthlyCap.setValue('500');
     await wrapper.find('form').trigger('submit.prevent');
     await flushPromises();
     expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({
-      cyber_shrine_reward: { min_usd: 0.15, max_usd: 0.65, weekly_cap_usd: 2 },
+      cyber_shrine_reward: { min_usd: 0.15, max_usd: 25, monthly_cap_usd: 500, unlock_recharge_usd: 12.34 },
+    }));
+  });
+
+  it("defaults to a $10 unlock and accepts an explicit zero without pausing rewards", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openPaymentTab(wrapper);
+    const threshold = wrapper.get<HTMLInputElement>('#shrine-reward-unlock_recharge_usd');
+    expect(threshold.element.value).toBe('10');
+    await threshold.setValue('0');
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({
+      cyber_shrine_reward: { min_usd: 0.1, max_usd: 0.5, monthly_cap_usd: 3, unlock_recharge_usd: 0 },
     }));
   });
 
   it.each([
-    { min_usd: 0.1, max_usd: 0.5, weekly_cap_usd: 3.01 },
-    { min_usd: 0.6, max_usd: 0.5, weekly_cap_usd: 3 },
-    { min_usd: 0.001, max_usd: 0.5, weekly_cap_usd: 3 },
+    { unlock_recharge_usd: -1 },
+    { unlock_recharge_usd: 10.001 },
+    { unlock_recharge_usd: '' },
+    { max_usd: 3.001 },
+    { min_usd: 0.1, max_usd: 0.5, monthly_cap_usd: 5.001 },
+    { min_usd: 0.1, max_usd: 0.5, monthly_cap_usd: -0.01 },
+    { min_usd: 0.6, max_usd: 0.5, monthly_cap_usd: 3 },
+    { min_usd: 0.001, max_usd: 0.5, monthly_cap_usd: 3 },
   ])("rejects unsafe shrine settings %j before saving", async (policy) => {
     const wrapper = mountView();
     await flushPromises();

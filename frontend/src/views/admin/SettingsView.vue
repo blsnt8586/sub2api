@@ -9767,6 +9767,8 @@ interface DefaultSubscriptionGroupOption {
   [key: string]: unknown;
 }
 
+const defaultShrineReward = { min_usd: 0.10, max_usd: 0.50, monthly_cap_usd: 3, unlock_recharge_usd: 10 };
+
 type SettingsForm = Omit<
   SystemSettings,
   | "wechat_connect_open_enabled"
@@ -9855,7 +9857,7 @@ const form = reactive<SettingsForm>({
   login_agreement_updated_at: "2026-03-31",
   login_agreement_documents: defaultLoginAgreementDocuments(),
   token_park_reward_enabled: true,
-  cyber_shrine_reward: { min_usd: 0.10, max_usd: 0.50, weekly_cap_usd: 3 },
+  cyber_shrine_reward: { ...defaultShrineReward },
   token_park_min_balance_usd: 20,
   token_park_game_rewards_usd: { miner: 1, ocean: 1, tower: 1, farm: 0 },
   token_park_visible_games: { miner: true, ocean: true, tower: true, farm: true, guga: true },
@@ -11125,7 +11127,7 @@ async function loadSettings() {
       tokenParkVisibilityGames.map(({ id }) => [id, settings.token_park_visible_games?.[id] !== false]),
     );
     form.cyber_shrine_reward = {
-      min_usd: 0.10, max_usd: 0.50, weekly_cap_usd: 3,
+      ...defaultShrineReward,
       ...settings.cyber_shrine_reward,
     };
     form.token_park_game_rewards_usd = {
@@ -11515,12 +11517,12 @@ async function saveSettings() {
       );
       return;
     }
-    // Validate URL fields — novalidate disables browser-native checks, so we validate here
+    // The form uses novalidate. Empty amount fields are NaN, not a zero opt-out.
     const shrine = form.cyber_shrine_reward;
     const isShrineCents = (value: number): boolean =>
-      Number.isFinite(value) && value >= 0 && value <= 3 &&
-      Math.abs(value * 100 - Math.round(value * 100)) < 1e-8;
-    if (![shrine.min_usd, shrine.max_usd, shrine.weekly_cap_usd].every(isShrineCents) ||
+      Number.isFinite(value) && value >= 0 && value * 100 <= Number.MAX_SAFE_INTEGER &&
+      Math.abs(value * 100 - Math.round(value * 100)) <= 1e-8;
+    if (![shrine.min_usd, shrine.max_usd, shrine.monthly_cap_usd, shrine.unlock_recharge_usd].every(isShrineCents) ||
         shrine.min_usd < 0.01 || shrine.min_usd > shrine.max_usd) {
       appStore.showError(t('admin.settings.payment.shrine.invalid'));
       return;

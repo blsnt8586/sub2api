@@ -21,25 +21,28 @@ type ShrineOffering struct {
 }
 
 type ShrineStatus struct {
-	Day                string          `json:"day"`
-	NextReset          time.Time       `json:"next_reset"`
-	MinUSD             float64         `json:"min_usd"`
-	MaxUSD             float64         `json:"max_usd"`
-	WeeklyCapUSD       float64         `json:"weekly_cap_usd"`
-	WeeklyEarnedUSD    float64         `json:"weekly_earned_usd"`
-	WeeklyRemainingUSD float64         `json:"weekly_remaining_usd"`
-	WeeklyReset        time.Time       `json:"weekly_reset"`
-	WeeklyCapReached   bool            `json:"weekly_cap_reached"`
-	ReadOnlyFortune    int             `json:"read_only_fortune,omitempty"`
-	Offering           *ShrineOffering `json:"offering"`
+	Day                  string          `json:"day"`
+	NextReset            time.Time       `json:"next_reset"`
+	MinUSD               float64         `json:"min_usd"`
+	MaxUSD               float64         `json:"max_usd"`
+	UnlockRechargeUSD    float64         `json:"unlock_recharge_usd"`
+	RechargeRemainingUSD float64         `json:"recharge_remaining_usd"`
+	Unlocked             bool            `json:"unlocked"`
+	MonthlyCapUSD        float64         `json:"monthly_cap_usd"`
+	MonthlyEarnedUSD     float64         `json:"monthly_earned_usd"`
+	MonthlyRemainingUSD  float64         `json:"monthly_remaining_usd"`
+	MonthlyReset         time.Time       `json:"monthly_reset"`
+	MonthlyCapReached    bool            `json:"monthly_cap_reached"`
+	ReadOnlyFortune      int             `json:"read_only_fortune,omitempty"`
+	Offering             *ShrineOffering `json:"offering"`
 }
 
 // IDs 0–11 belong to earlier collections and must still resolve on old receipts.
-// Keep in sync with anthology.ts: 8 and 39 are coprime, so all 39 entries
-// appear once per cycle, with a novel or quotation (43–50) every 4–5 days.
+// Keep in sync with anthology.ts. Two steps advance one ID (80 mod 79),
+// interleaving the original collection (12–50) with modern readings (51–90).
 // The UTC day containing the next Beijing midnight (16:00 UTC) is the reward day.
 func (s *ShrineStatus) dailyFortune(userID int64) int {
-	const first, count, stride = 12, 39, 8
+	const first, count, stride = 12, 79, 40
 	day := s.NextReset.Unix() / 86400
 	return first + int((day+userID%count)*stride%count)
 }
@@ -60,28 +63,45 @@ func NewCyberShrineService(db *sql.DB, billing *BillingCacheService, authCache A
 func (s *CyberShrineService) today(policy CyberShrineRewardPolicy) *ShrineStatus {
 	now := s.now().In(shrineTimezone)
 	reset := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, shrineTimezone)
-	daysSinceMonday := (int(now.Weekday()) + 6) % 7
-	weekStart := time.Date(now.Year(), now.Month(), now.Day()-daysSinceMonday, 0, 0, 0, 0, shrineTimezone)
-	return &ShrineStatus{Day: now.Format(time.DateOnly), NextReset: reset, MinUSD: policy.MinUSD, MaxUSD: policy.MaxUSD, WeeklyCapUSD: policy.WeeklyCapUSD, WeeklyReset: weekStart.AddDate(0, 0, 7)}
+	return &ShrineStatus{
+		Day: now.Format(time.DateOnly), NextReset: reset,
+		MinUSD: policy.MinUSD, MaxUSD: policy.MaxUSD, UnlockRechargeUSD: policy.UnlockRechargeUSD,
+		MonthlyCapUSD: policy.MonthlyCapUSD,
+		MonthlyReset:  time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, shrineTimezone),
+	}
 }
 
-const shrineReceiptSQL = `SELECT guardian, fortune, amount FROM cyber_shrine_offerings WHERE user_id=$1 AND reward_day=$2`
-const shrineWeeklyCentsSQL = `SELECT CEIL(COALESCE(SUM(amount),0)*100)::bigint FROM cyber_shrine_offerings WHERE user_id=$1 AND reward_day >= $2::date AND reward_day < $3::date`
+// Keep the comparison in NUMERIC: a fractional cent short is still locked.
+const shrineCumulativeRechargeSQL = `GREATEST(u.total_recharged, COALESCE((
+	SELECT SUM(rc.value)
+	FROM redeem_codes rc
+	WHERE rc.used_by = u.id AND rc.value > 0 AND rc.type IN ('balance', 'admin_balance')
+), 0))`
 
-func (s *ShrineStatus) setWeeklyCents(earned int64) int64 {
-	cap, _ := shrineCents(s.WeeklyCapUSD)
+const shrineRechargeSQL = `SELECT CEIL(GREATEST($2::numeric - ` + shrineCumulativeRechargeSQL + `, 0) * 100) / 100
+	FROM users u WHERE u.id=$1 AND u.deleted_at IS NULL`
+
+// Read the month's budget and today's receipt from the same snapshot. The
+// aggregate always produces a row, even before a user's first offering.
+const shrineLedgerSQL = `SELECT m.earned, COALESCE(r.guardian,''), COALESCE(r.fortune,0), COALESCE(r.amount,0)
+	FROM (SELECT CEIL(COALESCE(SUM(amount),0)*100)::bigint AS earned
+		FROM cyber_shrine_offerings WHERE user_id=$1 AND reward_day >= $2::date AND reward_day < $3::date) m
+	LEFT JOIN cyber_shrine_offerings r ON r.user_id=$1 AND r.reward_day=$4::date`
+
+func (s *ShrineStatus) setMonthlyCents(earned int64) int64 {
+	cap, _ := shrineCents(s.MonthlyCapUSD)
 	remaining := cap - earned
 	if remaining < 0 {
 		remaining = 0
 	}
-	s.WeeklyEarnedUSD = float64(earned) / 100
-	s.WeeklyRemainingUSD = float64(remaining) / 100
-	s.WeeklyCapReached = remaining == 0
+	s.MonthlyEarnedUSD = float64(earned) / 100
+	s.MonthlyRemainingUSD = float64(remaining) / 100
+	s.MonthlyCapReached = remaining == 0
 	return remaining
 }
 
-func (s *ShrineStatus) weekDates() (string, string) {
-	return s.WeeklyReset.AddDate(0, 0, -7).Format(time.DateOnly), s.WeeklyReset.Format(time.DateOnly)
+func (s *ShrineStatus) monthDates() (string, string) {
+	return s.MonthlyReset.AddDate(0, -1, 0).Format(time.DateOnly), s.MonthlyReset.Format(time.DateOnly)
 }
 
 func drawShrineReward(min, max int64) (int64, error) {
@@ -98,25 +118,33 @@ func (s *CyberShrineService) Status(ctx context.Context, userID int64) (*ShrineS
 		return nil, err
 	}
 	status := s.today(policy)
-	start, end := status.weekDates()
-	var earned int64
-	if err := s.db.QueryRowContext(ctx, shrineWeeklyCentsSQL, userID, start, end).Scan(&earned); err != nil {
+	if err := s.db.QueryRowContext(ctx, shrineRechargeSQL, userID, policy.UnlockRechargeUSD).Scan(&status.RechargeRemainingUSD); err != nil {
 		return nil, err
 	}
-	status.setWeeklyCents(earned)
-	var receipt ShrineOffering
-	err = s.db.QueryRowContext(ctx, shrineReceiptSQL, userID, status.Day).Scan(&receipt.Guardian, &receipt.Fortune, &receipt.Amount)
-	if errors.Is(err, sql.ErrNoRows) {
-		if status.WeeklyCapReached {
-			status.ReadOnlyFortune = status.dailyFortune(userID)
-		}
-		return status, nil
-	}
-	if err != nil {
+	if _, err := status.readLedger(ctx, s.db, userID); err != nil {
 		return nil, err
 	}
-	status.Offering = &receipt
 	return status, nil
+}
+
+func (s *ShrineStatus) readLedger(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, userID int64) (int64, error) {
+	start, end := s.monthDates()
+	var earned int64
+	var receipt ShrineOffering
+	err := db.QueryRowContext(ctx, shrineLedgerSQL, userID, start, end, s.Day).Scan(&earned, &receipt.Guardian, &receipt.Fortune, &receipt.Amount)
+	if err != nil {
+		return 0, err
+	}
+	s.Unlocked = s.RechargeRemainingUSD == 0
+	remaining := s.setMonthlyCents(earned)
+	if receipt.Guardian != "" {
+		s.Offering = &receipt
+	} else if s.Unlocked && s.MonthlyCapReached {
+		s.ReadOnlyFortune = s.dailyFortune(userID)
+	}
+	return remaining, nil
 }
 
 func validShrineGuardian(guardian string) bool {
@@ -148,8 +176,8 @@ func (s *CyberShrineService) Offer(ctx context.Context, userID int64, guardian, 
 	defer tx.Rollback()
 	// Serialize every award for this user across days, processes and instances.
 	// The persisted ledger, not browser state or a Redis cache, owns the budget.
-	var lockedID int64
-	err = tx.QueryRowContext(ctx, `SELECT id FROM users WHERE id=$1 AND deleted_at IS NULL AND status='active' FOR UPDATE`, userID).Scan(&lockedID)
+	var rechargeRemaining float64
+	err = tx.QueryRowContext(ctx, shrineRechargeSQL+` AND u.status='active' FOR UPDATE`, userID, policy.UnlockRechargeUSD).Scan(&rechargeRemaining)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, apperrors.Forbidden("SHRINE_ACCOUNT_INACTIVE", "An active account is required")
 	}
@@ -160,24 +188,19 @@ func (s *CyberShrineService) Offer(ctx context.Context, userID int64, guardian, 
 	if day != status.Day {
 		return nil, apperrors.Conflict("SHRINE_DAY_CHANGED", "Refresh the shrine for the new day")
 	}
-	start, end := status.weekDates()
-	var earned int64
-	if err := tx.QueryRowContext(ctx, shrineWeeklyCentsSQL, userID, start, end).Scan(&earned); err != nil {
+	status.RechargeRemainingUSD = rechargeRemaining
+	remaining, err := status.readLedger(ctx, tx, userID)
+	if err != nil {
 		return nil, err
 	}
-	remaining := status.setWeeklyCents(earned)
-	var receipt ShrineOffering
-	err = tx.QueryRowContext(ctx, shrineReceiptSQL, userID, day).Scan(&receipt.Guardian, &receipt.Fortune, &receipt.Amount)
-	if err == nil {
-		status.Offering = &receipt
-		return status, nil // A replay returns the original amount without drawing again.
+	if status.Offering != nil {
+		return status, nil // A replay returns the original receipt even if the gate was raised.
 	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
+	if !status.Unlocked {
+		return nil, apperrors.Forbidden("SHRINE_RECHARGE_REQUIRED", "Cumulative recharge is below the shrine unlock threshold")
 	}
 	if remaining == 0 {
-		status.ReadOnlyFortune = status.dailyFortune(userID)
-		return status, nil // No zero-dollar ledger entry; the next week is unaffected.
+		return status, nil // No zero-dollar ledger entry.
 	}
 	minCents, _ := shrineCents(policy.MinUSD)
 	maxCents, _ := shrineCents(policy.MaxUSD)
@@ -190,7 +213,7 @@ func (s *CyberShrineService) Offer(ctx context.Context, userID int64, guardian, 
 	if amountCents < minCents || amountCents > maxCents {
 		return nil, errors.New("shrine reward outside permitted range")
 	}
-	receipt = ShrineOffering{Guardian: guardian, Fortune: status.dailyFortune(userID), Amount: float64(amountCents) / 100}
+	receipt := ShrineOffering{Guardian: guardian, Fortune: status.dailyFortune(userID), Amount: float64(amountCents) / 100}
 	// Send exact decimal cents to PostgreSQL, avoiding float arithmetic in money updates.
 	amount := fmt.Sprintf("%d.%02d", amountCents/100, amountCents%100)
 	_, err = tx.ExecContext(ctx, `INSERT INTO cyber_shrine_offerings (user_id,reward_day,guardian,fortune,amount) VALUES ($1,$2,$3,$4,$5)`, userID, day, guardian, receipt.Fortune, amount)
@@ -205,7 +228,8 @@ func (s *CyberShrineService) Offer(ctx context.Context, userID int64, guardian, 
 		return nil, err
 	}
 	status.Offering = &receipt
-	status.setWeeklyCents(earned + amountCents)
+	capCents, _ := shrineCents(status.MonthlyCapUSD)
+	status.setMonthlyCents(capCents - remaining + amountCents)
 	cacheCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if s.billing != nil {

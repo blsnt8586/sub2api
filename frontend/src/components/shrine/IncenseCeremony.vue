@@ -6,6 +6,7 @@
     aria-hidden="true"
   >
     <video
+      v-release-video
       :src="movies[guardian]"
       autoplay
       muted
@@ -25,9 +26,10 @@ import gpt from '@/assets/cyber-shrine/gpt-rite.mp4'
 import claude from '@/assets/cyber-shrine/claude-rite.mp4'
 import gemini from '@/assets/cyber-shrine/gemini-rite.mp4'
 import deepseek from '@/assets/cyber-shrine/deepseek-rite.mp4'
+import { vReleaseVideo } from './releaseVideo'
 
 defineProps<{ guardian: Guardian }>()
-const emit = defineEmits<{ settled: [] }>()
+const emit = defineEmits<{ returning: []; settled: [] }>()
 const movies = { gpt, claude, gemini, deepseek }
 const phase = ref<'loading' | 'playing' | 'holding' | 'returning'>('loading')
 const stallMs = 8_000
@@ -51,6 +53,7 @@ function hold() {
   phase.value = 'holding'
   timeout = setTimeout(() => {
     phase.value = 'returning'
+    emit('returning')
     timeout = setTimeout(finish, dissolveMs)
   }, holdMs)
 }

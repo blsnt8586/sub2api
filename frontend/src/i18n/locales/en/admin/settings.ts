@@ -773,12 +773,14 @@ export default {
         title: 'Payment Settings',
         shrine: {
           title: 'Cyber Shrine',
-          description: 'Daily offerings grant random account credit. Each user can claim once per day. Amounts are in USD, in whole cents.',
+          description: 'After cumulative top-ups reach the unlock threshold, daily offerings grant random account credit. Each user can claim once per day. Amounts are in USD, in whole cents.',
           minimum: 'Minimum per offering',
           maximum: 'Maximum per offering',
-          weeklyCap: 'Weekly limit per user',
-          budgetHint: 'At most $3 per user each week; you may lower it or set 0 to pause rewards. Resets Monday at 00:00 Beijing time. Previous awards count toward the limit; if less than the minimum remains, only the remainder is granted.',
-          invalid: 'Use whole cents with 0.01 ≤ minimum ≤ maximum ≤ 3.00. The weekly limit must be between 0 and 3.00 USD.',
+          unlockRecharge: 'Total top-ups required to unlock',
+          unlockHint: 'Spending your balance does not affect eligibility. Set to 0 to unlock without a top-up.',
+          monthlyCap: 'Monthly limit per user',
+          budgetHint: 'Set the maximum monthly reward per user here. Set to 0 to pause rewards. Resets at 00:00 Beijing time on the first of each month. Previous rewards this month still count after a change. If less than the minimum remains, only the remainder is granted.',
+          invalid: 'Use whole cents. The unlock threshold and monthly limit must be non-negative, and the per-offering amounts must satisfy 0.01 ≤ minimum ≤ maximum.',
         },
         description: 'Configure payment system options',
         tokenPark: {

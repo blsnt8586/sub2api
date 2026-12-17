@@ -5,7 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ShrineLauncher from '../ShrineLauncher.vue'
 import zh from '@/i18n/locales/zh/shrine'
 
-const app = reactive({ shrineOpen: false })
+const app = reactive({
+  shrineOpen: false,
+  cachedPublicSettings: { payment_enabled: true, payment_balance_disabled: false },
+})
 const tour = reactive({ active: false })
 const announcements = reactive({ loading: false, currentPopup: null as null | object })
 const compliance = reactive({ loading: false, shouldShow: false })
@@ -16,13 +19,16 @@ const route = reactive({
   meta: { requiresAuth: true },
 })
 const replace = vi.fn()
+const push = vi.fn()
+const getStatus = vi.hoisted(() => vi.fn())
+vi.mock('@/api/cyberShrine', () => ({ getShrineStatus: getStatus }))
 vi.mock('@/stores', () => ({
   useAppStore: () => app,
   useAnnouncementStore: () => announcements,
   useAdminComplianceStore: () => compliance,
   useOnboardingStore: () => ({ getDriverInstance: () => (tour.active ? {} : null) }),
 }))
-vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ replace }) }))
+vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ replace, push }) }))
 
 let wrapper: ReturnType<typeof mount>
 const elements = () => new DOMWrapper(document.body)
@@ -54,10 +60,12 @@ async function settle() {
   await vi.advanceTimersByTimeAsync(500)
 }
 beforeEach(() => {
+  getStatus.mockResolvedValue(null)
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-12-17T10:00:00+08:00'))
   localStorage.clear()
   tour.active = false
+  Object.assign(app.cachedPublicSettings, { payment_enabled: true, payment_balance_disabled: false })
   Object.assign(route, { path: '/dashboard', query: {}, meta: { requiresAuth: true } })
   Object.assign(compliance, { loading: false, shouldShow: false })
   Object.assign(announcements, { loading: false, currentPopup: null })
@@ -70,6 +78,37 @@ afterEach(() => {
 })
 
 describe('automatic shrine on platform entry', () => {
+  it.each([
+    [true, false, '/purchase'],
+    [true, true, '/redeem'],
+    [false, false, '/redeem'],
+  ] as const)('closes and routes to a usable top-up page (payment %s, disabled %s)', async (enabled, disabled, target) => {
+    app.cachedPublicSettings = { payment_enabled: enabled, payment_balance_disabled: disabled }
+    const dialog = render()
+    await settle()
+    expect(dialog.open).toBe(true)
+    await elements().get('shrine-ritual-stub').trigger('recharge')
+    await nextTick()
+    expect(dialog.open).toBe(false)
+    expect(push).toHaveBeenCalledWith(target)
+  })
+
+  it('starts the first manual read with the lazy component and does not reuse it on reopen', async () => {
+    localStorage.setItem('sub2api:shrine:auto-open:42', 'false')
+    const dialog = render()
+    expect(getStatus).not.toHaveBeenCalled()
+    getStatus.mockRejectedValueOnce(new Error('offline'))
+    app.shrineOpen = true
+    await settle()
+    expect(dialog.open).toBe(true)
+    expect(getStatus).toHaveBeenCalledTimes(1)
+    await elements().get('dialog').trigger('cancel')
+    app.shrineOpen = true
+    await settle()
+    // Subsequent reads belong to the already mounted ritual (stubbed here).
+    expect(getStatus).toHaveBeenCalledTimes(1)
+  })
+
   it('counts a visible dialog without an offering, even when refreshed before closing', async () => {
     const first = render()
     await settle()
@@ -115,6 +154,7 @@ describe('automatic shrine on platform entry', () => {
     const pending = render()
     await vi.advanceTimersByTimeAsync(200)
     expect(pending.open).toBe(false)
+    expect(getStatus).not.toHaveBeenCalled()
     wrapper.unmount()
     const refreshed = render()
     await settle()

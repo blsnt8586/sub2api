@@ -65,7 +65,7 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 		SettingKeyLoginAgreementUpdatedAt:                   defaultLoginAgreementDate,
 		SettingKeyLoginAgreementDocuments:                   loginAgreementDocumentsJSON,
 		SettingKeyTokenParkRewardEnabled:                    "true",
-		SettingKeyCyberShrineReward:                         `{"min_usd":0.10,"max_usd":0.50,"weekly_cap_usd":3}`,
+		SettingKeyCyberShrineReward:                         `{"min_usd":0.10,"max_usd":0.50,"monthly_cap_usd":3,"unlock_recharge_usd":10}`,
 		SettingKeyTokenParkMinBalanceUSD:                    "20",
 		SettingKeyTokenParkGameRewardsUSD:                   `{"miner":1,"ocean":1,"tower":1,"farm":0,"guga":0}`,
 		SettingKeyTokenParkVisibleGames:                     `{"miner":true,"ocean":true,"tower":true,"farm":true,"guga":true}`,
@@ -302,7 +302,7 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 	if err != nil {
 		slog.Warn("invalid shrine reward settings; payouts paused", "error", err)
 		shrineReward = defaultCyberShrineRewardPolicy()
-		shrineReward.WeeklyCapUSD = 0
+		shrineReward.MonthlyCapUSD = 0
 	}
 	emailVerifyEnabled := settings[SettingKeyEmailVerifyEnabled] == "true"
 	loginAgreementDocuments := parseLoginAgreementDocuments(settings[SettingKeyLoginAgreementDocuments])

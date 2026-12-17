@@ -15,15 +15,38 @@ import (
 )
 
 func TestCyberShrinePolicyRejectsUnsafeAmounts(t *testing.T) {
-	for _, policy := range []CyberShrineRewardPolicy{
-		{0, 0.5, 3}, {0.4, 0.1, 3}, {0.1, 3.01, 3}, {0.1, 0.5, 3.01},
-		{0.001, 0.5, 3}, {0.1, 0.555, 3}, {0.1, 0.5, -1}, {0.1, 0.5, 0.001},
-		{math.NaN(), 0.5, 3}, {0.1, math.Inf(1), 3},
+	for _, tc := range []struct {
+		min, max, cap, unlock float64
+	}{
+		{0, 0.5, 3, 10}, {0.4, 0.1, 3, 10}, {0.1, 3.001, 3, 10}, {0.1, 0.5, 5.001, 10},
+		{0.001, 0.5, 3, 10}, {0.1, 0.555, 3, 10}, {0.1, 0.5, -1, 10}, {0.1, 0.5, 0.001, 10},
+		{math.NaN(), 0.5, 3, 10}, {0.1, math.Inf(1), 3, 10},
+		{0.1, 0.5, 3, -1}, {0.1, 0.5, 3, 10.001}, {0.1, 0.5, 3, math.NaN()}, {0.1, 0.5, 3, math.Inf(1)},
 	} {
+		policy := CyberShrineRewardPolicy{MinUSD: tc.min, MaxUSD: tc.max, MonthlyCapUSD: tc.cap, UnlockRechargeUSD: tc.unlock}
 		require.Error(t, policy.validate(), "%+v", policy)
 	}
-	for _, policy := range []CyberShrineRewardPolicy{{0.1, 0.5, 3}, {0.01, 3, 3}, {0.1, 0.1, 0}, {0.5, 0.5, 0.2}} {
+	for _, policy := range []CyberShrineRewardPolicy{
+		defaultCyberShrineRewardPolicy(),
+		{MinUSD: 0.01, MaxUSD: 100, MonthlyCapUSD: 500, UnlockRechargeUSD: 100.01},
+		{MinUSD: 0.10, MaxUSD: 25, MonthlyCapUSD: 500, UnlockRechargeUSD: 10},
+		{MinUSD: 0.1, MaxUSD: 0.1, MonthlyCapUSD: 0, UnlockRechargeUSD: 0},
+		{MinUSD: 0.5, MaxUSD: 0.5, MonthlyCapUSD: 0.2, UnlockRechargeUSD: 0.01},
+	} {
 		require.NoError(t, policy.validate())
+	}
+}
+
+func TestCyberShrinePolicyLegacyBudget(t *testing.T) {
+	for _, cap := range []float64{0, 2} {
+		raw, err := json.Marshal(map[string]float64{"min_usd": 0.10, "max_usd": 0.30, "weekly_cap_usd": cap})
+		require.NoError(t, err)
+		stored := string(raw)
+		svc := &SettingService{settingRepo: &shrineSettingsRepo{raw: &stored}, cfg: &config.Config{}}
+		policy, err := svc.GetCyberShrineRewardPolicy(context.Background())
+		require.NoError(t, err)
+		require.Equal(t, CyberShrineRewardPolicy{MinUSD: 0.10, MaxUSD: 0.30, MonthlyCapUSD: cap, UnlockRechargeUSD: 10}, policy)
+		require.Equal(t, policy, *svc.parseSettings(map[string]string{SettingKeyCyberShrineReward: stored}).CyberShrineReward)
 	}
 }
 
@@ -31,7 +54,7 @@ func TestCyberShrinePolicyRoundTripAndOmittedPreservation(t *testing.T) {
 	ctx := context.Background()
 	repo := &settingUpdateRepoStub{}
 	svc := &SettingService{settingRepo: repo, cfg: &config.Config{}}
-	policy := CyberShrineRewardPolicy{0.15, 0.60, 2.5}
+	policy := CyberShrineRewardPolicy{MinUSD: 0.15, MaxUSD: 25, MonthlyCapUSD: 500, UnlockRechargeUSD: 12.34}
 	require.NoError(t, svc.UpdateSettings(ctx, &SystemSettings{CyberShrineReward: &policy}))
 	stored, err := parseCyberShrineRewardPolicy(repo.updates[SettingKeyCyberShrineReward])
 	require.NoError(t, err)
@@ -40,7 +63,7 @@ func TestCyberShrinePolicyRoundTripAndOmittedPreservation(t *testing.T) {
 	require.Equal(t, policy, *parsed.CyberShrineReward)
 	require.NoError(t, svc.UpdateSettings(ctx, &SystemSettings{}))
 	require.NotContains(t, repo.updates, SettingKeyCyberShrineReward, "an unrelated settings update cannot reset the budget")
-	policy.WeeklyCapUSD = 3.01
+	policy.MonthlyCapUSD = 5.001
 	require.Error(t, svc.UpdateSettings(ctx, &SystemSettings{CyberShrineReward: &policy}))
 }
 
@@ -76,29 +99,31 @@ func TestCyberShrinePolicyReadFailureCannotEnablePayout(t *testing.T) {
 	_, err = svc.GetCyberShrineRewardPolicy(ctx)
 	require.Error(t, err)
 	repo.err = nil
-	for _, raw := range []string{"", "null", "bad json", `{"min_usd":0.1,"max_usd":0.5,"weekly_cap_usd":4}`} {
+	for _, raw := range []string{"", "null", "bad json", `{"min_usd":0.1,"max_usd":0.5,"weekly_cap_usd":90071992547409.92}`} {
 		repo.raw = &raw
 		_, err = svc.GetCyberShrineRewardPolicy(ctx)
 		require.Error(t, err, raw)
 	}
 }
 
-func TestCyberShrineWeekBoundaries(t *testing.T) {
+func TestCyberShrineMonthBoundaries(t *testing.T) {
 	svc := NewCyberShrineService(nil, nil, nil, nil)
 	for _, tc := range []struct{ instant, day, start, reset string }{
-		{"2026-11-29T15:59:59Z", "2026-11-29", "2026-11-23", "2026-11-30"},
-		{"2026-11-29T16:00:00Z", "2026-11-30", "2026-11-30", "2026-12-07"},
-		{"2027-01-01T00:00:00Z", "2027-01-01", "2026-12-28", "2027-01-04"},
+		{"2026-11-30T15:59:59Z", "2026-11-30", "2026-11-01", "2026-12-01"},
+		{"2026-11-30T16:00:00Z", "2026-12-01", "2026-12-01", "2027-01-01"},
+		{"2026-12-31T16:00:00Z", "2027-01-01", "2027-01-01", "2027-02-01"},
+		{"2027-02-28T15:59:59Z", "2027-02-28", "2027-02-01", "2027-03-01"},
+		{"2028-02-29T15:59:59Z", "2028-02-29", "2028-02-01", "2028-03-01"},
 	} {
 		now, err := time.Parse(time.RFC3339, tc.instant)
 		require.NoError(t, err)
 		svc.now = func() time.Time { return now }
 		status := svc.today(defaultCyberShrineRewardPolicy())
-		start, end := status.weekDates()
+		start, end := status.monthDates()
 		require.Equal(t, tc.day, status.Day)
 		require.Equal(t, tc.start, start)
 		require.Equal(t, tc.reset, end)
-		require.Equal(t, 0, status.WeeklyReset.Hour())
+		require.Equal(t, 0, status.MonthlyReset.Hour())
 	}
 }
 

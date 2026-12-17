@@ -5,6 +5,7 @@ function surfaces() {
   const video = document.createElement('video')
   const canvas = document.createElement('canvas')
   const ctx = {
+    scale: vi.fn(),
     clearRect: vi.fn(),
     createRadialGradient: vi.fn((...coords: number[]) => {
       expect(coords.every(Number.isFinite)).toBe(true)
@@ -24,6 +25,21 @@ function surfaces() {
 }
 
 describe('guardian light tracks', () => {
+  it('scales only the overlay to the displayed cover size while retaining the original coordinates', () => {
+    const { video, canvas, ctx } = surfaces()
+    Object.defineProperty(canvas, 'clientWidth', { value: 480 })
+    Object.defineProperty(canvas, 'clientHeight', { value: 360 })
+    Object.defineProperty(video, 'requestVideoFrameCallback', { value: undefined })
+    const dispose = illuminatePortrait('gpt', video, canvas)
+    expect([canvas.width, canvas.height]).toEqual([480, 480])
+    expect(ctx.scale).toHaveBeenCalledWith(0.5, 0.5)
+    video.currentTime = 5.75
+    video.dispatchEvent(new Event('timeupdate'))
+    expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 960, 960)
+    expect(ctx.createRadialGradient).toHaveBeenCalledWith(699, 326.5, 0, 699, 326.5, 134)
+    dispose?.()
+  })
+
   it('follows the decoded pendant frame, then cancels the pending frame on disposal', () => {
     const { video, canvas, ctx } = surfaces()
     const request = vi

@@ -26,17 +26,20 @@ const initial = (): ShrineStatus => ({
   next_reset: new Date(Date.now() + 3600_000).toISOString(),
   min_usd: 0.1,
   max_usd: 0.5,
-  weekly_cap_usd: 3,
-  weekly_earned_usd: 0,
-  weekly_remaining_usd: 3,
-  weekly_cap_reached: false,
-  weekly_reset: '2026-12-07T00:00:00+08:00',
+  unlock_recharge_usd: 10,
+  recharge_remaining_usd: 0,
+  unlocked: true,
+  monthly_cap_usd: 3,
+  monthly_earned_usd: 0,
+  monthly_remaining_usd: 3,
+  monthly_cap_reached: false,
+  monthly_reset: '2026-12-01T00:00:00+08:00',
   offering: null,
 })
 const wrappers: ReturnType<typeof mount>[] = []
-function render(locale = 'zh') {
+function render(locale = 'zh', initialStatus?: Promise<ShrineStatus | null>) {
   const wrapper = mount(ShrineRitual, {
-    props: { open: true },
+    props: { open: true, initialStatus },
     global: {
       plugins: [createI18n({ legacy: false, locale, messages: { zh: { shrine: zh }, en: { shrine: en } } })],
       stubs: { Icon: true },
@@ -56,48 +59,115 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('shrine weekly credit budget', () => {
+describe('shrine recharge gate', () => {
+  const gated = () => ({ ...initial(), unlocked: false, unlock_recharge_usd: 12.5, recharge_remaining_usd: 2.51 })
+
+  it('keeps the scroll sealed until recharged and refreshes eligibility on reopen', async () => {
+    getStatus.mockResolvedValueOnce(gated())
+    const w = render()
+    await w.setProps({ onlineRecharge: true })
+    await flushPromises()
+    const panel = w.get('.ritual[aria-hidden="false"]')
+    expect(panel.text()).toContain('累计充值满 $12.50 即可解锁')
+    expect(panel.text()).toContain('还需充值 $2.51')
+    expect(panel.get('.recharge').text()).toBe('去充值')
+    expect(w.find('.offer, .verse, .credited').exists()).toBe(false)
+    await panel.get('.recharge').trigger('click')
+    expect(w.emitted('recharge')).toHaveLength(1)
+    expect(offer).not.toHaveBeenCalled()
+    await w.setProps({ open: false })
+    await w.setProps({ open: true })
+    await flushPromises()
+    expect(w.get('.offer').text()).toBe(zh.light)
+    expect(w.find('.recharge').exists()).toBe(false)
+  })
+
+  it('does not reveal the read-only fortune when the user is locked and rewards are paused', async () => {
+    getStatus.mockResolvedValue({ ...gated(), monthly_cap_usd: 0, monthly_cap_reached: true, read_only_fortune: 51 })
+    const w = render()
+    await flushPromises()
+    expect(w.find('.verse, .offer, .credited').exists()).toBe(false)
+    expect(w.get('.recharge').text()).toBe(zh.redeem)
+  })
+
+  it('shows the updated threshold instead of a retry if eligibility changed while open', async () => {
+    getStatus.mockResolvedValueOnce(initial()).mockResolvedValue(gated())
+    offer.mockRejectedValue(new Error('SHRINE_RECHARGE_REQUIRED'))
+    const w = render()
+    await flushPromises()
+    await w.get('.offer').trigger('click')
+    await flushPromises()
+    expect(w.get('.unlock').text()).toContain('$12.50')
+    expect(w.find('[role="alert"], .offer, .credited').exists()).toBe(false)
+    expect(offer).toHaveBeenCalledOnce()
+  })
+
+  it('keeps a real receipt visible if the threshold was raised afterwards', async () => {
+    getStatus.mockResolvedValue({ ...gated(), offering: { guardian: 'gpt', fortune: 17, amount_usd: 0.2 } })
+    const w = render()
+    await flushPromises()
+    expect(w.get('.credited').text()).toContain('$0.20')
+    expect(w.find('.recharge, .offer').exists()).toBe(false)
+  })
+
+  it('allows unlimited local admin practice without issuing credit below the threshold', async () => {
+    auth.isAdmin = true
+    getStatus.mockResolvedValue(gated())
+    const w = render()
+    await flushPromises()
+    for (const role of roles) {
+      await w.get(`button[data-guardian="${role}"]`).trigger('click')
+      await w.get('.ritual[aria-hidden="false"] .offer').trigger('click')
+      expect(w.find('.verse').exists()).toBe(true)
+      expect(w.find('.credited, .recharge').exists()).toBe(false)
+    }
+    expect(offer).not.toHaveBeenCalled()
+    expect(auth.refreshUser).not.toHaveBeenCalled()
+  })
+})
+
+describe('shrine monthly credit budget', () => {
   it('shows no amount or range on the unopened scroll, even below the configured minimum', async () => {
-    getStatus.mockResolvedValue({ ...initial(), weekly_earned_usd: 2.95, weekly_remaining_usd: 0.05 })
+    getStatus.mockResolvedValue({ ...initial(), monthly_earned_usd: 2.95, monthly_remaining_usd: 0.05 })
     const w = render()
     await flushPromises()
     expect(w.text()).not.toContain('$')
     expect(w.text()).not.toContain('随机领')
     expect(w.find('.ritual-action small').exists()).toBe(false)
     expect(w.get('.ritual-copy .offer').attributes('disabled')).toBeUndefined()
-    expect(w.text()).not.toContain('本周已领')
-    expect(w.text()).not.toContain('每人每周累计限额')
+    expect(w.text()).not.toContain('本月已领')
+    expect(w.text()).not.toContain('每人每月累计限额')
     expect(w.find('.budget-track').exists()).toBe(false)
   })
 
-  it('disables claiming when the weekly cap is reached', async () => {
+  it('disables claiming when the monthly cap is reached', async () => {
     getStatus.mockResolvedValue({
       ...initial(),
-      weekly_earned_usd: 3,
-      weekly_remaining_usd: 0,
-      weekly_cap_reached: true,
+      monthly_earned_usd: 3,
+      monthly_remaining_usd: 0,
+      monthly_cap_reached: true,
     })
     const w = render()
     await flushPromises()
-    const button = w.findAll('button').find((b) => b.text().includes('本周赠送额度已领完'))!
+    const button = w.findAll('button').find((b) => b.text().includes('本月赠送额度已领完'))!
     expect(button.attributes('disabled')).toBeDefined()
     await button.trigger('click')
     expect(offer).not.toHaveBeenCalled()
-    expect(w.text()).toContain('下周一再来领额度')
+    expect(w.text()).toContain('下月 1 日北京时间 00:00 恢复领取')
   })
 
-  it('shows a paused message when the administrator sets the weekly cap to zero', async () => {
+  it('shows a paused message when the administrator sets the monthly cap to zero', async () => {
     getStatus.mockResolvedValue({
       ...initial(),
-      weekly_cap_usd: 0,
-      weekly_remaining_usd: 0,
-      weekly_cap_reached: true,
+      monthly_cap_usd: 0,
+      monthly_remaining_usd: 0,
+      monthly_cap_reached: true,
     })
     const w = render()
     await flushPromises()
     const button = w.findAll('button').find((b) => b.text().includes('赠送额度暂时关闭'))!
     expect(button.attributes('disabled')).toBeDefined()
-    expect(w.text()).not.toContain('下周一再来领额度')
+    expect(w.text()).not.toContain('下月 1 日北京时间 00:00 恢复领取')
     expect(w.findAll('.source')).toHaveLength(roles.length)
     expect(w.find('.credited').exists()).toBe(false)
     await button.trigger('click')
@@ -107,9 +177,9 @@ describe('shrine weekly credit budget', () => {
   it('shows exhaustion when another request consumed the remaining credit', async () => {
     offer.mockResolvedValue({
       ...initial(),
-      weekly_earned_usd: 3,
-      weekly_remaining_usd: 0,
-      weekly_cap_reached: true,
+      monthly_earned_usd: 3,
+      monthly_remaining_usd: 0,
+      monthly_cap_reached: true,
     })
     const w = render()
     await flushPromises()
@@ -118,16 +188,16 @@ describe('shrine weekly credit budget', () => {
       .find((b) => b.text().includes('点一炷香'))!
       .trigger('click')
     await flushPromises()
-    expect(w.text()).toContain('本周赠送额度已领完')
+    expect(w.text()).toContain('本月赠送额度已领完')
     expect(w.find('[role="alert"]').exists()).toBe(false)
   })
 
   it('recovers a lost response without issuing another award', async () => {
     const received: ShrineStatus = {
       ...initial(),
-      weekly_earned_usd: 3,
-      weekly_remaining_usd: 0,
-      weekly_cap_reached: true,
+      monthly_earned_usd: 3,
+      monthly_remaining_usd: 0,
+      monthly_cap_reached: true,
       offering: { guardian: 'gpt', fortune: 0, amount_usd: 0.2 },
     }
     getStatus.mockResolvedValueOnce(initial()).mockResolvedValue(received)
@@ -140,7 +210,7 @@ describe('shrine weekly credit budget', () => {
       .trigger('click')
     await flushPromises()
     expect(w.text()).toContain('$0.20 额度已到账')
-    expect(w.text()).not.toContain('本周已领')
+    expect(w.text()).not.toContain('本月已领')
     expect(offer).toHaveBeenCalledTimes(1)
   })
 })
@@ -153,11 +223,11 @@ describe('one daily fortune per guardian', () => {
     expect(w.find('.portrait video, .lights, .preview').exists()).toBe(false)
   })
 
-  it('has 39 consecutive, distinct, attributed excerpts per guardian', () => {
+  it('has 79 consecutive, distinct, attributed readings per guardian', () => {
     const poems = new Set<string>()
     const sources = new Set<string>()
     expect(firstVerseId).toBe(12)
-    expect(verseCount).toBe(39)
+    expect(verseCount).toBe(79)
     for (const role of roles) {
       expect(zh[role].kindled).toMatch(/^.{7}，$/u)
       expect(zh[role].closing).toMatch(/^.{7}。$/u)
@@ -165,22 +235,24 @@ describe('one daily fortune per guardian', () => {
       for (let id = firstVerseId; id < firstVerseId + verseCount; id++) {
         const { text, source, seal } = anthology[role][id]!
         expect(text).toMatch(/^.{1,11}\n.{1,11}$/u)
-        expect(source).toMatch(/《.+》$/u)
+        expect(source.trim().length).toBeGreaterThan(2)
         sources.add(source)
         expect(seal).toHaveLength(2)
         poems.add(text.replace(/[\s，。？！、；：]/gu, ''))
       }
     }
-    expect(poems.size).toBe(156)
-    expect(sources.size).toBe(156)
+    expect(poems.size).toBe(316)
+    expect(sources.size).toBe(316)
   })
 
-  it('interleaves novels and quotations with the classics in the old-server fallback', () => {
+  it('interleaves original classics and modern mixed-format readings in the old-server fallback', () => {
     const day = Date.parse('2026-12-16T00:00:00Z') / 86_400_000
     const cycle = Array.from({ length: verseCount }, (_, i) => dailyVerseId(day + i, 13))
-    expect(cycle[0]).toBe(49) // Same account and reward day as TestCyberShrineMixedFortuneRotation.
+    expect(cycle.slice(0, 8)).toEqual([71, 32, 72, 33, 73, 34, 74, 35])
     expect(new Set(cycle).size).toBe(verseCount)
-    expect(cycle.filter((id) => id >= 43)).toEqual([49, 50, 43, 44, 45, 46, 47, 48])
+    for (let i = 0; i < cycle.length; i++) {
+      if (cycle[i] <= 50) expect(cycle[(i + 1) % cycle.length]).toBeGreaterThan(50)
+    }
     expect(dailyVerseId(day + verseCount, 13)).toBe(cycle[0])
   })
 
@@ -211,15 +283,15 @@ describe('one daily fortune per guardian', () => {
   })
 
   it('uses the server verse across a month boundary without issuing credit when capped', async () => {
-    const capped = { ...initial(), weekly_cap_reached: true, weekly_remaining_usd: 0 }
+    const capped = { ...initial(), monthly_cap_reached: true, monthly_remaining_usd: 0 }
     getStatus
-      .mockResolvedValueOnce({ ...capped, read_only_fortune: 43 })
+      .mockResolvedValueOnce({ ...capped, read_only_fortune: 51 })
       .mockResolvedValue({ ...capped, day: '2026-12-01', read_only_fortune: 12 })
     const w = render()
     await flushPromises()
     const poems = () => w.findAll('.verse').map((verse) => verse.text())
     const first = poems()
-    expect(first).toEqual(roles.map((role) => anthology[role][43]!.text))
+    expect(first).toEqual(roles.map((role) => anthology[role][51]!.text))
     expect(w.findAll('.source')).toHaveLength(roles.length)
     await w.setProps({ open: false })
     await w.setProps({ open: true })
@@ -231,6 +303,36 @@ describe('one daily fortune per guardian', () => {
 })
 
 describe('reading a receipt', () => {
+  it('consumes the concurrent read just once and refreshes normally on reopen', async () => {
+    const w = render(
+      'zh',
+      Promise.resolve({
+        ...initial(),
+        offering: { guardian: 'gemini', fortune: 15, amount_usd: 0.34 },
+      }),
+    )
+    await flushPromises()
+    expect(getStatus).not.toHaveBeenCalled()
+    expect(w.get('.gallery').attributes('data-guardian')).toBe('gemini')
+    await w.setProps({ open: false })
+    await w.setProps({ open: true })
+    await flushPromises()
+    expect(getStatus).toHaveBeenCalledOnce()
+    expect(w.find('.credited').exists()).toBe(false)
+  })
+
+  it('allows a fresh retry if the first read failed before the dialog mounted', async () => {
+    const w = render('zh', Promise.resolve(null))
+    await flushPromises()
+    expect(w.find('[role="alert"]').exists()).toBe(true)
+    expect(getStatus).not.toHaveBeenCalled()
+    await w.get('.ritual-action button').trigger('click')
+    await flushPromises()
+    expect(getStatus).toHaveBeenCalledOnce()
+    expect(w.find('[role="alert"]').exists()).toBe(false)
+    expect(w.find('.offer:enabled').exists()).toBe(true)
+  })
+
   it.each(roles)('keeps the %s receipt as the only choice for the day', async (owner) => {
     getStatus.mockResolvedValue({
       ...initial(),
@@ -288,11 +390,11 @@ describe('reading a receipt', () => {
     }
     expect(readings.size).toBe(verseCount)
     await active().get('.offer').trigger('click')
-    expect(active().get('.verse').text()).toBe(anthology.gemini[43]!.text)
+    expect(active().get('.verse').text()).toBe(anthology.gemini[51]!.text)
     await w.get('button[data-guardian="claude"]').trigger('click')
     expect(active().get('.credited strong').text()).toBe('$0.28')
     await active().get('.offer').trigger('click')
-    expect(active().get('.verse').text()).toBe(anthology.claude[43]!.text)
+    expect(active().get('.verse').text()).toBe(anthology.claude[51]!.text)
     expect(w.find('.credited').exists()).toBe(false)
     await w.setProps({ open: false })
     getStatus.mockResolvedValue({
@@ -334,11 +436,11 @@ describe('reading a receipt', () => {
   it('keeps the credit but never attributes a different poem to an unknown receipt', async () => {
     getStatus.mockResolvedValue({
       ...initial(),
-      offering: { guardian: 'gemini', fortune: 60, amount_usd: 0.23 },
+      offering: { guardian: 'gemini', fortune: 999, amount_usd: 0.23 },
     })
     const w = render()
     await flushPromises()
-    expect(w.get('.saying').text()).toBe('签文编号 60')
+    expect(w.get('.saying').text()).toBe('签文编号 999')
     expect(w.get('.credited strong').text()).toBe('$0.23')
     expect(w.find('.source, .verse, .offer').exists()).toBe(false)
   })
@@ -370,6 +472,9 @@ describe('one-click rituals', () => {
     vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({ ...matchMedia(query), matches: false }))
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
     offer.mockResolvedValue({ ...initial(), offering: { guardian: 'gpt', fortune: 12, amount_usd: 0.41 } })
   })
   afterEach(() => {
@@ -383,9 +488,135 @@ describe('one-click rituals', () => {
     await vi.advanceTimersByTimeAsync(2_200)
   }
 
+  async function startPortrait(w: ReturnType<typeof render>) {
+    await w.get('.portrait img').trigger('load')
+    await vi.advanceTimersByTimeAsync(140)
+    await w.get('.portrait video').trigger('playing')
+  }
+
+  it('keeps one outgoing still and starts only the last film after rapid switches', async () => {
+    const ctx = { resetTransform: vi.fn(), drawImage: vi.fn(), scale: vi.fn() }
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
+    const w = render()
+    await flushPromises()
+    await startPortrait(w)
+    const movie = w.get<HTMLVideoElement>('.portrait video').element
+    Object.defineProperty(movie, 'readyState', { value: movie.HAVE_CURRENT_DATA })
+    await w.get('button[data-guardian="claude"]').trigger('click')
+    expect(ctx.drawImage).toHaveBeenCalledWith(movie, 0, 0, 960, 960)
+    expect(movie.hasAttribute('src')).toBe(false)
+    expect(w.get('canvas.outgoing').attributes('data-crop')).toBe('gpt')
+    const oldPoster = w.get('.poster')
+    await oldPoster.trigger('load')
+    await vi.advanceTimersByTimeAsync(90)
+    expect(w.find('video').exists()).toBe(false)
+    await w.get('button[data-guardian="deepseek"]').trigger('click')
+    expect(w.get('.underlay').attributes('src')).toContain('deepseek-preview.webp')
+    await oldPoster.trigger('load')
+    await vi.advanceTimersByTimeAsync(90)
+    expect(w.find('.poster.ready, video, canvas').exists()).toBe(false)
+    await w.get('.poster').trigger('load')
+    await vi.advanceTimersByTimeAsync(49)
+    expect(w.find('video').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(w.get('video').attributes('src')).toContain('deepseek-tinglan-loop.mp4')
+    expect(HTMLMediaElement.prototype.load).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the inline image under a failed poster and only reveals playing video', async () => {
+    const w = render()
+    await flushPromises()
+    await w.get('.poster').trigger('error')
+    expect(w.get('.underlay').attributes('src')).toContain('gpt-preview.webp')
+    expect(w.get('video').attributes('poster')).toBeUndefined()
+    expect(w.find('video.ready').exists()).toBe(false)
+    await w.get('video').trigger('playing')
+    expect(w.find('video.ready').exists()).toBe(true)
+    await w.get('video').trigger('error')
+    expect(w.find('video, canvas').exists()).toBe(false)
+    expect(w.find('.underlay').exists()).toBe(true)
+  })
+
+  it('waits for the receipt and matching poster before requesting a film, then lights only decoded frames', async () => {
+    getStatus.mockResolvedValue({
+      ...initial(),
+      offering: { guardian: 'deepseek', fortune: 15, amount_usd: 0.34 },
+    })
+    const w = render()
+    expect(w.find('.portrait, video, canvas, .sealed-scroll, .offer').exists()).toBe(false)
+    await flushPromises()
+    const poster = w.get('.portrait img')
+    expect(poster.attributes('src')).toContain('deepseek-tinglan-poster.webp')
+    expect(w.find('video, canvas').exists()).toBe(false)
+    await poster.trigger('load')
+    expect(w.get('video').attributes('src')).toContain('deepseek-tinglan-loop.mp4')
+    expect(w.find('canvas').exists()).toBe(false)
+    await w.get('video').trigger('playing')
+    expect(w.find('.lights').exists()).toBe(true)
+  })
+
+  it('does not compete with an immediate offering and releases the clip on close', async () => {
+    const w = render()
+    await flushPromises()
+    await w.get('.offer').trigger('click')
+    await w.get('.portrait img').trigger('load')
+    expect(w.find('.portrait video').exists()).toBe(false)
+    const clip = w.get('.ceremony video')
+    await w.setProps({ open: false })
+    expect(clip.attributes('src')).toBeUndefined()
+    expect(HTMLMediaElement.prototype.load).toHaveBeenCalledOnce()
+  })
+
+  it('pauses the portrait until the dissolve and releases the old stream when switching', async () => {
+    auth.isAdmin = true
+    const w = render()
+    await flushPromises()
+    await startPortrait(w)
+    const movie = w.get('.portrait video')
+    await w.get('.offer').trigger('click')
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalledOnce()
+    const clip = w.get('.ceremony video')
+    await clip.trigger('playing')
+    await clip.trigger('ended')
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce()
+    expect(w.get('.portrait video').element).toBe(movie.element)
+    await w.get('button[data-guardian="gemini"]').trigger('click')
+    expect(movie.attributes('src')).toBeUndefined()
+    expect(clip.attributes('src')).toBeUndefined()
+    expect(w.find('video, canvas').exists()).toBe(false)
+    expect(HTMLMediaElement.prototype.load).toHaveBeenCalledTimes(2)
+  })
+
+  it('holds a still and gives the ceremony the connection when the portrait is still downloading', async () => {
+    const ctx = { resetTransform: vi.fn(), drawImage: vi.fn(), scale: vi.fn() }
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
+    const w = render()
+    await flushPromises()
+    await startPortrait(w)
+    const frame = w.get('canvas').element
+    const movie = w.get<HTMLVideoElement>('.portrait video').element
+    Object.defineProperties(movie, {
+      networkState: { value: movie.NETWORK_LOADING },
+      readyState: { value: movie.HAVE_CURRENT_DATA },
+    })
+    await w.get('.offer').trigger('click')
+    expect(ctx.drawImage).toHaveBeenCalledWith(movie, 0, 0, 960, 960)
+    expect(w.get('.portrait canvas').element).toBe(frame)
+    expect(w.find('.lights, .portrait video').exists()).toBe(false)
+    expect(movie.hasAttribute('src')).toBe(false)
+    await completeCeremony(w)
+    expect(w.get('.portrait video').element).not.toBe(movie)
+    expect(w.find('canvas').exists()).toBe(false)
+    await w.get('.portrait video').trigger('playing')
+    expect(w.find('.lights').exists()).toBe(true)
+  })
+
   it('falls back to the matching poster only for the portrait that failed', async () => {
     const w = render()
     await flushPromises()
+    await startPortrait(w)
     const film = w.get('.portrait video')
     expect(film.attributes('src')).toContain('gpt-wangshu-loop.mp4')
     expect(film.attributes('poster')).toBe(w.get('.portrait img').attributes('src'))
@@ -393,6 +624,7 @@ describe('one-click rituals', () => {
     expect(w.get('.portrait img').attributes('src')).toContain('gpt-wangshu-poster.webp')
     expect(w.find('.portrait video, .lights').exists()).toBe(false)
     await w.get('button[data-guardian="claude"]').trigger('click')
+    await startPortrait(w)
     await film.trigger('error')
     expect(w.get('.portrait video').attributes('src')).toContain('claude-yingtang-loop.mp4')
     expect(w.find('.portrait canvas.lights').exists()).toBe(true)
@@ -403,6 +635,7 @@ describe('one-click rituals', () => {
     await flushPromises()
     for (const role of roles) {
       await w.get(`button[data-guardian="${role}"]`).trigger('click')
+      await startPortrait(w)
       const name = `${role}-${en[role].name.toLowerCase()}`
       expect(w.findAll('.portrait video')).toHaveLength(1)
       const movie = w.get('.portrait video')
@@ -469,6 +702,7 @@ describe('one-click rituals', () => {
       const w = render()
       await flushPromises()
       await w.get(`button[data-guardian="${role}"]`).trigger('click')
+      await startPortrait(w)
       const panel = w.get('.ritual[aria-hidden="false"]')
       expect(w.find('.portrait canvas.lights').exists()).toBe(true)
       expect(panel.findAll('button')).toHaveLength(1)
@@ -534,7 +768,7 @@ describe('one-click rituals', () => {
         await active().get('.offer').trigger('click')
         expect(w.get('.ceremony video').attributes('src')).toContain(`${role}-rite.mp4`)
         await completeCeremony(w)
-        const slot = (role === 'gpt' ? [20, 28] : [43, 12])[attempt]
+        const slot = role === 'gpt' ? [52, 13][attempt] : [51, 12][attempt]
         expect(active().get('.verse').text()).toBe(anthology[role][slot]!.text)
         expect(w.find('.credited, .lock-mark').exists()).toBe(false)
       }
@@ -547,9 +781,9 @@ describe('one-click rituals', () => {
     auth.isAdmin = true
     getStatus.mockResolvedValue({
       ...initial(),
-      weekly_cap_usd: 0,
-      weekly_remaining_usd: 0,
-      weekly_cap_reached: true,
+      monthly_cap_usd: 0,
+      monthly_remaining_usd: 0,
+      monthly_cap_reached: true,
     })
     const w = render()
     await flushPromises()

@@ -1,12 +1,12 @@
 <template>
-  <div v-if="open" class="shrine" :data-guardian="selected">
+  <div v-if="open" class="shrine" :data-guardian="selected" :aria-busy="!status && !failed">
     <div class="guardian-shelf" role="group" :aria-label="t('shrine.collection')">
       <button
         v-for="(brand, id) in guardians"
         :key="id"
         type="button"
         class="guardian-card"
-        :aria-pressed="selected === id"
+        :aria-pressed="!!status && selected === id"
         :data-guardian="id"
         :disabled="!!working || locked || !status || failed"
         :data-locked="locked && selected !== id"
@@ -19,11 +19,13 @@
           ><small>{{ t(`shrine.${id}.wish`) }}</small></span
         >
         <Icon v-if="locked && selected !== id" class="lock-mark" name="lock" size="xs" aria-hidden="true" />
-        <span v-else-if="selected === id" class="selected-mark" aria-hidden="true" />
+        <span v-else-if="status && selected === id" class="selected-mark" aria-hidden="true" />
       </button>
     </div>
     <section class="altar" :aria-label="t(`shrine.${selected}.name`)">
-      <GuardianGallery :guardian="selected" :playing="playing" @settled="stop" />
+      <!-- The daily receipt may select a different guardian. Don't start a speculative GPT stream. -->
+      <GuardianGallery v-if="status || failed" :guardian="selected" :playing="playing" @settled="stop" />
+      <div v-else class="gallery pending" aria-hidden="true" />
       <div class="ritual-stack">
         <!-- All four text panels participate in sizing; only the selected panel is interactive. -->
         <div
@@ -35,7 +37,7 @@
         >
           <div class="ritual-copy" :data-received="!!card && selected === id && !playing" aria-live="polite">
             <div
-              v-if="!locked || selected === id"
+              v-if="(status || failed) && (!locked || selected === id)"
               class="inscription"
               :class="{ settled: locked && !playing && !failed }"
             >
@@ -49,7 +51,11 @@
               <template v-else-if="!card">
                 <h3>{{ t('shrine.fortune') }}</h3>
                 <img class="sealed-scroll" src="@/assets/cyber-shrine/sealed-scroll.svg" alt="" />
-                <p v-if="status && !failed" class="awaiting">{{ t('shrine.sealed') }}</p>
+                <p v-if="status && needsRecharge && !failed" class="awaiting unlock">
+                  <Icon name="lock" size="sm" aria-hidden="true" />
+                  {{ t('shrine.unlock', { amount: money(status.unlock_recharge_usd) }) }}
+                </p>
+                <p v-else-if="status && !failed" class="awaiting">{{ t('shrine.sealed') }}</p>
               </template>
               <template v-else-if="card.seal">
                 <div class="fortune-heading">
@@ -82,14 +88,23 @@
                 </div>
                 <template v-else-if="failed">
                   <p role="alert">{{ t('shrine.error') }}</p>
-                  <button type="button" @click="loadStatus">{{ t('shrine.retry') }}</button>
+                  <button type="button" @click="loadStatus()">{{ t('shrine.retry') }}</button>
+                </template>
+                <template v-else-if="needsRecharge && status">
+                  <button v-if="onlineRecharge || !auth.isSimpleMode" type="button" class="recharge" @click="emit('recharge')">
+                    <Icon :name="onlineRecharge ? 'creditCard' : 'gift'" size="sm" />
+                    {{ t(onlineRecharge ? 'shrine.topUp' : 'shrine.redeem') }}
+                  </button>
+                  <small v-if="status.recharge_remaining_usd < status.unlock_recharge_usd">
+                    {{ t('shrine.rechargeRemaining', { amount: money(status.recharge_remaining_usd) }) }}
+                  </small>
                 </template>
                 <template v-else>
                   <button
                     v-if="!locked"
                     type="button"
                     class="offer"
-                    :disabled="!!working || !status || (status.weekly_cap_reached && !practice)"
+                    :disabled="!!working || !status || (status.monthly_cap_reached && !practice)"
                     @click="offer"
                   >
                     <Icon name="incense" size="sm" />{{ actionLabel }}
@@ -120,7 +135,12 @@ import { useAuthStore } from '@/stores/auth'
 import { dailyVerseId, nextPracticeVerseId } from './anthology'
 import { useShrineVerse } from './useShrineVerse'
 
-const props = defineProps<{ open: boolean }>()
+const props = defineProps<{
+  open: boolean
+  initialStatus?: Promise<ShrineStatus | null>
+  onlineRecharge?: boolean
+}>()
+const emit = defineEmits<{ recharge: [] }>()
 const { t } = useI18n()
 const auth = useAuthStore()
 const choice = ref<Guardian>('gpt')
@@ -138,7 +158,10 @@ const receipt = computed(() => status.value?.offering)
 // Only the first eligible offering is a real credit. Further administrator
 // rituals cycle through local poems without calling the ledger endpoint.
 const locked = computed(() => !!receipt.value && !auth.isAdmin)
-const practice = computed(() => auth.isAdmin && !!(receipt.value || status.value?.weekly_cap_reached))
+const needsRecharge = computed(() => status.value?.unlocked === false && !receipt.value && !auth.isAdmin)
+const practice = computed(
+  () => auth.isAdmin && !!status.value && (!status.value.unlocked || !!receipt.value || status.value.monthly_cap_reached),
+)
 const selected = computed(() => (locked.value && receipt.value ? receipt.value.guardian : choice.value))
 const practiceCards = ref<Partial<Record<Guardian, number>>>({})
 const practiceCard = computed(() => (practice.value ? practiceCards.value[selected.value] : undefined))
@@ -149,7 +172,7 @@ const fortune = computed(() => {
   if (practiceCard.value !== undefined) return practiceCard.value
   if (shownReceipt.value) return shownReceipt.value.fortune
   if (receipt.value) return null
-  if (!status.value?.weekly_cap_reached) return null
+  if (!status.value?.unlocked || !status.value.monthly_cap_reached) return null
   if (status.value.read_only_fortune !== undefined) return status.value.read_only_fortune
   // Compatibility with servers predating read_only_fortune.
   const day = Date.parse(`${status.value.day}T00:00:00Z`) / 86_400_000
@@ -165,8 +188,8 @@ const panels = computed(() =>
 const actionLabel = computed(() => {
   if (!status.value) return t('shrine.loading')
   if (practice.value) return t('shrine.light')
-  if (status.value.weekly_cap_reached) {
-    return t(status.value.weekly_cap_usd ? 'shrine.weeklyExhausted' : 'shrine.paused')
+  if (status.value.monthly_cap_reached) {
+    return t(status.value.monthly_cap_usd ? 'shrine.monthlyExhausted' : 'shrine.paused')
   }
   return t(working.value === 'offer' ? 'shrine.lighting' : 'shrine.light')
 })
@@ -174,8 +197,8 @@ const actionHint = computed(() => {
   if (!status.value) return ''
   if (practice.value) return t('shrine.practiceHint')
   if (receipt.value) return `${t('shrine.tomorrow')} · ${t('shrine.reset')}`
-  if (!status.value.weekly_cap_usd) return t('shrine.pausedHint')
-  return status.value.weekly_cap_reached ? t('shrine.weeklyComeBack') : ''
+  if (!status.value.monthly_cap_usd) return t('shrine.pausedHint')
+  return status.value.monthly_cap_reached ? t('shrine.monthlyComeBack') : ''
 })
 const money = (amount: number) => `$${amount.toFixed(2)}`
 const hasShortLines = (text: string) => text.split('\n').every((line) => line.length <= 9)
@@ -202,12 +225,14 @@ function display(next: ShrineStatus) {
     resetTimer = setTimeout(loadStatus, Math.max(1_000, Date.parse(next.next_reset) - Date.now() + 300))
 }
 
-async function loadStatus() {
+async function loadStatus(pending?: Promise<ShrineStatus | null>) {
   if (working.value) return
   working.value = 'load'
   failed.value = false
   try {
-    display(await getShrineStatus())
+    const next = await (pending ?? getShrineStatus())
+    if (next) display(next)
+    else failed.value = true
   } catch {
     failed.value = true
   } finally {
@@ -222,7 +247,7 @@ async function offer() {
     playing.value = !reduced.value
     return
   }
-  if (receipt.value || status.value.weekly_cap_reached) return
+  if (!status.value.unlocked || receipt.value || status.value.monthly_cap_reached) return
   working.value = 'offer'
   playing.value = !reduced.value
   try {
@@ -236,7 +261,7 @@ async function offer() {
       const previousDay = status.value.day
       const confirmed = await getShrineStatus()
       display(confirmed)
-      failed.value = !confirmed.offering && !confirmed.weekly_cap_reached && confirmed.day === previousDay
+      failed.value = confirmed.unlocked && !confirmed.offering && !confirmed.monthly_cap_reached && confirmed.day === previousDay
       if (!confirmed.offering) stop()
       else void auth.refreshUser().catch(() => {})
     } catch {
@@ -251,6 +276,7 @@ async function offer() {
 function onVisible() {
   if (props.open && !document.hidden) void loadStatus()
 }
+if (props.open) void loadStatus(props.initialStatus)
 watch(
   () => props.open,
   (open) => {
@@ -260,7 +286,6 @@ watch(
       stop()
     }
   },
-  { immediate: true },
 )
 watch(selected, stop)
 onMounted(() => {

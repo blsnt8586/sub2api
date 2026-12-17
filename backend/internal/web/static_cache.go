@@ -11,6 +11,7 @@ import (
 // Vite emits content-hashed filenames under assets/, so the backend can apply
 // immutable caching without relying on a reverse proxy to classify paths.
 const staticAssetsCacheControl = "public, max-age=31536000, immutable"
+const fingerprintLength = 8
 
 // isFingerprintedEmbeddedAssetPath reports whether a cleaned URL path refers to
 // a Vite asset whose filename contains the default eight-character build hash.
@@ -23,7 +24,6 @@ func isFingerprintedEmbeddedAssetPath(cleanPath string) bool {
 	filename := path.Base(cleanPath)
 	extension := path.Ext(filename)
 	stem := strings.TrimSuffix(filename, extension)
-	const fingerprintLength = 8
 	delimiterIndex := len(stem) - fingerprintLength - 1
 	if extension == "" || delimiterIndex < 1 || stem[delimiterIndex] != '-' {
 		return false
@@ -50,4 +50,10 @@ func applyStaticAssetCacheHeaders(header http.Header, cleanPath string) {
 		return
 	}
 	header.Set("Cache-Control", staticAssetsCacheControl)
+	// Embedded files have no Last-Modified time. Give partial video responses
+	// a strong validator so the browser can reuse ranges across page loads.
+	if strings.HasSuffix(cleanPath, ".mp4") {
+		stem := strings.TrimSuffix(cleanPath, ".mp4")
+		header.Set("ETag", `"`+stem[len(stem)-fingerprintLength:]+`"`)
+	}
 }

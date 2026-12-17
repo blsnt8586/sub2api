@@ -59,11 +59,11 @@ describe('shrine records', () => {
     expect(wrapper.text()).toContain('星河 · 醉后不知天在水，满船清梦压星河。 · 唐珙《题龙阳县青草湖》')
   })
 
-  it('resolves a novel excerpt by its stored ID rather than the current rotation', async () => {
-    list.mockResolvedValueOnce({ ...result, items: [{ ...result.items[0], fortune: 43 }] })
+  it('resolves a modern reading by its stored ID rather than the current rotation', async () => {
+    list.mockResolvedValueOnce({ ...result, items: [{ ...result.items[0], fortune: 51 }] })
     wrapper = render()
     await flushPromises()
-    expect(wrapper.text()).toContain('洞天 · 花果山福地，水帘洞洞天。 · 吴承恩《西游记·第一回》')
+    expect(wrapper.text()).toContain('心愿 · 小小的愿望，也值得装进行囊。 · 听歌随想 ·《蜗牛》')
   })
 
   it('ignores superseded requests and offers a retry when loading fails', async () => {

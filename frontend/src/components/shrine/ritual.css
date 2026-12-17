@@ -23,7 +23,6 @@
   --landscape: url('@/assets/cyber-shrine/gilded-tide.webp');
 }
 .shrine {
-  --serif: 'Noto Serif SC', 'Noto Serif CJK SC', 'Songti SC', SimSun, serif;
   display: grid;
   grid-template-rows: auto 1fr;
   color: #fff5e6;
@@ -140,6 +139,13 @@
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   min-height: 408px;
 }
+.gallery.pending {
+  background: url('@/assets/cyber-shrine/moon-crest.svg') center / 42% auto no-repeat;
+  opacity: 0.35;
+}
+.shrine[aria-busy='true'] .ritual-copy::before {
+  background: none;
+}
 .ritual-stack {
   container-type: inline-size;
   position: relative;
@@ -255,6 +261,14 @@
   letter-spacing: 0.12em;
   color: #eadcc1;
 }
+.awaiting.unlock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffe4aa;
+  letter-spacing: 0.04em;
+  text-wrap: balance;
+}
 .awaiting:lang(en) {
   letter-spacing: normal;
 }
@@ -293,10 +307,7 @@
     inset 0 0 0 2px #992e27,
     inset 0 0 0 3px #ffd6a6a8,
     0 2px 7px #29030342;
-  font:
-    600 0.86rem/1.26 'Kaiti SC',
-    KaiTi,
-    var(--serif);
+  font: 600 0.86rem/1.26 var(--serif);
   letter-spacing: 0.12em;
   transform: rotate(-3deg);
 }
@@ -427,22 +438,21 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .invocation span {
+  .ritual[aria-hidden='false'] .invocation span {
     mask: linear-gradient(90deg, black 40%, transparent 60%) 100% 0 / 250% 100% no-repeat;
     animation: incense-line 2s 160ms ease-in-out both;
   }
-  .invocation span + span {
+  .ritual[aria-hidden='false'] .invocation span + span {
     animation-delay: 2.1s;
   }
   /* Follow the actual movie start and return, including a slow initial load. */
   .altar:has([data-ceremony='loading']) .invocation span {
     animation-play-state: paused;
   }
-  .altar:has([data-ceremony='returning']) .inscription {
+  .altar:has([data-ceremony='returning']) .ritual[aria-hidden='false'] .inscription {
     animation: release-poem 850ms 200ms ease-in-out both;
   }
-  .inscription:has(.invocation) h3,
-  .inscription:has(.sealed-scroll),
+  .ritual[aria-hidden='false'] .inscription:has(.invocation) h3,
   .ritual-copy[data-received='true'] .inscription {
     animation: unfold-fortune 680ms ease-out both;
   }

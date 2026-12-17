@@ -23,7 +23,12 @@
           </button>
         </header>
         <Suspense>
-          <ShrineRitual :open="app.shrineOpen" />
+          <ShrineRitual
+            :open="app.shrineOpen"
+            :initial-status="initialStatus"
+            :online-recharge="onlineRecharge"
+            @recharge="recharge"
+          />
           <template #fallback
             ><p class="loading" role="status">{{ t('shrine.loading') }}</p></template
           >
@@ -34,10 +39,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
 import { useStorage } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { getShrineStatus, type ShrineStatus } from '@/api/cyberShrine'
 import { useAdminComplianceStore, useAnnouncementStore, useAppStore, useOnboardingStore } from '@/stores'
 import Icon from '@/components/icons/Icon.vue'
 
@@ -53,6 +59,7 @@ const onboarding = useOnboardingStore()
 const dialog = ref<HTMLDialogElement>()
 const titleId = useId()
 const visited = ref(false)
+const initialStatus = shallowRef<Promise<ShrineStatus | null>>()
 const autoOpen = useStorage(`sub2api:shrine:auto-open:${props.userId}`, true, undefined, {
   writeDefaults: false,
 })
@@ -86,6 +93,8 @@ watch(
   [eligible, busy, () => route.path, lastShownDay],
   ([canOpen, blocked], _, onCleanup) => {
     if (!canOpen || blocked || app.shrineOpen || !autoOpen.value || lastShownDay.value === beijingDay()) return
+    // Use the existing delay to load the dialog code. Media and status wait for open.
+    visited.value = true
     // Allow queued announcements to advance before taking modal focus.
     const timer = setTimeout(() => {
       if (autoOpen.value) app.shrineOpen = true
@@ -113,9 +122,13 @@ watch(
   () => app.shrineOpen,
   async (open) => {
     if (!open) {
+      initialStatus.value = undefined
       dialog.value?.close()
       return
     }
+    // On a cold manual open, overlap the first read with the lazy import. The
+    // request may fail before the component mounts, so handle rejection here.
+    if (!visited.value) initialStatus.value = getShrineStatus().catch(() => null)
     visited.value = true
     await nextTick()
     if (!app.shrineOpen || !dialog.value || dialog.value.open) return
@@ -125,6 +138,15 @@ watch(
   },
   { immediate: true },
 )
+
+const onlineRecharge = computed(
+  () => !!app.cachedPublicSettings?.payment_enabled && !app.cachedPublicSettings.payment_balance_disabled,
+)
+
+function recharge() {
+  close()
+  void router.push(onlineRecharge.value ? '/purchase' : '/redeem')
+}
 
 function close() {
   app.shrineOpen = false
@@ -141,6 +163,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 .shrine-dialog {
+  --serif: 'Noto Serif CJK SC', 'Noto Serif SC', 'Songti SC', SimSun, serif;
   caret-color: transparent;
   cursor: default;
   user-select: none;
@@ -214,8 +237,7 @@ onBeforeUnmount(() => {
 .shrine-heading h2 {
   font:
     600 1.16rem/1.35 Georgia,
-    'Songti SC',
-    serif;
+    var(--serif);
   color: #fff0ce;
   letter-spacing: 0.12em;
 }
@@ -268,8 +290,17 @@ onBeforeUnmount(() => {
     transition: transform 180ms ease;
   }
   .shrine-dialog[open] {
-    animation: shrine-enter 260ms ease-out;
+    animation: shrine-enter 260ms cubic-bezier(0.2, 0.75, 0.3, 1);
   }
+  .shrine-dialog[open]::backdrop {
+    animation: shade-in 200ms ease-out;
+  }
+  .loading {
+    animation: shade-in 220ms 180ms ease-out both;
+  }
+}
+@keyframes shade-in {
+  from { opacity: 0; }
 }
 @keyframes shrine-enter {
   from {
@@ -294,7 +325,14 @@ onBeforeUnmount(() => {
   outline: 2px solid #dfc48e;
 }
 .loading {
-  padding: 2rem;
+  display: grid;
+  place-items: center;
+  padding-top: 84px;
+  background: url('@/assets/cyber-shrine/moon-crest.svg') center / min(42%, 220px) auto no-repeat;
+  color: #eadcc1;
+  font: 0.9rem/1.5 var(--serif);
+  letter-spacing: 0.12em;
+  opacity: 0.7;
 }
 @media (max-width: 680px) {
   .shrine-dialog {

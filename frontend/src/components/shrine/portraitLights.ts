@@ -216,10 +216,15 @@ const tracks = { gpt: moonlight, claude: lantern, gemini: prism, deepseek: tide 
 export function illuminatePortrait(guardian: Guardian, video: HTMLVideoElement, canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
-  canvas.width = 960
-  canvas.height = 960
+  // Only the transparent light overlay is scaled. Keep the artwork and all
+  // paths in their native coordinates, including the square cover crop.
+  const edge = Math.max(canvas.clientWidth, canvas.clientHeight)
+  const pixels = Math.ceil(edge * window.devicePixelRatio)
+  const size = Math.min(960, pixels || 960)
+  canvas.width = canvas.height = size
+  if (size !== 960) ctx.scale(size / 960, size / 960)
   const draw = (time: number) => {
-    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    ctx.clearRect(0, 0, 960, 960)
     ctx.globalAlpha = 1
     const phase = (turn * time) / (video.duration || 15)
     tracks[guardian](ctx, time, phase)
